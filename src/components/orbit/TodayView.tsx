@@ -22,7 +22,7 @@ import {
   type PrayerKey,
 } from "@/lib/orbit/schedule";
 import { getSeason } from "@/lib/orbit/seasons";
-import type { JamaahSettings } from "@/lib/orbit/settings";
+import type { JamaahSettings, RamadanSettings } from "@/lib/orbit/settings";
 import { getSkyArc, getSkyPhase } from "@/lib/orbit/sky";
 import { formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey, MadhabKey } from "@/lib/orbit/types";
@@ -42,6 +42,7 @@ type TodayViewProps = {
   latitude: number;
   longitude: number;
   jamaah: JamaahSettings;
+  ramadan: RamadanSettings;
   method: MethodInfo;
   onStartTasbih: () => void;
   calc: PrayerCalculator;
@@ -67,6 +68,7 @@ export function TodayView({
   latitude,
   longitude,
   jamaah,
+  ramadan,
   method,
   onStartTasbih,
   calc,
@@ -198,6 +200,7 @@ export function TodayView({
         hijriAdjustment={hijriAdjustment}
         latitude={latitude}
         longitude={longitude}
+        ramadan={ramadan}
         onOpenSky={() => setSkyOpen(true)}
       />
 

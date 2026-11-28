@@ -1,0 +1,137 @@
+import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Preferences } from "@capacitor/preferences";
+
+/** Everything worth keeping. The daily adhkār progress resets anyway, so it is left out. */
+const BACKUP_KEYS = [
+  "orbit:settings",
+  "orbit:tracker",
+  "orbit:qada",
+  "orbit:places",
+  "orbit:tasbih",
+  "orbit:fasts",
+] as const;
+
+type BackupKey = (typeof BACKUP_KEYS)[number];
+
+export type Backup = {
+  app: "orbit";
+  version: 1;
+  createdAt: string;
+  data: Partial<Record<BackupKey, unknown>>;
+};
+
+export type BackupSummary = {
+  createdAt: Date;
+  prayersLogged: number;
+  places: number;
+  hasSettings: boolean;
+};
+
+type SharePlugin = {
+  shareFile(options: { name: string; content: string; mimeType: string }): Promise<void>;
+};
+
+const OrbitNative = registerPlugin<SharePlugin>("OrbitNative");
+
+export async function createBackup(): Promise<Backup> {
+  const data: Backup["data"] = {};
+  for (const key of BACKUP_KEYS) {
+    try {
+      const { value } = await Preferences.get({ key });
+      if (value) data[key] = JSON.parse(value);
+    } catch {
+      // Skip anything unreadable rather than failing the whole backup.
+    }
+  }
+  return { app: "orbit", version: 1, createdAt: new Date().toISOString(), data };
+}
+
+export function backupFileName(date = new Date()) {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `orbit-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`;
+}
+
+/** Android: the share sheet (save to Files, Drive, send to yourself…). Elsewhere: share or download. */
+export async function exportBackup() {
+  const backup = await createBackup();
+  const content = JSON.stringify(backup, null, 2);
+  const name = backupFileName();
+
+  if (Capacitor.getPlatform() === "android") {
+    await OrbitNative.shareFile({ name, content, mimeType: "application/json" });
+    return;
+  }
+
+  if (Capacitor.isNativePlatform() && typeof navigator.share === "function") {
+    const file = new File([content], name, { type: "application/json" });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Orbit backup" });
+      return;
+    }
+  }
+
+  const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Validates a backup file's text. Throws with a readable message when it isn't one. */
+export function parseBackup(text: string): Backup {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("This file isn't a valid backup.");
+  }
+
+  const candidate = parsed as Partial<Backup> | null;
+  if (!candidate || candidate.app !== "orbit" || typeof candidate.data !== "object" || candidate.data === null) {
+    throw new Error("This file isn't an Orbit backup.");
+  }
+  if (candidate.version !== 1) {
+    throw new Error("This backup was made by a newer version of Orbit.");
+  }
+
+  const data: Backup["data"] = {};
+  for (const key of BACKUP_KEYS) {
+    const value = (candidate.data as Record<string, unknown>)[key];
+    if (value !== undefined && value !== null && typeof value === "object") data[key] = value;
+  }
+
+  return {
+    app: "orbit",
+    version: 1,
+    createdAt: typeof candidate.createdAt === "string" ? candidate.createdAt : new Date().toISOString(),
+    data,
+  };
+}
+
+export function summarizeBackup(backup: Backup): BackupSummary {
+  const tracker = backup.data["orbit:tracker"] as Record<string, unknown[]> | undefined;
+  const places = backup.data["orbit:places"] as { places?: unknown[] } | undefined;
+  const created = new Date(backup.createdAt);
+
+  return {
+    createdAt: Number.isNaN(created.getTime()) ? new Date() : created,
+    prayersLogged: tracker
+      ? Object.values(tracker).reduce((sum, done) => sum + (Array.isArray(done) ? done.length : 0), 0)
+      : 0,
+    places: Array.isArray(places?.places) ? places.places.length : 0,
+    hasSettings: Boolean(backup.data["orbit:settings"]),
+  };
+}
+
+/** Replaces the stored data with the backup's and reloads so every screen picks it up. */
+export async function restoreBackup(backup: Backup) {
+  for (const key of BACKUP_KEYS) {
+    const value = backup.data[key];
+    if (value === undefined) continue;
+    await Preferences.set({ key, value: JSON.stringify(value) });
+  }
+  window.location.reload();
+}

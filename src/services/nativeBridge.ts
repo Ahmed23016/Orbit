@@ -23,7 +23,8 @@ type OrbitNativePlugin = {
 
 const OrbitNative = registerPlugin<OrbitNativePlugin>("OrbitNative");
 
-const DAYS_AHEAD = 7;
+/** Three weeks, so the widget and auto-silent keep working when the app isn't opened for a while. */
+const DAYS_AHEAD = 21;
 
 export function supportsNativeExtras() {
   return Capacitor.getPlatform() === "android";
@@ -38,7 +39,7 @@ type SyncInput = {
   jamaah: JamaahSettings;
 };
 
-/** Hands the next week of times to the home-screen widget, which picks the next one itself. */
+/** Hands the next three weeks of times to the home-screen widget, which picks the next one itself. */
 export async function syncWidget({ calc, today, timeZone, hour12, locationLabel, jamaah }: SyncInput) {
   if (!supportsNativeExtras()) return;
 
@@ -68,7 +69,7 @@ export async function syncWidget({ calc, today, timeZone, hour12, locationLabel,
   }
 }
 
-/** Schedules phone-silencing windows for the coming week (from the jamāʿah time when set). */
+/** Schedules phone-silencing windows for the coming weeks (from the jamāʿah time when set). */
 export async function syncAutoSilent({
   calc,
   today,

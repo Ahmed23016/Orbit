@@ -1,14 +1,17 @@
 // Logic checks for Orbit's prayer, calendar and astronomy code. Run with:
-//   node --experimental-strip-types .claude/check/run.ts
-import { createPrayerCalculator, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "./lib/schedule.ts";
-import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "./lib/time.ts";
-import { getUpcomingEvents } from "./lib/events.ts";
-import { getJamaahTime } from "./lib/jamaah.ts";
-import { DEFAULT_JAMAAH_SETTINGS, DEFAULT_PRAYER_ADJUSTMENT_SETTINGS } from "./lib/settings.ts";
-import { getSunnahTimes, getPrayerWindows, getMoonInsights } from "./lib/insights.ts";
-import { forecastCrescent, getCrescentWatch } from "./lib/sighting.ts";
-import { qiblaDirection, distanceToMakkahKm } from "./lib/astronomy.ts";
-import { getSeason } from "./lib/seasons.ts";
+//   npm test
+import { createPrayerCalculator, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
+import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "../src/lib/orbit/time";
+import { getUpcomingEvents } from "../src/lib/orbit/events";
+import { getJamaahTime } from "../src/lib/orbit/jamaah";
+import { DEFAULT_JAMAAH_SETTINGS, DEFAULT_PRAYER_ADJUSTMENT_SETTINGS } from "../src/lib/orbit/settings";
+import { getSunnahTimes, getPrayerWindows, getMoonInsights } from "../src/lib/orbit/insights";
+import { forecastCrescent, getCrescentWatch } from "../src/lib/orbit/sighting";
+import { qiblaDirection, distanceToMakkahKm } from "../src/lib/orbit/astronomy";
+import { getSeason } from "../src/lib/orbit/seasons";
+import { getFastState, getRamadanCalendar, isOddLastTenNight } from "../src/lib/orbit/ramadan";
+import { normalizeSettings } from "../src/lib/orbit/settings";
+import { parseBackup, summarizeBackup } from "../src/services/backup";
 
 let failures = 0;
 let passes = 0;
@@ -187,6 +190,75 @@ for (const [name, lat, lng, bearing, km] of [
   check("evening after: visible with aid or better", ["likely", "easy", "optics"].includes(watch.evenings[1].forecast.verdict), watch.evenings[1].forecast.verdict);
   const invalid = forecastCrescent(new Date(NaN), 52.37, 4.9);
   check("forecast handles invalid sunset", invalid === null);
+}
+
+// Ramadan mode.
+{
+  const calc = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const ramadan = getRamadanCalendar(new Date(2026, 10, 28, 12), calc, "ummalqura", 0, 10);
+  check("next Ramadan is found", ramadan !== null);
+  if (ramadan) {
+    const first = ramadan.days[0];
+    check(
+      "Ramadan 1448 starts 8 Feb 2027 (Umm al-Qura)",
+      ramadan.year === 1448 && first.day.getMonth() === 1 && first.day.getDate() === 8,
+      first.day.toDateString()
+    );
+    check("Ramadan has 29 or 30 days", ramadan.days.length === 29 || ramadan.days.length === 30, String(ramadan.days.length));
+    check("days are numbered 1..n", ramadan.days.every((entry, index) => entry.number === index + 1));
+    check("imsak is 10 min before Fajr", ramadan.days.every((entry) => entry.fajr.getTime() - entry.imsak.getTime() === 600000));
+    check("iftar after Fajr every day", ramadan.days.every((entry) => entry.iftar.getTime() > entry.fajr.getTime()));
+    const inside = getRamadanCalendar(shiftDay(first.day, 10), calc, "ummalqura", 0, 10);
+    check("inside Ramadan returns the same month", inside !== null && inside.days[0].day.getTime() === first.day.getTime());
+
+    const fastDay = shiftDay(first.day, 3);
+    const times = calc(fastDay);
+    const midday = getFastState(new Date(times.dhuhr.getTime()), fastDay, calc, 10);
+    check("fasting at Dhuhr", Boolean(midday?.fasting) && midday!.progress > 0.2 && midday!.progress < 0.8);
+    const evening = getFastState(new Date(times.maghrib.getTime() + 3600000), fastDay, calc, 10);
+    check(
+      "after iftar the card moves to tomorrow",
+      Boolean(evening && !evening.fasting && evening.fastDay.getDate() === shiftDay(fastDay, 1).getDate())
+    );
+    const night = getFastState(new Date(times.fajr.getTime() - 3600000), fastDay, calc, 10);
+    check("before Fajr it is the same day's fast", Boolean(night && !night.fasting && night.fastDay.getDate() === fastDay.getDate()));
+    const eve = getFastState(new Date(times.dhuhr.getTime()), shiftDay(first.day, -1), calc, 10, true);
+    check("eve of Ramadan points at the first fast", Boolean(eve && eve.fastDay.getDate() === first.day.getDate()));
+  }
+  check(
+    "odd nights of the last ten",
+    [20, 22, 24, 26, 28].every(isOddLastTenNight) && ![19, 21, 29, 10].some(isOddLastTenNight)
+  );
+  check("old settings get Ramadan defaults", normalizeSettings({ theme: "dark" }).ramadan.imsakMinutes === 10);
+}
+
+// Backup files.
+{
+  const good = JSON.stringify({
+    app: "orbit",
+    version: 1,
+    createdAt: "2026-11-28T12:00:00.000Z",
+    data: {
+      "orbit:tracker": { "2026-11-27": ["fajr", "isha"] },
+      "orbit:places": { places: [{}, {}], counted: [] },
+      "orbit:unknown": { x: 1 },
+    },
+  });
+  const parsed = parseBackup(good);
+  const summary = summarizeBackup(parsed);
+  check("backup: counts prayers and places", summary.prayersLogged === 2 && summary.places === 2 && !summary.hasSettings);
+  check("backup: unknown keys are dropped", !("orbit:unknown" in parsed.data));
+  const rejects = (text: string) => {
+    try {
+      parseBackup(text);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  check("backup: rejects non-JSON", rejects("hello"));
+  check("backup: rejects other apps", rejects(JSON.stringify({ app: "other", version: 1, data: {} })));
+  check("backup: rejects newer versions", rejects(JSON.stringify({ app: "orbit", version: 2, data: {} })));
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

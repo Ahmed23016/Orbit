@@ -1,9 +1,27 @@
 # Orbit
 
-- web deployment on Vercel
-- Android and iPhone builds through Capacitor
-- a phone-first UI that simplifies heavier views on smaller screens
-- Android release signing through GitHub Actions
+Prayer times, Qibla and the Hijri calendar, phone-first. Built with React + Vite and shipped to
+Android and iPhone through Capacitor, and to the web through Vercel.
+
+## Features
+
+- **Today**: the next prayer with a live sky, prayer windows, a tracker you can tick for any day,
+  sunnah times (midnight, last third, ḍuḥā), moon and day-length insights. After Isha it already
+  shows tomorrow, so the next Fajr is visible.
+- **Calendar**: a tappable month with Hijri dates, Islamic events, crescent-sighting forecasts and
+  a monthly timetable.
+- **Ramadan mode** (on automatically in Ramadan): iftar/suhoor countdown with the fast's progress,
+  imsak, a fast tracker, the odd nights of the last ten, a full Ramadan timetable, and suhoor/iftar alerts.
+- **Practice**: tasbīḥ counter, morning/evening adhkār, qaḍāʾ counter.
+- **Qibla**: true-north compass, a Sky Window (with camera mode) to find Qibla from the sun or moon,
+  a globe and a history of places you prayed.
+- **Settings**: calculation method, madhab, high-latitude rule, per-prayer fine-tuning, jamāʿah times,
+  alert sounds, auto-silent during prayer (Android), themes, and backup/restore to a file.
+- **Android widgets**: next prayer, sky, and ring.
+
+Alerts are scheduled three weeks ahead on Android and one week ahead on iPhone (iOS allows 64
+pending notifications). A reminder near the end asks you to open the app so they keep going.
+On Android 12+, allow "Alarms & reminders" (Settings shows a prompt) so alerts fire on the minute.
 
 ## What Is In This Repo
 
@@ -26,7 +44,7 @@ For Android builds:
 
 - Android Studio
 - Android SDK
-- Java 17+ or the version your local Gradle setup expects
+- JDK 21 (for example Eclipse Temurin 21), with `JAVA_HOME` pointing to it
 
 For iPhone builds:
 
@@ -63,11 +81,22 @@ The production output is written to:
 dist/
 ```
 
-## Lint The Project
+## Lint And Test
 
 ```bash
 npm run lint
+npm test
 ```
+
+`npm test` runs the logic checks in `tests/logic.test.ts` directly against `src/` (prayer timeline,
+high latitudes, Hijri dates, events, crescent visibility, Ramadan, backups). It needs Node 22.6+ and
+runs in CI on every push and pull request.
+
+## Versioning
+
+Bump the version before each release in `package.json`, in `android/app/build.gradle`
+(`versionCode` must go up by one, `versionName`) and in Xcode (`MARKETING_VERSION`,
+`CURRENT_PROJECT_VERSION`). Android refuses to install an update with the same `versionCode`.
 
 ## Generate An APK Locally
 
@@ -82,11 +111,11 @@ npm run cap:sync
 
 Then build the APK.
 
-### On Windows
+### On Windows (PowerShell)
 
-```bash
+```powershell
 cd android
-gradlew.bat assembleDebug
+.\gradlew.bat assembleDebug
 ```
 
 ### On macOS Or Linux

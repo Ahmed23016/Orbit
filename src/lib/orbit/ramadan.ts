@@ -1,0 +1,118 @@
+import { isRamadan } from "./events";
+import { isValidTime, shiftDay, type PrayerCalculator } from "./schedule";
+import { getHijriParts, type HijriParts } from "./time";
+import type { HijriMethodKey } from "./types";
+
+export type RamadanDay = {
+  /** Local-noon day object of the fast. */
+  day: Date;
+  /** 1–30. */
+  number: number;
+  imsak: Date;
+  fajr: Date;
+  iftar: Date;
+  /** The night that begins at this day's Maghrib is an odd night of the last ten. */
+  oddNightAfter: boolean;
+};
+
+export type RamadanCalendar = {
+  year: number;
+  start: Date;
+  days: RamadanDay[];
+};
+
+/** The night after Hijri day `d` is night `d + 1`; Laylat al-Qadr is sought on the odd ones (21–29). */
+export function isOddLastTenNight(hijriDay: number) {
+  const night = hijriDay + 1;
+  return night >= 21 && night <= 29 && night % 2 === 1;
+}
+
+/**
+ * The current Ramadan if `from` is inside it, otherwise the next one.
+ * Returns null only if none is found within `maxDays`.
+ */
+export function getRamadanCalendar(
+  from: Date,
+  calc: PrayerCalculator,
+  hijriMethod: HijriMethodKey,
+  hijriAdjustment: number,
+  imsakMinutes: number,
+  maxDays = 400
+): RamadanCalendar | null {
+  let offset = 0;
+  let hijri: HijriParts = getHijriParts(from, hijriMethod, hijriAdjustment);
+
+  if (isRamadan(hijri)) {
+    offset = -(hijri.day - 1);
+  } else {
+    while (offset <= maxDays && !isRamadan(hijri)) {
+      offset += 1;
+      hijri = getHijriParts(shiftDay(from, offset), hijriMethod, hijriAdjustment);
+    }
+    if (!isRamadan(hijri)) return null;
+  }
+
+  const start = shiftDay(from, offset);
+  const year = getHijriParts(start, hijriMethod, hijriAdjustment).year;
+  const days: RamadanDay[] = [];
+
+  for (let index = 0; index < 30; index += 1) {
+    const day = shiftDay(start, index);
+    const parts = getHijriParts(day, hijriMethod, hijriAdjustment);
+    if (!isRamadan(parts)) break;
+    const times = calc(day);
+    days.push({
+      day,
+      number: parts.day,
+      imsak: new Date(times.fajr.getTime() - imsakMinutes * 60000),
+      fajr: times.fajr,
+      iftar: times.maghrib,
+      oddNightAfter: isOddLastTenNight(parts.day),
+    });
+  }
+
+  return { year, start, days };
+}
+
+export type FastState = {
+  /** The fast the card is about: today's, or tomorrow's once today's iftar has passed. */
+  fastDay: Date;
+  imsak: Date;
+  suhoorEnds: Date;
+  iftar: Date;
+  fasting: boolean;
+  /** 0–1 through today's fast (Fajr → Maghrib); 0 when not fasting. */
+  progress: number;
+  /** Minutes of fasting, Fajr → Maghrib. */
+  lengthMinutes: number;
+};
+
+export function getFastState(
+  now: Date,
+  today: Date,
+  calc: PrayerCalculator,
+  imsakMinutes: number,
+  startsTomorrow = false
+): FastState | null {
+  const nowMs = now.getTime();
+  const todayTimes = calc(today);
+  const afterIftar = !startsTomorrow && nowMs >= todayTimes.maghrib.getTime();
+  const fastDay = startsTomorrow || afterIftar ? shiftDay(today, 1) : today;
+  const times = calc(fastDay);
+
+  if (!isValidTime(times.fajr) || !isValidTime(times.maghrib)) return null;
+
+  const start = times.fajr.getTime();
+  const end = times.maghrib.getTime();
+  const fasting = nowMs >= start && nowMs < end;
+
+  return {
+    fastDay,
+    imsak: new Date(start - imsakMinutes * 60000),
+    suhoorEnds: times.fajr,
+    iftar: times.maghrib,
+    fasting,
+    progress: fasting ? (nowMs - start) / (end - start) : 0,
+    lengthMinutes: Math.round((end - start) / 60000),
+  };
+}

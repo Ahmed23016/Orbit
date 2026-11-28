@@ -8,15 +8,29 @@ import {
   shiftDay,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
+import { isRamadan } from "@/lib/orbit/events";
 import { getJamaahTime } from "@/lib/orbit/jamaah";
-import type { AlertSound, JamaahSettings, NotificationSettings } from "@/lib/orbit/settings";
-import { formatClock } from "@/lib/orbit/time";
+import type { AlertSound, JamaahSettings, NotificationSettings, RamadanSettings } from "@/lib/orbit/settings";
+import { formatClock, getHijriParts } from "@/lib/orbit/time";
+import type { HijriMethodKey } from "@/lib/orbit/types";
 
 /** Our notification ids live in this range so we never cancel anything else. */
 const ID_BASE = 7000;
-const DAYS_AHEAD = 7;
-const ADHKAR_ID_BASE = ID_BASE + 900;
+const RAMADAN_ID_BASE = ID_BASE + 700;
+const ADHKAR_ID_BASE = ID_BASE + 850;
+const KEEP_GOING_ID = ID_BASE + 999;
 const ADHKAR_DELAY_MINUTES = 20;
+
+/**
+ * How far ahead alerts are scheduled. iOS keeps at most 64 pending notifications, so a week;
+ * Android has room for three, which covers stretches when the app isn't opened.
+ */
+export function alertDaysAhead() {
+  return Capacitor.getPlatform() === "ios" ? 7 : 21;
+}
+
+const ADHKAR_CHANNEL = "orbit_adhkar";
+const RAMADAN_CHANNEL = "orbit_ramadan";
 
 export const ALERT_SOUNDS: Record<AlertSound, { label: string; file: string | null }> = {
   chime: { label: "Soft chime", file: "orbit_chime.wav" },
@@ -43,6 +57,45 @@ async function ensureChannels() {
       vibration: key !== "silent",
       visibility: 1,
     }).catch(() => {});
+  }
+  await LocalNotifications.createChannel({
+    id: ADHKAR_CHANNEL,
+    name: "Adhkār reminders",
+    description: "Morning and evening remembrance",
+    importance: 3,
+    visibility: 1,
+  }).catch(() => {});
+  await LocalNotifications.createChannel({
+    id: RAMADAN_CHANNEL,
+    name: "Ramadan · suhoor & iftar",
+    description: "Suhoor reminders and iftar alerts during Ramadan",
+    importance: 4,
+    sound: ALERT_SOUNDS.chime.file ?? undefined,
+    vibration: true,
+    visibility: 1,
+  }).catch(() => {});
+}
+
+export type ExactAlarmState = "granted" | "denied" | "unsupported";
+
+/** Android 12+: whether alerts may fire on the minute. Without it Android may delay them. */
+export async function getExactAlarmState(): Promise<ExactAlarmState> {
+  if (Capacitor.getPlatform() !== "android") return "unsupported";
+  try {
+    const { exact_alarm } = await LocalNotifications.checkExactNotificationSetting();
+    return exact_alarm === "granted" ? "granted" : "denied";
+  } catch {
+    return "unsupported";
+  }
+}
+
+/** Opens Android's "Alarms & reminders" screen for Orbit. */
+export async function openExactAlarmSettings(): Promise<ExactAlarmState> {
+  try {
+    const { exact_alarm } = await LocalNotifications.changeExactNotificationSetting();
+    return exact_alarm === "granted" ? "granted" : "denied";
+  } catch {
+    return "unsupported";
   }
 }
 
@@ -88,6 +141,9 @@ export async function syncPrayerNotifications({
   locationLabel,
   jamaah,
   adhkarReminders = false,
+  ramadan,
+  hijriMethod = "ummalqura",
+  hijriAdjustment = 0,
 }: {
   calc: PrayerCalculator;
   today: Date;
@@ -97,6 +153,9 @@ export async function syncPrayerNotifications({
   locationLabel: string;
   jamaah?: JamaahSettings;
   adhkarReminders?: boolean;
+  ramadan?: RamadanSettings;
+  hijriMethod?: HijriMethodKey;
+  hijriAdjustment?: number;
 }) {
   try {
     if ((await getNotificationPermission()) !== "granted") {
@@ -106,16 +165,50 @@ export async function syncPrayerNotifications({
     await cancelOurs();
     await ensureChannels();
 
-    if (!settings.enabled && !adhkarReminders) {
+    const ramadanAlerts = Boolean(ramadan?.enabled && (ramadan.suhoorReminder || ramadan.iftarAlert));
+    if (!settings.enabled && !adhkarReminders && !ramadanAlerts) {
       return;
     }
 
+    // Never schedule as "exact" without the permission: the plugin would open the system
+    // settings screen on every sync (every time the app comes back to the foreground).
+    const exact = (await getExactAlarmState()) !== "denied";
+    const daysAhead = alertDaysAhead();
     const now = Date.now();
     const notifications = [];
 
-    for (let offset = 0; offset < DAYS_AHEAD; offset += 1) {
+    for (let offset = 0; offset < daysAhead; offset += 1) {
       const day = shiftDay(today, offset);
       const times = calc(day);
+
+      if (ramadan && ramadanAlerts && isRamadan(getHijriParts(day, hijriMethod, hijriAdjustment))) {
+        const fajr = times.fajr;
+        const iftar = times.maghrib;
+        if (ramadan.suhoorReminder && isValidTime(fajr)) {
+          const at = new Date(fajr.getTime() - ramadan.suhoorMinutes * 60000);
+          if (at.getTime() > now) {
+            const imsak = new Date(fajr.getTime() - ramadan.imsakMinutes * 60000);
+            notifications.push({
+              id: RAMADAN_ID_BASE + offset * 2,
+              title: "Suhoor time",
+              body: `${ramadan.imsakMinutes > 0 ? `Imsak ${formatClock(imsak, timeZone, hour12)} · ` : ""}Fajr ${formatClock(fajr, timeZone, hour12)} · ${locationLabel}`,
+              schedule: { at, allowWhileIdle: true },
+              channelId: RAMADAN_CHANNEL,
+              isExactNotification: exact,
+            });
+          }
+        }
+        if (ramadan.iftarAlert && isValidTime(iftar) && iftar.getTime() > now) {
+          notifications.push({
+            id: RAMADAN_ID_BASE + offset * 2 + 1,
+            title: "Iftar time",
+            body: `Maghrib ${formatClock(iftar, timeZone, hour12)} · Allāhumma laka ṣumtu wa ʿalā rizqika afṭartu.`,
+            schedule: { at: iftar, allowWhileIdle: true },
+            channelId: RAMADAN_CHANNEL,
+            isExactNotification: exact,
+          });
+        }
+      }
 
       if (adhkarReminders) {
         const reminders = [
@@ -131,6 +224,8 @@ export async function syncPrayerNotifications({
             title: reminder.title,
             body: "A few minutes of remembrance. Tap to open your adhkār.",
             schedule: { at, allowWhileIdle: true },
+            channelId: ADHKAR_CHANNEL,
+            isExactNotification: false,
             extra: { open: "adhkar", session: reminder.session },
           });
         }
@@ -168,6 +263,23 @@ export async function syncPrayerNotifications({
           channelId: channelId(sound),
           // iOS plays bundled files by name; others fall back to the default sound.
           sound: ALERT_SOUNDS[sound].file ?? undefined,
+          isExactNotification: exact,
+        });
+      }
+    }
+
+    // Everything above runs out after `daysAhead` days unless the app is opened again.
+    if (notifications.length > 0) {
+      const lastDay = calc(shiftDay(today, daysAhead - 1));
+      const at = isValidTime(lastDay.dhuhr) ? lastDay.dhuhr : null;
+      if (at && at.getTime() > now) {
+        notifications.push({
+          id: KEEP_GOING_ID,
+          title: "Keep your prayer alerts going",
+          body: "Open Orbit to schedule the next weeks of alerts.",
+          schedule: { at: new Date(at.getTime() - 3600000), allowWhileIdle: true },
+          channelId: ADHKAR_CHANNEL,
+          isExactNotification: false,
         });
       }
     }

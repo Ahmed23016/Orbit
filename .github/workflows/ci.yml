@@ -27,6 +27,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Logic Tests
+        run: npm test
+
       - name: Build Web
         run: npm run build
 

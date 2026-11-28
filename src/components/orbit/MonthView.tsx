@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Moon, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Moon, MoonStar, Sparkles } from "lucide-react";
 
 import { Panel, Segmented } from "@/components/orbit/primitives";
 import { PrayerTimesList } from "@/components/orbit/PrayerTimesList";
@@ -26,6 +26,8 @@ import {
   getDateInTimeZone,
   getHijriParts,
 } from "@/lib/orbit/time";
+import { getRamadanCalendar } from "@/lib/orbit/ramadan";
+import type { RamadanSettings } from "@/lib/orbit/settings";
 import { getCrescentWatch } from "@/lib/orbit/sighting";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
@@ -38,7 +40,137 @@ type MonthViewProps = {
   hour12: boolean;
   latitude: number;
   longitude: number;
+  ramadan: RamadanSettings;
 };
+
+type Mode = "calendar" | "list" | "ramadan";
+
+function RamadanTimetable({
+  calc,
+  today,
+  timeZone,
+  hour12,
+  hijriMethod,
+  hijriAdjustment,
+  imsakMinutes,
+}: {
+  calc: PrayerCalculator;
+  today: Date;
+  timeZone: string;
+  hour12: boolean;
+  hijriMethod: HijriMethodKey;
+  hijriAdjustment: number;
+  imsakMinutes: number;
+}) {
+  const todayKey = dayKey(today);
+  const ramadan = useMemo(
+    () => getRamadanCalendar(today, calc, hijriMethod, hijriAdjustment, imsakMinutes),
+    // today is derived from todayKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [todayKey, calc, hijriMethod, hijriAdjustment, imsakMinutes]
+  );
+  const listRef = useRef<HTMLTableElement>(null);
+
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "center" });
+  }, [ramadan]);
+
+  if (!ramadan || ramadan.days.length === 0) {
+    return (
+      <Panel className="p-5 text-sm text-o-muted">The next Ramadan could not be worked out for this location.</Panel>
+    );
+  }
+
+  const first = ramadan.days[0];
+  const last = ramadan.days[ramadan.days.length - 1];
+  const daysUntil = Math.round((first.day.getTime() - today.getTime()) / 86400000);
+  const ongoing = daysUntil <= 0 && today.getTime() <= last.day.getTime();
+  const longest = ramadan.days.reduce((max, entry) => Math.max(max, entry.iftar.getTime() - entry.fajr.getTime()), 0);
+  const shortest = ramadan.days.reduce(
+    (min, entry) => Math.min(min, entry.iftar.getTime() - entry.fajr.getTime()),
+    Number.POSITIVE_INFINITY
+  );
+  const hours = (ms: number) => `${Math.floor(ms / 3600000)}h ${Math.round((ms % 3600000) / 60000)}m`;
+  const compactHours = (ms: number) => {
+    const minutes = Math.round(ms / 60000);
+    return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+  };
+
+  return (
+    <>
+      <Panel className="flex items-center gap-3.5 p-4">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-o-accent-soft text-o-accent">
+          <MoonStar className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <div className="text-[15px] font-semibold">
+            Ramadan {ramadan.year} ·{" "}
+            {ongoing ? "in progress" : daysUntil === 1 ? "starts tomorrow" : `starts in ${daysUntil} days`}
+          </div>
+          <div className="mt-0.5 text-sm text-o-muted">
+            {formatDay(first.day, { day: "numeric", month: "short" })} –{" "}
+            {formatDay(last.day, { day: "numeric", month: "short", year: "numeric" })} · fasts of {hours(shortest)}
+            {shortest !== longest ? ` to ${hours(longest)}` : ""}
+          </div>
+        </div>
+      </Panel>
+
+      <Panel className="overflow-clip">
+        <table ref={listRef} className="w-full table-fixed text-center text-[13px] tabular-nums">
+          <thead className="sticky top-0 bg-o-surface">
+            <tr className="border-b border-o-line text-[11px] text-o-faint">
+              <th className="w-[26%] py-2.5 pl-3 text-left font-medium">Day</th>
+              {imsakMinutes > 0 ? <th className="py-2.5 font-medium">Imsak</th> : null}
+              <th className="py-2.5 font-medium">Fajr</th>
+              <th className="py-2.5 font-medium">Iftar</th>
+              <th className="py-2.5 pr-3 text-right font-medium">Fast</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ramadan.days.map((entry) => {
+              const isToday = isSameDay(entry.day, today);
+              const lastTen = entry.number >= 20;
+              return (
+                <tr
+                  key={dayKey(entry.day)}
+                  aria-current={isToday ? "date" : undefined}
+                  className={cn(
+                    "border-b border-o-line last:border-b-0",
+                    isToday && "bg-o-accent-soft font-semibold text-o-accent",
+                    !isToday && lastTen && "bg-o-surface-2/60"
+                  )}
+                >
+                  <td className="py-2 pl-3 text-left leading-tight">
+                    <div className="flex items-center gap-1">
+                      {entry.number}
+                      {entry.oddNightAfter ? (
+                        <Sparkles className="h-3 w-3 text-o-accent" aria-label="Odd night of the last ten" />
+                      ) : null}
+                    </div>
+                    <div className="text-[10px] font-normal text-o-faint">
+                      {formatDay(entry.day, { weekday: "short", day: "numeric", month: "short" })}
+                    </div>
+                  </td>
+                  {imsakMinutes > 0 ? <td className="py-2 text-o-muted">{formatClock(entry.imsak, timeZone, hour12)}</td> : null}
+                  <td className="py-2">{formatClock(entry.fajr, timeZone, hour12)}</td>
+                  <td className="py-2">{formatClock(entry.iftar, timeZone, hour12)}</td>
+                  <td className="py-2 pr-3 text-right text-o-muted">
+                    {compactHours(entry.iftar.getTime() - entry.fajr.getTime())}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Panel>
+      <p className="px-1 text-xs text-o-faint">
+        <Sparkles className="mr-1 inline h-3 w-3 text-o-accent" />
+        The night after this day is an odd night of the last ten. Dates follow your Hijri setting; the start can
+        differ by a day where it depends on the moon sighting.
+      </p>
+    </>
+  );
+}
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -54,12 +186,13 @@ export function MonthView({
   hour12,
   latitude,
   longitude,
+  ramadan,
 }: MonthViewProps) {
   const now = useNow(60000);
   const today = getDateInTimeZone(now, timeZone);
   const [monthStart, setMonthStart] = useState(() => monthStartOf(today));
   const [selected, setSelected] = useState(today);
-  const [mode, setMode] = useState<"calendar" | "list">("calendar");
+  const [mode, setMode] = useState<Mode>("calendar");
   const touchStartX = useRef<number | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
@@ -163,6 +296,7 @@ export function MonthView({
           options={[
             { value: "calendar", label: "Calendar" },
             { value: "list", label: "Timetable" },
+            ...(ramadan.enabled ? [{ value: "ramadan" as const, label: "Ramadan" }] : []),
           ]}
           className="flex-1"
         />
@@ -176,7 +310,17 @@ export function MonthView({
         </button>
       </div>
 
-      {mode === "calendar" ? (
+      {mode === "ramadan" && ramadan.enabled ? (
+        <RamadanTimetable
+          calc={calc}
+          today={today}
+          timeZone={timeZone}
+          hour12={hour12}
+          hijriMethod={hijriMethod}
+          hijriAdjustment={hijriAdjustment}
+          imsakMinutes={ramadan.imsakMinutes}
+        />
+      ) : mode === "calendar" ? (
         <>
           <Panel className="p-3">
             <div

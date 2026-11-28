@@ -1,7 +1,13 @@
 import { startTransition, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { BellRing, History, LoaderCircle, LocateFixed, Play, Search, X } from "lucide-react";
 
-import { MosqueSettings, QuietSettings } from "@/components/orbit/ExtraSettings";
+import {
+  BackupSettings,
+  ExactAlarmNotice,
+  MosqueSettings,
+  QuietSettings,
+  RamadanSettingsPanel,
+} from "@/components/orbit/ExtraSettings";
 import {
   Disclosure,
   NativeSelect,
@@ -719,7 +725,7 @@ export function SettingsView({
                 Prayer alerts
               </span>
             }
-            hint={notificationError || "Scheduled a week ahead, even when the app is closed."}
+            hint={notificationError || "Scheduled weeks ahead, even when the app is closed."}
           >
             <Switch
               label="Prayer alerts"
@@ -795,6 +801,14 @@ export function SettingsView({
             </div>
           ) : null}
 
+          <ExactAlarmNotice
+            needed={
+              notifications.enabled ||
+              settings.autoSilent.enabled ||
+              (settings.ramadan.enabled && (settings.ramadan.suhoorReminder || settings.ramadan.iftarAlert))
+            }
+          />
+
           <Row label="Prayer tracker" hint="Tick off prayers and see your week.">
             <Switch
               label="Prayer tracker"
@@ -806,6 +820,8 @@ export function SettingsView({
       </div>
 
       <QuietSettings settings={settings} onUpdate={onUpdate} />
+
+      <RamadanSettingsPanel settings={settings} onUpdate={onUpdate} />
 
       <MosqueSettings settings={settings} onUpdate={onUpdate} />
 
@@ -866,6 +882,8 @@ export function SettingsView({
           </Row>
         </Panel>
       </div>
+
+      <BackupSettings />
 
       <button
         type="button"

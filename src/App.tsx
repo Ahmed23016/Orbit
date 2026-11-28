@@ -192,6 +192,9 @@ export default function App() {
         locationLabel: coords.label,
         jamaah: settings.jamaah,
         adhkarReminders: settings.adhkarReminders.enabled,
+        ramadan: settings.ramadan,
+        hijriMethod: settings.hijriMethod,
+        hijriAdjustment: settings.hijriAdjustment,
       });
     const onVisibility = () => {
       if (document.visibilityState === "visible") sync();
@@ -208,6 +211,9 @@ export default function App() {
     settings.notifications,
     settings.jamaah,
     settings.adhkarReminders.enabled,
+    settings.ramadan,
+    settings.hijriMethod,
+    settings.hijriAdjustment,
     hour12,
   ]);
 
@@ -389,6 +395,7 @@ export default function App() {
             latitude={coords.latitude}
             longitude={coords.longitude}
             jamaah={settings.jamaah}
+            ramadan={settings.ramadan}
             method={methodInfo}
             onStartTasbih={() => {
               setPracticeSection("tasbih");
@@ -430,6 +437,7 @@ export default function App() {
             hour12={hour12}
             latitude={coords.latitude}
             longitude={coords.longitude}
+            ramadan={settings.ramadan}
           />
         ) : tab === "practice" ? (
           <PracticeView

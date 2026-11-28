@@ -72,6 +72,17 @@ export type AdhkarReminderSettings = {
   enabled: boolean;
 };
 
+export type RamadanSettings = {
+  /** Show the fasting card, Ramadan timetable and fasting alerts during Ramadan. */
+  enabled: boolean;
+  /** Imsak: the precautionary stop before Fajr, in minutes. */
+  imsakMinutes: number;
+  suhoorReminder: boolean;
+  /** Minutes before Fajr for the suhoor reminder. */
+  suhoorMinutes: number;
+  iftarAlert: boolean;
+};
+
 export type AppSettings = {
   selectedLocation: LocationSelectionKey;
   customCoords: LocationPreset | null;
@@ -93,6 +104,7 @@ export type AppSettings = {
   jamaah: JamaahSettings;
   autoSilent: AutoSilentSettings;
   adhkarReminders: AdhkarReminderSettings;
+  ramadan: RamadanSettings;
 };
 
 export const DEFAULT_PRAYER_ADJUSTMENT_SETTINGS: PrayerAdjustmentSettings = {
@@ -153,6 +165,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   jamaah: DEFAULT_JAMAAH_SETTINGS,
   autoSilent: { enabled: false, minutes: 20, mode: "vibrate" },
   adhkarReminders: { enabled: false },
+  ramadan: { enabled: true, imsakMinutes: 10, suhoorReminder: false, suhoorMinutes: 45, iftarAlert: false },
 };
 
 type NestedKeys =
@@ -161,7 +174,8 @@ type NestedKeys =
   | "jamaah"
   | "autoSilent"
   | "adhkarReminders"
-  | "timeOffsets";
+  | "timeOffsets"
+  | "ramadan";
 
 export type SettingsPatch = Omit<Partial<AppSettings>, NestedKeys> & {
   notifications?: Partial<NotificationSettings>;
@@ -172,6 +186,7 @@ export type SettingsPatch = Omit<Partial<AppSettings>, NestedKeys> & {
   autoSilent?: Partial<AutoSilentSettings>;
   adhkarReminders?: Partial<AdhkarReminderSettings>;
   timeOffsets?: Partial<TimeOffsets>;
+  ramadan?: Partial<RamadanSettings>;
 };
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
@@ -194,6 +209,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     autoSilent: { ...base.autoSilent, ...patch.autoSilent },
     adhkarReminders: { ...base.adhkarReminders, ...patch.adhkarReminders },
     timeOffsets: { ...base.timeOffsets, ...patch.timeOffsets },
+    ramadan: { ...base.ramadan, ...patch.ramadan },
   };
 }
 
