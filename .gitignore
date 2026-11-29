@@ -30,3 +30,6 @@ android/signing-secrets.local.txt
 *.njsproj
 *.sln
 *.sw?
+
+# Claude Code worktrees
+.claude/worktrees/

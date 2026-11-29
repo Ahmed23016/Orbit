@@ -1,5 +1,6 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Preferences } from "@capacitor/preferences";
+import { haptic } from "@/services/native";
 
 /**
  * useState that is restored from and saved to device storage (Capacitor Preferences).
@@ -45,10 +46,7 @@ export function todayStamp(date = new Date()) {
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 }
 
+/** Haptic feedback; native haptics on the phone apps, `navigator.vibrate` on the web. */
 export function vibrate(pattern: number | number[]) {
-  try {
-    navigator.vibrate?.(pattern);
-  } catch {
-    // Not supported.
-  }
+  haptic(pattern);
 }

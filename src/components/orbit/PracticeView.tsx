@@ -1,14 +1,17 @@
 import { AdhkarList } from "@/components/orbit/AdhkarList";
+import { DuaList, NamesList } from "@/components/orbit/Knowledge";
 import { Segmented } from "@/components/orbit/primitives";
 import { QadaCounter } from "@/components/orbit/QadaCounter";
 import { TasbihCounter } from "@/components/orbit/TasbihCounter";
 import type { AdhkarSession } from "@/lib/orbit/adhkar";
 
-export type PracticeSection = "tasbih" | "adhkar" | "qada";
+export type PracticeSection = "tasbih" | "adhkar" | "duas" | "names" | "qada";
 
 const INTROS: Record<PracticeSection, string> = {
   tasbih: "Tap the circle to count. Your phone vibrates at each milestone.",
   adhkar: "The morning and evening remembrances, with their sources.",
+  duas: "Everyday duʿāʾs for waking, eating, travel, hardship and more.",
+  names: "The ninety-nine Names of Allah, one for each day.",
   qada: "Keep track of missed prayers you are making up.",
 };
 
@@ -34,12 +37,16 @@ export function PracticeView({
         options={[
           { value: "tasbih", label: "Tasbīḥ" },
           { value: "adhkar", label: "Adhkār" },
+          { value: "duas", label: "Duʿāʾ" },
+          { value: "names", label: "Names" },
           { value: "qada", label: "Qaḍāʾ" },
         ]}
       />
 
       {section === "tasbih" ? <TasbihCounter /> : null}
       {section === "adhkar" ? <AdhkarList key={adhkarSession} initialSession={adhkarSession} /> : null}
+      {section === "duas" ? <DuaList /> : null}
+      {section === "names" ? <NamesList today={new Date()} /> : null}
       {section === "qada" ? <QadaCounter /> : null}
     </div>
   );

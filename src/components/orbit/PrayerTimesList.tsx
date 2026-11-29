@@ -34,6 +34,8 @@ type PrayerTimesListProps = {
   windows?: Record<PrayerKey, Date>;
   /** Congregation times, shown under the adhan time. */
   jamaah?: Partial<Record<PrayerKey, Date | null>>;
+  /** When set, rows are tappable (opens the prayer's details). */
+  onSelect?: (key: PrayerKey) => void;
 };
 
 export function PrayerTimesList({
@@ -45,6 +47,7 @@ export function PrayerTimesList({
   now,
   windows,
   jamaah,
+  onSelect,
 }: PrayerTimesListProps) {
   return (
     <ul className="px-2 pb-2">
@@ -59,9 +62,24 @@ export function PrayerTimesList({
           <li
             key={key}
             aria-current={isHighlighted ? "time" : undefined}
+            role={onSelect ? "button" : undefined}
+            tabIndex={onSelect ? 0 : undefined}
+            aria-label={onSelect ? `${prayerLabel(key, day)} details` : undefined}
+            onClick={onSelect ? () => onSelect(key) : undefined}
+            onKeyDown={
+              onSelect
+                ? (event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onSelect(key);
+                    }
+                  }
+                : undefined
+            }
             className={cn(
               "flex min-h-[52px] items-center gap-3 rounded-2xl px-3 py-1.5 transition-colors",
-              isHighlighted && "bg-o-accent-soft"
+              isHighlighted && "bg-o-accent-soft",
+              onSelect && "cursor-pointer active:bg-o-surface-2"
             )}
           >
             <span

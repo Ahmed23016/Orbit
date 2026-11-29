@@ -12,6 +12,7 @@ import { getCrescentWatch, type SightingVerdict } from "@/lib/orbit/sighting";
 import { formatClock, formatDay, getDateInTimeZone } from "@/lib/orbit/time";
 import type { MadhabKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
+import { useBackHandler } from "@/services/native";
 
 type SkyViewProps = {
   onClose: () => void;
@@ -61,16 +62,16 @@ export function SkyView({
   const now = useNow(15000);
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
 
+  // Back button / Escape closes the view.
+  useBackHandler(onClose);
+
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousOverflow;
     };
-  }, [onClose]);
+  }, []);
 
   const sun = sunPosition(now, latitude, longitude);
   const moon = moonPosition(now, latitude, longitude);

@@ -9,6 +9,7 @@ const BACKUP_KEYS = [
   "orbit:places",
   "orbit:tasbih",
   "orbit:fasts",
+  "orbit:names-learned",
 ] as const;
 
 type BackupKey = (typeof BACKUP_KEYS)[number];

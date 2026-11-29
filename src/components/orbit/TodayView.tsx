@@ -7,6 +7,7 @@ import { Panel } from "@/components/orbit/primitives";
 import { PrayerTimesList } from "@/components/orbit/PrayerTimesList";
 import { PrayerTracker } from "@/components/orbit/PrayerTracker";
 import { SkyHero } from "@/components/orbit/SkyHero";
+import { DailyReminderCard, PrayerSheet } from "@/components/orbit/Knowledge";
 import { useNextOccasion } from "@/hooks/orbit/useNextOccasion";
 import { useNow } from "@/hooks/orbit/useNow";
 import { getPrayerWindows } from "@/lib/orbit/insights";
@@ -45,6 +46,8 @@ type TodayViewProps = {
   ramadan: RamadanSettings;
   method: MethodInfo;
   onStartTasbih: () => void;
+  /** Opens the 99 Names in Practice. */
+  onOpenNames: () => void;
   calc: PrayerCalculator;
   altAsrCalc: PrayerCalculator;
   madhab: MadhabKey;
@@ -71,6 +74,7 @@ export function TodayView({
   ramadan,
   method,
   onStartTasbih,
+  onOpenNames,
   calc,
   altAsrCalc,
   madhab,
@@ -90,6 +94,8 @@ export function TodayView({
   const prayerDay = getPrayerDay(now, today, calc);
   const phase = getSkyPhase(current.key, now, todayTimes.maghrib);
   const arc = getSkyArc(now, today, calc);
+  const [sheet, setSheet] = useState<PrayerKey | null>(null);
+  const windows = getPrayerWindows(day, calc);
 
   // Local moon sighting starts the Hijri day at Maghrib.
   const hijriDay =
@@ -218,15 +224,29 @@ export function TodayView({
           hour12={hour12}
           highlight={next.key}
           now={rolledOver ? undefined : now}
-          windows={getPrayerWindows(day, calc)}
+          windows={windows}
           jamaah={listJamaah}
+          onSelect={setSheet}
         />
       </Panel>
+
+      {sheet ? (
+        <PrayerSheet
+          prayer={sheet}
+          day={day}
+          start={times[sheet]}
+          end={sheet === "sunrise" ? undefined : windows[sheet]}
+          timeZone={timeZone}
+          hour12={hour12}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
 
       {tracker.enabled ? (
         <PrayerTracker
           key={dayKey(prayerDay)}
           now={now}
+          today={today}
           prayerDay={prayerDay}
           calc={calc}
           timeZone={timeZone}
@@ -235,6 +255,8 @@ export function TodayView({
           toggle={tracker.toggle}
         />
       ) : null}
+
+      <DailyReminderCard day={today} onOpenNames={onOpenNames} />
 
       <DayInsights
         day={day}

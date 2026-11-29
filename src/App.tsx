@@ -33,6 +33,7 @@ import {
 import { SKY_GRADIENTS, getSkyPhase } from "@/lib/orbit/sky";
 import { formatCountdown, getDateInTimeZone } from "@/lib/orbit/time";
 import type { LocationPreset, PresetKey } from "@/lib/orbit/types";
+import { applyNativeTheme, hideSplash, installBackButton } from "@/services/native";
 import { syncAutoSilent, syncWidget } from "@/services/nativeBridge";
 import { syncPrayerNotifications } from "@/services/prayerNotifications";
 
@@ -174,7 +175,29 @@ export default function App() {
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute("content", resolvedTheme === "dark" ? "#0b0d12" : "#f5f4f0");
+    applyNativeTheme(resolvedTheme);
   }, [resolvedTheme]);
+
+  // Launch screen stays up until settings have loaded, so there's no flash of defaults.
+  useEffect(() => {
+    if (isReady) hideSplash();
+  }, [isReady]);
+
+  // Android back: close an open overlay, else return to Today, else background the app.
+  const tabRef = useRef(tab);
+  useEffect(() => {
+    tabRef.current = tab;
+  }, [tab]);
+  useEffect(
+    () =>
+      installBackButton(() => {
+        if (tabRef.current === "today") return false;
+        setTab("today");
+        window.scrollTo({ top: 0 });
+        return true;
+      }),
+    []
+  );
 
   // Keep a week of prayer alerts scheduled; refresh when anything relevant changes or the app resumes.
   useEffect(() => {
@@ -399,6 +422,10 @@ export default function App() {
             method={methodInfo}
             onStartTasbih={() => {
               setPracticeSection("tasbih");
+              changeTab("practice");
+            }}
+            onOpenNames={() => {
+              setPracticeSection("names");
               changeTab("practice");
             }}
             calc={calc}

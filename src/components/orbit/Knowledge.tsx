@@ -1,0 +1,287 @@
+import { useEffect, useMemo, useState } from "react";
+import { BookOpenText, Check, ChevronRight, Search, X } from "lucide-react";
+
+import { Disclosure, Panel, SectionLabel } from "@/components/orbit/primitives";
+import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
+import { DUA_GROUPS, NAMES, nameFor, reminderFor } from "@/lib/orbit/knowledge";
+import { guideFor } from "@/lib/orbit/prayerGuide";
+import { prayerLabel, type PrayerKey } from "@/lib/orbit/schedule";
+import { formatClock } from "@/lib/orbit/time";
+import { cn } from "@/lib/utils";
+import { useBackHandler } from "@/services/native";
+
+function Arabic({ children, className }: { children: string; className?: string }) {
+  return (
+    <p className={cn("font-arabic text-[21px] leading-[1.9] text-o-text", className)} dir="rtl" lang="ar">
+      {children}
+    </p>
+  );
+}
+
+/* ---------- Prayer detail sheet ---------- */
+
+export function PrayerSheet({
+  prayer,
+  day,
+  start,
+  end,
+  timeZone,
+  hour12,
+  onClose,
+}: {
+  prayer: PrayerKey;
+  day: Date;
+  start: Date;
+  end?: Date;
+  timeZone: string;
+  hour12: boolean;
+  onClose: () => void;
+}) {
+  useBackHandler(onClose);
+  const guide = guideFor(prayer, day);
+  const clock = (date: Date) => formatClock(date, timeZone, hour12);
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={prayerLabel(prayer, day)}>
+      <button type="button" aria-label="Close" onClick={onClose} className="orbit-fade absolute inset-0 bg-black/50" />
+      <div className="orbit-sheet relative max-h-[86vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-o-line bg-o-bg px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] shadow-2xl">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-o-line" />
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight">{prayerLabel(prayer, day)}</h2>
+            <p className="mt-0.5 text-sm text-o-muted tabular-nums">
+              {clock(start)}
+              {end ? ` – ${clock(end)}` : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {guide.rakahs ? (
+          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+            {(
+              [
+                ["Sunnah before", guide.rakahs.before],
+                ["Farḍ", guide.rakahs.fard],
+                ["Sunnah after", guide.rakahs.after],
+              ] as const
+            ).map(([label, count], index) => (
+              <div
+                key={label}
+                className={cn(
+                  "rounded-2xl px-2 py-3",
+                  index === 1 ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2"
+                )}
+              >
+                <div className="text-2xl font-semibold tabular-nums">{count || "–"}</div>
+                <div className={cn("mt-0.5 text-[11px]", index === 1 ? "opacity-80" : "text-o-muted")}>{label}</div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {guide.rakahs?.note ? <p className="mt-2 text-xs leading-relaxed text-o-muted">{guide.rakahs.note}</p> : null}
+
+        <SectionLabel className="mt-5">Its time</SectionLabel>
+        <p className="text-sm leading-relaxed">{guide.window}</p>
+        <ul className="mt-2 grid gap-1.5">
+          {guide.notes.map((note) => (
+            <li key={note} className="flex gap-2 text-sm leading-relaxed text-o-muted">
+              <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-o-accent" />
+              {note}
+            </li>
+          ))}
+        </ul>
+
+        <SectionLabel className="mt-5">Virtue</SectionLabel>
+        <Panel className="p-4">
+          <Arabic>{guide.virtue.arabic}</Arabic>
+          <p className="mt-2 text-sm leading-relaxed text-o-muted">“{guide.virtue.meaning}”</p>
+          <p className="mt-2 text-[11px] text-o-faint">{guide.virtue.source}</p>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Daily reminder on Today ---------- */
+
+export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames: () => void }) {
+  const reminder = useMemo(() => reminderFor(day), [day]);
+  const name = useMemo(() => nameFor(day), [day]);
+
+  return (
+    <Panel className="overflow-hidden">
+      <div className="px-5 pt-4">
+        <div className="flex items-center gap-2 text-xs font-medium tracking-[0.12em] text-o-faint uppercase">
+          <BookOpenText className="h-3.5 w-3.5" />
+          {reminder.kind === "ayah" ? "Today's āyah" : "Today's ḥadīth"}
+        </div>
+        <Arabic className="mt-3">{reminder.arabic}</Arabic>
+        <p className="mt-2 text-[15px] leading-relaxed">{reminder.meaning}</p>
+        <p className="mt-1.5 pb-4 text-[11px] text-o-faint">{reminder.source}</p>
+      </div>
+      <button
+        type="button"
+        onClick={onOpenNames}
+        className="flex w-full items-center gap-3 border-t border-o-line px-5 py-3 text-left transition active:bg-o-surface-2"
+      >
+        <span className="font-arabic text-2xl leading-none text-o-accent" dir="rtl" lang="ar">
+          {name.arabic}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">
+            {name.name} <span className="font-normal text-o-muted">· {name.meaning}</span>
+          </span>
+          <span className="block text-[11px] text-o-faint">Name of the day · {name.index + 1} of 99</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-o-faint" />
+      </button>
+    </Panel>
+  );
+}
+
+/* ---------- Everyday duʿāʾs ---------- */
+
+export function DuaList() {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const groups = DUA_GROUPS.map((group) => ({
+    ...group,
+    duas: q
+      ? group.duas.filter((dua) => `${dua.title} ${dua.meaning} ${group.title}`.toLowerCase().includes(q))
+      : group.duas,
+  })).filter((group) => group.duas.length > 0);
+
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      <label className="flex h-11 items-center gap-2 rounded-2xl border border-o-line bg-o-surface px-3">
+        <Search className="h-4 w-4 shrink-0 text-o-faint" />
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search: sleep, travel, rain…"
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-o-faint"
+        />
+      </label>
+
+      {groups.length === 0 ? <p className="px-1 text-sm text-o-muted">No duʿāʾ matches “{query}”.</p> : null}
+
+      {groups.map((group) => (
+        <div key={group.id}>
+          <SectionLabel>{group.title}</SectionLabel>
+          <Panel className="divide-y divide-o-line overflow-hidden">
+            {group.duas.map((dua) => (
+              <Disclosure key={`${dua.id}-${q.length > 0}`} title={dua.title} defaultOpen={q.length > 0}>
+                <Arabic>{dua.arabic}</Arabic>
+                <p className="mt-2 text-sm leading-relaxed text-o-muted">{dua.meaning}</p>
+                {dua.note ? <p className="mt-2 text-xs leading-relaxed text-o-muted">{dua.note}</p> : null}
+                <p className="mt-2 text-[11px] text-o-faint">{dua.source}</p>
+              </Disclosure>
+            ))}
+          </Panel>
+        </div>
+      ))}
+      <p className="px-1 text-[11px] leading-relaxed text-o-faint">
+        A selection from Ḥiṣn al-Muslim. Translations give the meaning, not a word-for-word rendering.
+      </p>
+    </div>
+  );
+}
+
+/* ---------- The 99 Names ---------- */
+
+export function NamesList({ today }: { today: Date }) {
+  const todays = nameFor(today).index;
+  const [learned, setLearned] = useStoredState<number[]>("orbit:names-learned", []);
+  const [open, setOpen] = useState<number | null>(todays);
+
+  useEffect(() => {
+    document.getElementById(`name-${todays}`)?.scrollIntoView({ block: "center" });
+  }, [todays]);
+
+  const toggleLearned = (index: number) => {
+    const has = learned.includes(index);
+    vibrate(has ? 8 : [12, 30, 12]);
+    setLearned(has ? learned.filter((value) => value !== index) : [...learned, index].sort((a, b) => a - b));
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-3">
+      <div className="flex items-center justify-between px-1 text-sm text-o-muted">
+        <span>
+          <span className="font-semibold text-o-text tabular-nums">{learned.length}</span>/99 learned
+        </span>
+        <span className="text-xs text-o-faint">Tap a Name to open it</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-o-surface-2">
+        <div
+          className="h-full rounded-full bg-o-accent transition-[width] duration-500"
+          style={{ width: `${(learned.length / 99) * 100}%` }}
+        />
+      </div>
+
+      <Panel className="divide-y divide-o-line overflow-hidden">
+        {NAMES.map((name, index) => {
+          const isLearned = learned.includes(index);
+          const isToday = index === todays;
+          return (
+            <div key={name.name} id={`name-${index}`} className={cn("scroll-mt-24", isToday && "bg-o-accent-soft")}>
+              <button
+                type="button"
+                onClick={() => setOpen(open === index ? null : index)}
+                className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                aria-expanded={open === index}
+              >
+                <span className="w-6 shrink-0 text-right text-xs text-o-faint tabular-nums">{index + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">
+                    {name.name}
+                    {isToday ? <span className="ml-2 text-[11px] font-normal text-o-accent">Today</span> : null}
+                  </span>
+                  <span className="block truncate text-xs text-o-muted">{name.meaning}</span>
+                </span>
+                <span className="font-arabic text-[22px] leading-none text-o-accent" dir="rtl" lang="ar">
+                  {name.arabic}
+                </span>
+                {isLearned ? <Check className="h-4 w-4 shrink-0 text-o-accent" strokeWidth={3} /> : null}
+              </button>
+              {open === index ? (
+                <div className="px-4 pb-3 pl-13">
+                  <button
+                    type="button"
+                    onClick={() => toggleLearned(index)}
+                    className={cn(
+                      "h-8 rounded-full px-3 text-xs font-medium transition active:scale-95",
+                      isLearned ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-muted"
+                    )}
+                  >
+                    {isLearned ? "Learned ✓" : "Mark as learned"}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </Panel>
+      <p className="px-1 text-[11px] leading-relaxed text-o-faint">
+        “Allah has ninety-nine Names; whoever preserves them will enter Paradise.” al-Bukhārī 2736, Muslim 2677. The
+        list follows the order commonly recited.
+      </p>
+    </div>
+  );
+}

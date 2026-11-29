@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 
 type PrayerTrackerProps = {
   now: Date;
+  /** The location's calendar day; used to label the late-night hours before Fajr. */
+  today?: Date;
   prayerDay: Date;
   calc: PrayerCalculator;
   timeZone: string;
@@ -50,6 +52,7 @@ function Ring({ ratio }: { ratio: number }) {
 
 export function PrayerTracker({
   now,
+  today,
   prayerDay,
   calc,
   timeZone,
@@ -67,6 +70,8 @@ export function PrayerTracker({
     return Number.isNaN(parsed.getTime()) || parsed.getTime() > prayerDay.getTime() ? prayerDay : parsed;
   })();
   const isToday = isSameDay(selected, prayerDay);
+  // Between midnight and Fajr the prayer day is still yesterday (its Isha is not over yet).
+  const lateNight = today ? !isSameDay(prayerDay, today) : false;
   const selectedTimes = calc(selected);
   const done = getDone(selected);
 
@@ -116,7 +121,10 @@ export function PrayerTracker({
 
       <div className="mt-3 flex items-center justify-between gap-3 px-1">
         <div className="min-w-0 truncate text-[15px] font-semibold">
-          {isToday ? "Today" : formatDay(selected, { weekday: "long", day: "numeric", month: "short" })}
+          {isToday && !lateNight
+            ? "Today"
+            : formatDay(selected, { weekday: "long", day: "numeric", month: "short" })}
+          {isToday && lateNight ? <span className="ml-1.5 font-normal text-o-muted">· until Fajr</span> : null}
           <span className="ml-1.5 font-normal text-o-muted tabular-nums">
             {done.length}/{FARD_KEYS.length}
           </span>

@@ -48,6 +48,21 @@
   }
 }
 
+/* Bottom sheets slide up from the edge. */
+.orbit-sheet {
+  animation: orbitSheet 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes orbitSheet {
+  from {
+    transform: translateY(100%);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
 .orbit-sway > g {
   animation: orbitSway 5s ease-in-out infinite;
   transform-box: fill-box;
@@ -84,6 +99,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .orbit-fade,
+  .orbit-sheet,
   .orbit-sway > g,
   .orbit-twinkle {
     animation: none;

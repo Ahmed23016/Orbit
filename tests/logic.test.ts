@@ -12,6 +12,8 @@ import { getSeason } from "../src/lib/orbit/seasons";
 import { getFastState, getRamadanCalendar, isOddLastTenNight } from "../src/lib/orbit/ramadan";
 import { normalizeSettings } from "../src/lib/orbit/settings";
 import { parseBackup, summarizeBackup } from "../src/services/backup";
+import { AHADITH, AYAT, DUA_GROUPS, NAMES, nameFor, reminderFor } from "../src/lib/orbit/knowledge";
+import { JUMUAH_GUIDE, PRAYER_GUIDE, guideFor } from "../src/lib/orbit/prayerGuide";
 
 let failures = 0;
 let passes = 0;
@@ -259,6 +261,45 @@ for (const [name, lat, lng, bearing, km] of [
   check("backup: rejects non-JSON", rejects("hello"));
   check("backup: rejects other apps", rejects(JSON.stringify({ app: "other", version: 1, data: {} })));
   check("backup: rejects newer versions", rejects(JSON.stringify({ app: "orbit", version: 2, data: {} })));
+}
+
+// ---------- Knowledge content ----------
+{
+  check("names: exactly 99", NAMES.length === 99, String(NAMES.length));
+  check("names: no duplicates", new Set(NAMES.map((n) => n.name)).size === 99 && new Set(NAMES.map((n) => n.arabic)).size === 99);
+  check("names: first and last", NAMES[0].name === "ar-Raḥmān" && NAMES[98].name === "aṣ-Ṣabūr");
+  const arabicOnly = /^[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿\s]+$/;
+  check("names: Arabic is Arabic script", NAMES.every((n) => arabicOnly.test(n.arabic)));
+
+  const day = new Date(2026, 10, 29, 12);
+  const next = new Date(2026, 10, 30, 12);
+  check("reminder: stable within a day", reminderFor(day) === reminderFor(new Date(2026, 10, 29, 23, 59)));
+  check("reminder: alternates āyah and ḥadīth", reminderFor(day).kind !== reminderFor(next).kind);
+  const seen = new Set<string>();
+  for (let i = 0; i < 2 * Math.max(AYAT.length, AHADITH.length); i += 1) {
+    seen.add(reminderFor(new Date(2026, 0, 1 + i, 12)).source);
+  }
+  check("reminder: cycles through every entry", seen.size === AYAT.length + AHADITH.length, `${seen.size}`);
+  check("reminder: every entry has text and source", [...AYAT, ...AHADITH].every((r) => r.arabic && r.meaning && r.source));
+  check("name of the day: consecutive days advance by one", (nameFor(next).index - nameFor(day).index + 99) % 99 === 1);
+
+  const ids = DUA_GROUPS.flatMap((g) => g.duas.map((d) => d.id));
+  check("duas: unique ids", new Set(ids).size === ids.length);
+  check("duas: every entry complete", DUA_GROUPS.every((g) => g.duas.every((d) => d.title && d.arabic && d.meaning && d.source)));
+
+  check(
+    "guide: farḍ rakʿahs are 2/4/4/3/4",
+    PRAYER_GUIDE.fajr.rakahs?.fard === 2 &&
+      PRAYER_GUIDE.dhuhr.rakahs?.fard === 4 &&
+      PRAYER_GUIDE.asr.rakahs?.fard === 4 &&
+      PRAYER_GUIDE.maghrib.rakahs?.fard === 3 &&
+      PRAYER_GUIDE.isha.rakahs?.fard === 4
+  );
+  check("guide: sunrise is not a prayer", PRAYER_GUIDE.sunrise.rakahs === undefined);
+  check(
+    "guide: Friday Dhuhr is Jumuʿah",
+    guideFor("dhuhr", new Date(2026, 10, 27, 12)) === JUMUAH_GUIDE && guideFor("dhuhr", day) === PRAYER_GUIDE.dhuhr
+  );
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

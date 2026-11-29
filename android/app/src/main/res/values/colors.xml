@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's dark sky (matches the dark o-bg colour in src/index.css); used by the launch screen. -->
+    <color name="orbitNight">#0B0D12</color>
+</resources>
