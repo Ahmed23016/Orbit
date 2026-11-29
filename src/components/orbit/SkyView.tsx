@@ -13,6 +13,7 @@ import { formatClock, formatDay, getDateInTimeZone } from "@/lib/orbit/time";
 import type { MadhabKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { useBackHandler } from "@/services/native";
+import { t } from "@/lib/i18n";
 
 type SkyViewProps = {
   onClose: () => void;
@@ -30,11 +31,11 @@ type SkyViewProps = {
 };
 
 function twilightStage(altitude: number) {
-  if (altitude > -0.833) return { name: "Daytime", hint: "The sun is above the horizon." };
-  if (altitude > -6) return { name: "Civil twilight", hint: "Bright sky; the brightest stars appear." };
-  if (altitude > -12) return { name: "Nautical twilight", hint: "The horizon fades; the sky darkens to blue." };
-  if (altitude > -18) return { name: "Astronomical twilight", hint: "Almost dark; the faintest glow remains." };
-  return { name: "Night", hint: "The sky is fully dark." };
+  if (altitude > -0.833) return { name: "Daytime", hint: t("The sun is above the horizon.") };
+  if (altitude > -6) return { name: "Civil twilight", hint: t("Bright sky; the brightest stars appear.") };
+  if (altitude > -12) return { name: "Nautical twilight", hint: t("The horizon fades; the sky darkens to blue.") };
+  if (altitude > -18) return { name: "Astronomical twilight", hint: t("Almost dark; the faintest glow remains.") };
+  return { name: "Night", hint: t("The sky is fully dark.") };
 }
 
 const VERDICT_STYLES: Record<SightingVerdict, string> = {
@@ -99,7 +100,7 @@ export function SkyView({
   const gaugeY = (altitude: number) =>
     ((gaugeTop - Math.min(gaugeTop, Math.max(gaugeBottom, altitude))) / (gaugeTop - gaugeBottom)) * 100;
   const markers = [
-    { label: "Sunrise · Maghrib", altitude: -0.833 },
+    { label: t("Sunrise · Maghrib"), altitude: -0.833 },
     { label: `Fajr · ${fajrAngle}°`, altitude: -fajrAngle },
     ...(ishaInterval > 0 ? [] : [{ label: `Isha · ${ishaAngle}°`, altitude: -ishaAngle }]),
   ];
@@ -113,13 +114,13 @@ export function SkyView({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="The sky now"
+      aria-label={t("The sky now")}
       className="orbit-fade fixed inset-0 z-50 overflow-y-auto bg-o-bg"
     >
       <div className="orbit-main mx-auto grid w-full max-w-xl grid-cols-1 gap-4 !pb-10">
         <header className="flex items-start justify-between gap-3 pt-1">
           <div>
-            <h1 className="text-[26px] leading-tight font-semibold tracking-tight">The sky now</h1>
+            <h1 className="text-[26px] leading-tight font-semibold tracking-tight">{t("The sky now")}</h1>
             <p className="mt-0.5 text-sm text-o-muted">
               {locationLabel} · {clock(now)}
             </p>
@@ -127,7 +128,7 @@ export function SkyView({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("Close")}
             className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-o-line bg-o-surface text-o-muted transition active:scale-95"
           >
             <X className="h-5 w-5" />
@@ -144,7 +145,7 @@ export function SkyView({
         />
 
         <div>
-          <SectionLabel>Twilight</SectionLabel>
+          <SectionLabel>{t("Twilight")}</SectionLabel>
           <Panel className="flex gap-4 p-4">
             <div className="relative w-14 shrink-0 overflow-hidden rounded-2xl" style={{ height: 220 }}>
               <div
@@ -173,28 +174,27 @@ export function SkyView({
               <div className="mt-0.5 text-sm text-o-muted">{stage.hint}</div>
               <div className="mt-3 text-2xl font-semibold tabular-nums">
                 {sun.altitude >= 0
-                  ? `${sun.altitude.toFixed(1)}° up`
-                  : `${Math.abs(sun.altitude).toFixed(1)}° below`}
+                  ? t("{x}° up", { x: sun.altitude.toFixed(1) })
+                  : t("{x}° below", { x: Math.abs(sun.altitude).toFixed(1) })}
               </div>
               <ul className="mt-3 space-y-1.5 text-xs text-o-muted">
                 <li>
-                  <span className="font-medium text-o-text">Fajr</span> begins when the sun is {fajrAngle}°
-                  below the horizon before sunrise.
+                  <span className="font-medium text-o-text">{t("Fajr")}</span>{" "}{t("begins when the sun is")}{" "}{fajrAngle}{t("° below the horizon before sunrise.")}
                 </li>
                 <li>
-                  <span className="font-medium text-o-text">Isha</span>{" "}
+                  <span className="font-medium text-o-text">{t("Isha")}</span>{" "}
                   {ishaInterval > 0
-                    ? `begins ${ishaInterval} minutes after Maghrib.`
-                    : `begins when the sun is ${ishaAngle}° below after sunset.`}
+                    ? t("begins {n} minutes after Maghrib.", { n: ishaInterval })
+                    : t("begins when the sun is {x}° below after sunset.", { x: ishaAngle })}
                 </li>
-                <li className="text-o-faint">Angles from {methodLabel}.</li>
+                <li className="text-o-faint">{t("Angles from")}{" "}{t(methodLabel)}.</li>
               </ul>
             </div>
           </Panel>
         </div>
 
         <div>
-          <SectionLabel>Shadow & Asr</SectionLabel>
+          <SectionLabel>{t("Shadow & Asr")}</SectionLabel>
           <Panel className="p-4">
             {shadowNow !== null ? (
               <>
@@ -211,7 +211,7 @@ export function SkyView({
                           <line x1="20" x2={Math.min(210, shadowEnd)} y1="52" y2="52" className="stroke-o-accent" strokeWidth="6" strokeLinecap="round" />
                           <line x1={asrX} x2={asrX} y1="40" y2="58" className="stroke-o-danger" strokeWidth="1.5" strokeDasharray="3 2" />
                           <text x={asrX} y="34" textAnchor="middle" fontSize="9" className="fill-o-danger">
-                            Asr
+                            {t("Asr")}
                           </text>
                         </>
                       );
@@ -219,43 +219,41 @@ export function SkyView({
                   </svg>
                 </div>
                 <p className="mt-2 text-sm text-o-muted">
-                  A stick's shadow is now{" "}
-                  <span className="font-semibold text-o-text tabular-nums">{shadowNow.toFixed(2)}×</span> its
-                  height. Asr begins at{" "}
+                  {t("A stick's shadow is now")}{" "}
+                  <span className="font-semibold text-o-text tabular-nums">{shadowNow.toFixed(2)}×</span>{" "}{t("its height. Asr begins at")}{" "}
                   <span className="font-semibold text-o-text tabular-nums">{asrShadow.toFixed(2)}×</span> (
-                  {madhab === "hanafi" ? "twice" : "once"} its height plus the noon shadow of{" "}
-                  {noonShadow.toFixed(2)}×), at {clock(times.asr)}.
+                  {madhab === "hanafi" ? t("twice") : t("once")}{" "}{t("its height plus the noon shadow of")}{" "}
+                  {noonShadow.toFixed(2)}{t("×), at")}{" "}{clock(times.asr)}.
                 </p>
               </>
             ) : (
               <p className="text-sm text-o-muted">
-                The sun is down, so there are no shadows. Asr began at {clock(times.asr)}, when a stick's
-                shadow reached {asrShadow.toFixed(2)}× its height.
+                {t("The sun is down, so there are no shadows. Asr began at")}{" "}{clock(times.asr)}{t(", when a stick's shadow reached")}{" "}{asrShadow.toFixed(2)}{t("× its height.")}
               </p>
             )}
           </Panel>
         </div>
 
         <div>
-          <SectionLabel>Moon & crescent watch</SectionLabel>
+          <SectionLabel>{t("Moon & crescent watch")}</SectionLabel>
           <Panel className="overflow-hidden">
             <div className="flex items-center gap-4 p-4">
               <MoonGlyph phase={moonPhase} size={56} />
               <div>
                 <div className="text-[15px] font-semibold">
-                  {Math.round(moon.illumination * 100)}% lit · {moon.waxing ? "waxing" : "waning"}
+                  {Math.round(moon.illumination * 100)}{t("% lit ·")}{" "}{moon.waxing ? t("waxing") : t("waning")}
                 </div>
                 <div className="mt-0.5 text-sm text-o-muted">
                   {moon.altitude > 0
-                    ? `Above the horizon, ${moon.altitude.toFixed(0)}° up in the ${bearingToCompassPoint(moon.azimuth)}.`
-                    : "Below the horizon right now."}
+                    ? t("Above the horizon, {x}° up in the {dir}.", { x: moon.altitude.toFixed(0), dir: bearingToCompassPoint(moon.azimuth) })
+                    : t("Below the horizon right now.")}
                 </div>
               </div>
             </div>
 
             <div className="border-t border-o-line px-4 pt-3 pb-1 text-xs text-o-faint">
-              New moon {formatDay(watch.conjunction, { weekday: "short", day: "numeric", month: "short" })} at{" "}
-              {clock(watch.conjunction)}. Look low in the west just after Maghrib.
+              {t("New moon")}{" "}{formatDay(watch.conjunction, { weekday: "short", day: "numeric", month: "short" })}{" "}{t("at")}{" "}
+              {clock(watch.conjunction)}{t(". Look low in the west just after Maghrib.")}
             </div>
             <ul className="divide-y divide-o-line">
               {watch.evenings.map(({ day, sunset, forecast }) => (
@@ -265,11 +263,11 @@ export function SkyView({
                       {formatDay(day, { weekday: "long", day: "numeric", month: "short" })}
                     </div>
                     <div className="mt-0.5 text-xs text-o-faint tabular-nums">
-                      Sunset {clock(sunset)}
+                      {t("Sunset")}{" "}{clock(sunset)}
                       {forecast.ageHours > 0 && forecast.ageHours < 72
-                        ? ` · moon ${Math.round(forecast.ageHours)}h old`
+                        ? t(" · moon {h}h old", { h: Math.round(forecast.ageHours) })
                         : ""}
-                      {forecast.lagMinutes > 0 ? ` · sets ${forecast.lagMinutes} min later` : ""}
+                      {forecast.lagMinutes > 0 ? t(" · sets {m} min later", { m: forecast.lagMinutes }) : ""}
                     </div>
                   </div>
                   <span
@@ -278,14 +276,13 @@ export function SkyView({
                       VERDICT_STYLES[forecast.verdict]
                     )}
                   >
-                    {forecast.title}
+                    {t(forecast.title)}
                   </span>
                 </li>
               ))}
             </ul>
             <p className="border-t border-o-line px-4 py-3 text-[11px] text-o-faint">
-              Estimates use the Odeh visibility criterion. Follow your local moon-sighting committee for
-              the start of the month.
+              {t("Estimates use the Odeh visibility criterion. Follow your local moon-sighting committee for the start of the month.")}
             </p>
           </Panel>
         </div>

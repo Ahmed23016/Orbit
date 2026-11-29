@@ -4,6 +4,7 @@ import { Segmented } from "@/components/orbit/primitives";
 import { QadaCounter } from "@/components/orbit/QadaCounter";
 import { TasbihCounter } from "@/components/orbit/TasbihCounter";
 import type { AdhkarSession } from "@/lib/orbit/adhkar";
+import { t } from "@/lib/i18n";
 
 export type PracticeSection = "tasbih" | "adhkar" | "duas" | "names" | "qada";
 
@@ -27,19 +28,19 @@ export function PracticeView({
   return (
     <div className="orbit-fade grid grid-cols-1 gap-4">
       <header className="pt-1">
-        <h1 className="text-[26px] leading-tight font-semibold tracking-tight">Practice</h1>
-        <p className="mt-0.5 text-sm text-o-muted">{INTROS[section]}</p>
+        <h1 className="text-[26px] leading-tight font-semibold tracking-tight">{t("Practice")}</h1>
+        <p className="mt-0.5 text-sm text-o-muted">{t(INTROS[section])}</p>
       </header>
 
       <Segmented
         value={section}
         onChange={onSectionChange}
         options={[
-          { value: "tasbih", label: "Tasbīḥ" },
-          { value: "adhkar", label: "Adhkār" },
-          { value: "duas", label: "Duʿāʾ" },
-          { value: "names", label: "Names" },
-          { value: "qada", label: "Qaḍāʾ" },
+          { value: "tasbih", label: t("Tasbīḥ") },
+          { value: "adhkar", label: t("Adhkār") },
+          { value: "duas", label: t("Duʿāʾ") },
+          { value: "names", label: t("Names") },
+          { value: "qada", label: t("Qaḍāʾ") },
         ]}
       />
 

@@ -7,6 +7,7 @@ import { formatDaysAway, type UpcomingEvent } from "@/lib/orbit/events";
 import { getDayLength, getMoonInsights, getSunnahTimes } from "@/lib/orbit/insights";
 import { getNightTimes, shiftDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import { formatClock, formatDay, formatDuration, minuteDiff } from "@/lib/orbit/time";
+import { t } from "@/lib/i18n";
 
 type InsightTab = "prayers" | "sun" | "night" | "moon";
 
@@ -37,7 +38,7 @@ function InfoRow({
         <div className="text-sm text-o-text">{label}</div>
         {hint ? <div className="mt-0.5 text-xs text-o-faint">{hint}</div> : null}
       </div>
-      <div className="shrink-0 text-right text-sm font-medium tabular-nums">{value}</div>
+      <div className="shrink-0 text-end text-sm font-medium tabular-nums">{value}</div>
     </div>
   );
 }
@@ -74,7 +75,7 @@ export function DayInsights({
   return (
     <Panel className="px-4 pt-4 pb-2">
       <div className="flex items-center justify-between px-1">
-        <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">Day insights</div>
+        <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Day insights")}</div>
         <div className="text-xs text-o-faint">
           {formatDay(day, { weekday: "short", day: "numeric", month: "short" })}
         </div>
@@ -84,10 +85,10 @@ export function DayInsights({
         value={tab}
         onChange={setTab}
         options={[
-          { value: "prayers", label: "Prayers" },
-          { value: "sun", label: "Sun" },
-          { value: "night", label: "Night" },
-          { value: "moon", label: "Moon" },
+          { value: "prayers", label: t("Prayers") },
+          { value: "sun", label: t("Sun") },
+          { value: "night", label: t("Night") },
+          { value: "moon", label: t("Moon") },
         ]}
         className="mt-3"
       />
@@ -96,22 +97,22 @@ export function DayInsights({
         {tab === "prayers" ? (
           <>
             <InfoRow
-              label="Duha"
-              hint={`Best around ${clock(sunnah.duhaBest)}`}
+              label={t("Duha")}
+              hint={t("Best around {time}", { time: clock(sunnah.duhaBest) })}
               value={<Range {...sunnah.duha} timeZone={timeZone} hour12={hour12} />}
             />
             <InfoRow
-              label="Tahajjud"
-              hint="Last third of the night"
+              label={t("Tahajjud")}
+              hint={t("Last third of the night")}
               value={<Range {...sunnah.tahajjud} timeZone={timeZone} hour12={hour12} />}
             />
             <InfoRow
-              label={`Asr · ${altMadhabLabel}`}
-              hint={`You use ${madhabLabel}: ${clock(times.asr)}`}
+              label={t("Asr · {madhab}", { madhab: t(altMadhabLabel) })}
+              hint={t("You use {madhab}: {time}", { madhab: t(madhabLabel), time: clock(times.asr) })}
               value={clock(altAsrCalc(day).asr)}
             />
             <div className="py-3">
-              <div className="text-sm text-o-text">Avoid voluntary prayer</div>
+              <div className="text-sm text-o-text">{t("Avoid voluntary prayer")}</div>
               <div className="mt-2 grid grid-cols-3 gap-1.5">
                 {sunnah.forbidden.map((range) => (
                   <div key={range.label} className="rounded-xl bg-o-danger/10 px-2 py-2 text-center">
@@ -128,14 +129,14 @@ export function DayInsights({
 
         {tab === "sun" ? (
           <>
-            <InfoRow label="Sunrise" value={clock(times.sunrise)} />
-            <InfoRow label="Solar noon" hint="The sun is at its highest" value={clock(times.dhuhr)} />
-            <InfoRow label="Sunset" value={clock(times.maghrib)} />
+            <InfoRow label={t("Sunrise")} value={clock(times.sunrise)} />
+            <InfoRow label={t("Solar noon")} hint={t("The sun is at its highest")} value={clock(times.dhuhr)} />
+            <InfoRow label={t("Sunset")} value={clock(times.maghrib)} />
             <InfoRow
-              label="Day length"
+              label={t("Day length")}
               hint={
                 dayLength.change === 0 ? (
-                  "Same as yesterday"
+                  t("Same as yesterday")
                 ) : (
                   <span className="inline-flex items-center gap-1">
                     {dayLength.change > 0 ? (
@@ -143,15 +144,15 @@ export function DayInsights({
                     ) : (
                       <TrendingDown className="h-3 w-3" />
                     )}
-                    {Math.abs(dayLength.change)} min {dayLength.change > 0 ? "longer" : "shorter"} than yesterday
+                    {Math.abs(dayLength.change)}{" "}{t("min")}{" "}{dayLength.change > 0 ? t("longer") : t("shorter")}{" "}{t("than yesterday")}
                   </span>
                 )
               }
               value={formatDuration(dayLength.minutes)}
             />
             <InfoRow
-              label="Fasting length"
-              hint="Fajr to Maghrib"
+              label={t("Fasting length")}
+              hint={t("Fajr to Maghrib")}
               value={formatDuration(minuteDiff(times.maghrib, times.fajr))}
             />
           </>
@@ -160,17 +161,17 @@ export function DayInsights({
         {tab === "night" ? (
           <>
             <InfoRow
-              label="Night length"
-              hint="Maghrib to Fajr"
+              label={t("Night length")}
+              hint={t("Maghrib to Fajr")}
               value={formatDuration(minuteDiff(nextFajr, times.maghrib))}
             />
             <InfoRow
-              label="Islamic midnight"
-              hint="Preferred end of Isha"
+              label={t("Islamic midnight")}
+              hint={t("Preferred end of Isha")}
               value={clock(night.midnight)}
             />
-            <InfoRow label="Last third begins" hint="Best time for Tahajjud" value={clock(night.lastThird)} />
-            <InfoRow label="Next Fajr" value={clock(nextFajr)} />
+            <InfoRow label={t("Last third begins")} hint={t("Best time for Tahajjud")} value={clock(night.lastThird)} />
+            <InfoRow label={t("Next Fajr")} value={clock(nextFajr)} />
           </>
         ) : null}
 
@@ -181,17 +182,17 @@ export function DayInsights({
               <div>
                 <div className="text-[15px] font-semibold">{moon.phaseName}</div>
                 <div className="mt-0.5 text-sm text-o-muted">
-                  {moon.illumination}% lit · {moon.age} days old
+                  {moon.illumination}{t("% lit ·")}{" "}{moon.age}{" "}{t("days old")}
                 </div>
               </div>
             </div>
             <InfoRow
-              label="Next full moon"
+              label={t("Next full moon")}
               hint={formatDay(moon.nextFull, { weekday: "long", day: "numeric", month: "long" })}
               value={formatDaysAway(moon.daysToFull)}
             />
             <InfoRow
-              label="Next new moon"
+              label={t("Next new moon")}
               hint={formatDay(moon.nextNew, { weekday: "long", day: "numeric", month: "long" })}
               value={formatDaysAway(moon.daysToNew)}
             />

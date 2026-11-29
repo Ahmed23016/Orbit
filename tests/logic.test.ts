@@ -12,7 +12,15 @@ import { getSeason } from "../src/lib/orbit/seasons";
 import { getFastState, getRamadanCalendar, isOddLastTenNight } from "../src/lib/orbit/ramadan";
 import { normalizeSettings } from "../src/lib/orbit/settings";
 import { parseBackup, summarizeBackup } from "../src/services/backup";
-import { AHADITH, AYAT, DUA_GROUPS, NAMES, nameFor, reminderFor } from "../src/lib/orbit/knowledge";
+import { AHADITH, AYAT, DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor } from "../src/lib/orbit/knowledge";
+import { mergeStored } from "../src/hooks/orbit/useStoredState";
+import { readFileSync, readdirSync } from "node:fs";
+import { AR } from "../src/lib/i18n-ar";
+import { setLanguage, t as translate } from "../src/lib/i18n";
+import { getTrackerStats } from "../src/lib/orbit/trackerStats";
+import { recommendMethod } from "../src/lib/orbit/constants";
+import { getCombinedWindows, getTravelInfo } from "../src/lib/orbit/insights";
+import { DEFAULT_SETTINGS } from "../src/lib/orbit/settings";
 import { JUMUAH_GUIDE, PRAYER_GUIDE, guideFor } from "../src/lib/orbit/prayerGuide";
 
 let failures = 0;
@@ -263,6 +271,88 @@ for (const [name, lat, lng, bearing, km] of [
   check("backup: rejects newer versions", rejects(JSON.stringify({ app: "orbit", version: 2, data: {} })));
 }
 
+// ---------- Onboarding, travel ----------
+{
+  check("onboarding: fresh install is not onboarded", DEFAULT_SETTINGS.onboarded === false && normalizeSettings(null).onboarded === false);
+  check("onboarding: existing users skip it", normalizeSettings({ prayerMethod: "egyptian" }).onboarded === true);
+  check("onboarding: finished stays finished", normalizeSettings({ onboarded: true }).onboarded === true);
+  check("onboarding: new settings get defaults", normalizeSettings({}).travel.thresholdKm === 80 && normalizeSettings({}).jumuah.enabled);
+  check("method: Makkah → Umm al-Qura", recommendMethod("Asia/Riyadh") === "umm");
+  check("method: Istanbul → Turkey", recommendMethod("Europe/Istanbul") === "turkey");
+  check("method: Karachi → Karachi", recommendMethod("Asia/Karachi") === "karachi");
+  check("method: New York → Moonsighting", recommendMethod("America/New_York") === "moonsighting");
+  check("method: Amsterdam → MWL", recommendMethod("Europe/Amsterdam") === "mwl");
+  check("method: unknown → MWL", recommendMethod("") === "mwl");
+
+  const amsterdam = { latitude: 52.37, longitude: 4.9 };
+  check("travel: no home, no card", getTravelInfo(null, amsterdam, 80) === null);
+  check("travel: at home is not travelling", getTravelInfo(amsterdam, { latitude: 52.4, longitude: 4.95 }, 80)?.traveling === false);
+  const rotterdam = getTravelInfo(amsterdam, { latitude: 51.92, longitude: 4.48 }, 80);
+  check("travel: Rotterdam (~57 km) is not travel", rotterdam !== null && !rotterdam.traveling && rotterdam.distanceKm > 50 && rotterdam.distanceKm < 65, String(rotterdam?.distanceKm));
+  const london = getTravelInfo(amsterdam, { latitude: 51.51, longitude: -0.13 }, 80);
+  check("travel: London (~357 km) is travel", london !== null && london.traveling && Math.abs(london.distanceKm - 357) < 10, String(london?.distanceKm));
+
+  const calc = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const day = new Date(2026, 10, 29, 12);
+  const times = calc(day);
+  const windows = getCombinedWindows(day, calc);
+  check("jamʿ: Dhuhr+Asr runs from Dhuhr to Maghrib", +windows.dhuhrAsr.start === +times.dhuhr && +windows.dhuhrAsr.end === +times.maghrib);
+  check("jamʿ: Maghrib+Isha ends after Isha", +windows.maghribIsha.start === +times.maghrib && windows.maghribIsha.end > times.isha);
+}
+
+// ---------- Tracker stats ----------
+{
+  const all = ["fajr", "dhuhr", "asr", "maghrib", "isha"] as const;
+  const today = new Date(2026, 10, 29, 12);
+  const key = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  // Logging started 10 days ago; full days except 4 days ago (no Asr); today only Fajr so far.
+  const log: Record<string, string[]> = {};
+  for (let i = 1; i <= 9; i += 1) log[key(shiftDay(today, -i))] = i === 4 ? ["fajr", "dhuhr", "maghrib", "isha"] : [...all];
+  log[key(today)] = ["fajr"];
+  const stats = getTrackerStats((d) => (log[key(d)] ?? []) as never, today);
+  check("stats: current streak runs to yesterday while today is open", stats.currentStreak === 3, String(stats.currentStreak));
+  check("stats: best streak", stats.bestStreak === 5, String(stats.bestStreak));
+  check("stats: Fajr streak includes today", stats.fajrStreak === 10, String(stats.fajrStreak));
+  check("stats: only days since logging began count", stats.days === 10, String(stats.days));
+  check("stats: weakest prayer is Asr", stats.weakest === "asr", String(stats.weakest));
+  check("stats: totals", stats.prayed === 45 && stats.possible === 50 && stats.fullDays === 8, `${stats.prayed}/${stats.possible} ${stats.fullDays}`);
+  const empty = getTrackerStats(() => [], today);
+  check("stats: empty log", empty.days === 0 && empty.currentStreak === 0 && empty.rate === 0 && empty.weakest === null);
+}
+
+// ---------- Arabic UI ----------
+{
+  const dirs = ["src/components/orbit", "src/lib/orbit", "src/services", "src"];
+  const files = dirs.flatMap((dir) =>
+    readdirSync(dir)
+      .filter((file) => /\.(ts|tsx)$/.test(file))
+      .map((file) => `${dir}/${file}`)
+  );
+  const missing = new Set<string>();
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    for (const match of source.matchAll(/\b(?:t|tr)\("((?:[^"\\]|\\.)*)"/g)) {
+      const key = JSON.parse(`"${match[1]}"`);
+      if (!(key in AR)) missing.add(key);
+    }
+  }
+  check("arabic: every t() string has a translation", missing.size === 0, [...missing].slice(0, 5).join(" | "));
+  check("arabic: placeholders survive", Object.entries(AR).every(([en, ar]) => (en.match(/\{\w+\}/g) ?? []).every((p) => ar.includes(p))));
+  setLanguage("ar");
+  check("arabic: t() translates and fills", translate("{prayer} in {time}", { prayer: "الفجر", time: "5د" }) === "الفجر بعد 5د");
+  check("arabic: unknown text falls back to English", translate("Something new") === "Something new");
+  setLanguage("en");
+  check("english: t() is identity", translate("Prayer tracker") === "Prayer tracker");
+}
+
+// ---------- Stored state ----------
+{
+  check("stored: arrays stay arrays", Array.isArray(mergeStored<number[]>([], [3, 5])) && mergeStored<number[]>([], [3, 5]).length === 2);
+  check("stored: empty array is kept", Array.isArray(mergeStored<number[]>([1], [])));
+  check("stored: objects gain new default fields", JSON.stringify(mergeStored({ a: 1, b: 2 }, { a: 5 })) === JSON.stringify({ a: 5, b: 2 }));
+  check("stored: wrong shape falls back", Array.isArray(mergeStored<number[]>([], { 0: 1 })) && mergeStored({ a: 1 }, [1]).a === 1);
+}
+
 // ---------- Knowledge content ----------
 {
   check("names: exactly 99", NAMES.length === 99, String(NAMES.length));
@@ -270,6 +360,8 @@ for (const [name, lat, lng, bearing, km] of [
   check("names: first and last", NAMES[0].name === "ar-Raḥmān" && NAMES[98].name === "aṣ-Ṣabūr");
   const arabicOnly = /^[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿\s]+$/;
   check("names: Arabic is Arabic script", NAMES.every((n) => arabicOnly.test(n.arabic)));
+  check("names: every Name is explained", NAME_DETAILS.length === 99 && NAME_DETAILS.every((d) => d.root && d.about.length > 40 && d.live), String(NAME_DETAILS.length));
+  check("names: roots are Arabic letters", NAME_DETAILS.every((d) => /^[؀-ۿ ·]+$/.test(d.root)));
 
   const day = new Date(2026, 10, 29, 12);
   const next = new Date(2026, 10, 30, 12);

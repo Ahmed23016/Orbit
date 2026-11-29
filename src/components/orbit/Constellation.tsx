@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { FARD_KEYS, dayKey, getMonthDays, type FardKey } from "@/lib/orbit/schedule";
 import { formatDay } from "@/lib/orbit/time";
+import { t } from "@/lib/i18n";
 
 type ConstellationProps = {
   month: Date;
@@ -72,7 +73,7 @@ export function Constellation({
       <div className="flex items-center justify-between px-3 pt-3">
         <button
           type="button"
-          aria-label="Previous month"
+          aria-label={t("Previous month")}
           onClick={() => onMonthChange(new Date(month.getFullYear(), month.getMonth() - 1, 1, 12))}
           className="grid h-8 w-8 place-items-center rounded-full bg-white/10 transition active:scale-90"
         >
@@ -81,12 +82,12 @@ export function Constellation({
         <div className="text-center">
           <div className="text-sm font-semibold">{formatDay(month, { month: "long", year: "numeric" })}</div>
           <div className="text-[11px] text-white/60 tabular-nums">
-            {fullDays} bright {fullDays === 1 ? "star" : "stars"} · {percent}% prayed
+            {fullDays}{" "}{t("bright")}{" "}{fullDays === 1 ? t("star") : t("stars")} · {percent}{t("% prayed")}
           </div>
         </div>
         <button
           type="button"
-          aria-label="Next month"
+          aria-label={t("Next month")}
           disabled={isCurrentMonth}
           onClick={() => onMonthChange(new Date(month.getFullYear(), month.getMonth() + 1, 1, 12))}
           className="grid h-8 w-8 place-items-center rounded-full bg-white/10 transition active:scale-90 disabled:opacity-30"
@@ -95,7 +96,7 @@ export function Constellation({
         </button>
       </div>
 
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label="Prayer constellation">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={t("Prayer constellation")}>
         <defs>
           <radialGradient id="star-glow">
             <stop offset="0%" stopColor="#f6d38a" stopOpacity="0.7" />
@@ -134,7 +135,7 @@ export function Constellation({
               key={key}
               role="button"
               tabIndex={isFuture ? -1 : 0}
-              aria-label={`${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}: ${count} of 5 prayed`}
+              aria-label={t("{day}: {count} of 5 prayed", { day: formatDay(day, { weekday: "long", day: "numeric", month: "long" }), count })}
               onClick={() => !isFuture && onSelect(day)}
               onKeyDown={(event) => {
                 if (!isFuture && (event.key === "Enter" || event.key === " ")) onSelect(day);
@@ -161,7 +162,7 @@ export function Constellation({
       </svg>
 
       <p className="px-4 pb-3 text-center text-[11px] text-white/55">
-        Every day you pray all five lights a star. Unbroken days join into a constellation.
+        {t("Every day you pray all five lights a star. Unbroken days join into a constellation.")}
       </p>
     </div>
   );

@@ -5,6 +5,7 @@ import { Panel } from "@/components/orbit/primitives";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { FARD_KEYS, PRAYER_LABELS, type FardKey } from "@/lib/orbit/schedule";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type QadaStore = { owed: Record<FardKey, number>; madeUp: number };
 
@@ -42,12 +43,12 @@ export function QadaCounter() {
   return (
     <div className="grid grid-cols-1 gap-4">
       <Panel className="p-5 text-center">
-        <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">Prayers to make up</div>
+        <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Prayers to make up")}</div>
         <div className="mt-1 text-[52px] leading-none font-semibold tracking-tight tabular-nums">{totalOwed}</div>
         <div className="mt-2 text-sm text-o-muted">
           {store.madeUp > 0
-            ? `${store.madeUp} made up so far. May Allah accept them.`
-            : "Track missed prayers and tick them off as you make them up."}
+            ? t("{n} made up so far. May Allah accept them.", { n: store.madeUp })
+            : t("Track missed prayers and tick them off as you make them up.")}
         </div>
       </Panel>
 
@@ -58,12 +59,12 @@ export function QadaCounter() {
             <div key={key} className="flex items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
                 <div className="text-[15px] font-medium">{PRAYER_LABELS[key]}</div>
-                <div className="text-xs text-o-faint tabular-nums">{owed} remaining</div>
+                <div className="text-xs text-o-faint tabular-nums">{owed}{" "}{t("remaining")}</div>
               </div>
               <button
                 type="button"
                 onClick={() => change(key, 1)}
-                aria-label={`Add a missed ${PRAYER_LABELS[key]}`}
+                aria-label={t("Add a missed {prayer}", { prayer: t(PRAYER_LABELS[key]) })}
                 className="grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted transition active:scale-90"
               >
                 <Plus className="h-4 w-4" />
@@ -78,7 +79,7 @@ export function QadaCounter() {
                 )}
               >
                 <Minus className="h-3.5 w-3.5" />
-                Made up
+                {t("Made up")}
               </button>
             </div>
           );
@@ -86,15 +87,15 @@ export function QadaCounter() {
       </Panel>
 
       <Panel className="p-4">
-        <div className="text-sm font-medium">Add whole days</div>
-        <div className="mt-0.5 text-xs text-o-faint">Adds one of each prayer per day missed.</div>
+        <div className="text-sm font-medium">{t("Add whole days")}</div>
+        <div className="mt-0.5 text-xs text-o-faint">{t("Adds one of each prayer per day missed.")}</div>
         <div className="mt-3 flex gap-2">
           <input
             value={days}
             onChange={(event) => setDays(event.target.value.replace(/[^0-9]/g, ""))}
             inputMode="numeric"
-            placeholder="Number of days"
-            aria-label="Number of days"
+            placeholder={t("Number of days")}
+            aria-label={t("Number of days")}
             className="h-11 min-w-0 flex-1 rounded-xl bg-o-surface-2 px-3.5 text-sm outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent"
           />
           <button
@@ -103,7 +104,7 @@ export function QadaCounter() {
             disabled={!days}
             className="h-11 rounded-xl bg-o-text px-4 text-sm font-medium text-o-bg disabled:opacity-40"
           >
-            Add
+            {t("Add")}
           </button>
         </div>
       </Panel>

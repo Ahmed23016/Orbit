@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {
   return (
@@ -72,8 +73,8 @@ export function Switch({
     >
       <span
         className={cn(
-          "absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow transition-transform",
-          checked && "translate-x-5"
+          "absolute top-1 start-1 h-5 w-5 rounded-full bg-white shadow transition-transform",
+          checked && "translate-x-5 rtl:-translate-x-5"
         )}
       />
     </button>
@@ -110,7 +111,7 @@ export function Segmented<T extends string>({
               : "text-o-muted hover:text-o-text"
           )}
         >
-          {option.label}
+          {t(option.label)}
         </button>
       ))}
     </div>
@@ -159,15 +160,15 @@ export function NativeSelect<T extends string>({
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
-        className="h-9 w-full appearance-none truncate rounded-lg bg-o-surface-2 pr-8 pl-3 text-right text-sm text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
+        className="h-9 w-full appearance-none truncate rounded-lg bg-o-surface-2 pe-8 ps-3 text-end text-sm text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {t(option.label)}
           </option>
         ))}
       </select>
-      <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 text-o-faint" />
+      <ChevronDown className="pointer-events-none absolute top-1/2 end-2.5 h-4 w-4 -translate-y-1/2 text-o-faint" />
     </div>
   );
 }

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Check, Flame } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Check, Flame, Sunrise, Trophy } from "lucide-react";
 
 import { Constellation } from "@/components/orbit/Constellation";
 import { Panel, Segmented } from "@/components/orbit/primitives";
@@ -13,7 +13,9 @@ import {
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
 import { formatClock, formatDay } from "@/lib/orbit/time";
+import { getTrackerStats } from "@/lib/orbit/trackerStats";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type PrayerTrackerProps = {
   now: Date;
@@ -61,7 +63,7 @@ export function PrayerTracker({
   toggle,
 }: PrayerTrackerProps) {
   const [selectedKey, setSelectedKey] = useState(() => dayKey(prayerDay));
-  const [view, setView] = useState<"week" | "month">("week");
+  const [view, setView] = useState<"week" | "month" | "stats">("week");
   const [month, setMonth] = useState(() => new Date(prayerDay.getFullYear(), prayerDay.getMonth(), 1, 12));
   const days = Array.from({ length: 7 }, (_, index) => shiftDay(prayerDay, index - 6));
   const selected = (() => {
@@ -93,16 +95,17 @@ export function PrayerTracker({
     <Panel className="px-4 py-4">
       <div className="flex items-center justify-between gap-3 px-1">
         <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">
-          Prayer tracker
+          {t("Prayer tracker")}
         </div>
         <Segmented
           value={view}
           onChange={setView}
           options={[
-            { value: "week", label: "Week" },
-            { value: "month", label: "Month" },
+            { value: "week", label: t("Week") },
+            { value: "month", label: t("Month") },
+            { value: "stats", label: t("Stats") },
           ]}
-          className="w-36"
+          className="w-52"
         />
       </div>
 
@@ -119,13 +122,17 @@ export function PrayerTracker({
         </div>
       ) : null}
 
+      {view === "stats" ? (
+        <TrackerStatsView getDone={getDone} today={prayerDay} />
+      ) : (
+        <>
       <div className="mt-3 flex items-center justify-between gap-3 px-1">
         <div className="min-w-0 truncate text-[15px] font-semibold">
           {isToday && !lateNight
-            ? "Today"
+            ? t("Today")
             : formatDay(selected, { weekday: "long", day: "numeric", month: "short" })}
-          {isToday && lateNight ? <span className="ml-1.5 font-normal text-o-muted">· until Fajr</span> : null}
-          <span className="ml-1.5 font-normal text-o-muted tabular-nums">
+          {isToday && lateNight ? <span className="ms-1.5 font-normal text-o-muted">{t("· until Fajr")}</span> : null}
+          <span className="ms-1.5 font-normal text-o-muted tabular-nums">
             {done.length}/{FARD_KEYS.length}
           </span>
         </div>
@@ -134,7 +141,7 @@ export function PrayerTracker({
           onClick={toggleAll}
           className="h-8 rounded-full bg-o-surface-2 px-3 text-xs font-medium text-o-muted transition hover:text-o-text active:scale-95"
         >
-          {allDone ? "Clear" : "Mark all"}
+          {allDone ? t("Clear") : t("Mark all")}
         </button>
       </div>
 
@@ -149,7 +156,7 @@ export function PrayerTracker({
               type="button"
               onClick={() => toggle(selected, key)}
               aria-pressed={isDone}
-              aria-label={`${prayerLabel(key, selected)} ${isDone ? "prayed" : "not prayed"}`}
+              aria-label={t(isDone ? "{prayer} prayed" : "{prayer} not prayed", { prayer: prayerLabel(key, selected) })}
               className={cn(
                 "flex flex-col items-center gap-1.5 rounded-2xl py-2.5 transition active:scale-95",
                 isDone ? "bg-o-accent-soft" : "bg-o-surface-2/60 hover:bg-o-surface-2"
@@ -195,7 +202,7 @@ export function PrayerTracker({
                   type="button"
                   onClick={() => setSelectedKey(dayKey(day))}
                   aria-pressed={isSelected}
-                  aria-label={`${formatDay(day, { weekday: "long" })}: ${counts[index]} of 5 prayed`}
+                  aria-label={t("{day}: {count} of 5 prayed", { day: formatDay(day, { weekday: "long" }), count: counts[index] })}
                   className={cn(
                     "flex flex-col items-center gap-1 rounded-xl py-1.5 transition",
                     isSelected ? "bg-o-surface-2" : "hover:bg-o-surface-2/60"
@@ -217,19 +224,124 @@ export function PrayerTracker({
           </div>
           <div className="mt-3 flex items-center justify-between px-1 text-xs text-o-muted tabular-nums">
             <span>
-              {total}/{days.length * FARD_KEYS.length} this week
+              {total}/{days.length * FARD_KEYS.length}{" "}{t("this week")}
             </span>
             {streak > 0 ? (
               <span className="flex items-center gap-1 font-medium text-o-accent">
                 <Flame className="h-3.5 w-3.5" />
-                {streak}-day streak
+                {streak}{t("-day streak")}
               </span>
             ) : (
-              <span className="text-o-faint">Tap a day to edit it</span>
+              <span className="text-o-faint">{t("Tap a day to edit it")}</span>
             )}
           </div>
         </>
       ) : null}
+        </>
+      )}
     </Panel>
+  );
+}
+
+/* ---------- Stats ---------- */
+
+function StatTile({ icon, value, label }: { icon: ReactNode; value: number; label: string }) {
+  return (
+    <div className="rounded-2xl bg-o-surface-2/70 px-3 py-3">
+      <div className="flex items-center gap-1.5 text-o-accent">
+        {icon}
+        <span className="text-xl font-semibold tabular-nums text-o-text">{value}</span>
+      </div>
+      <div className="mt-0.5 text-[11px] leading-tight text-o-muted">{label}</div>
+    </div>
+  );
+}
+
+function TrackerStatsView({ getDone, today }: { getDone: (day: Date) => FardKey[]; today: Date }) {
+  const stats = getTrackerStats(getDone, today);
+
+  if (stats.days === 0) {
+    return (
+      <p className="mt-4 px-1 pb-1 text-sm text-o-muted">
+        {t("Tick off your prayers in Week view. Your streaks and a 30-day summary will appear here.")}
+      </p>
+    );
+  }
+
+  // 12 weeks as columns, Monday at the top.
+  const offset = (stats.heatmap[0].day.getDay() + 6) % 7;
+  const cells = [...Array.from({ length: offset }, () => null), ...stats.heatmap];
+  const shade = (count: number) => (count ? { opacity: 0.25 + (count / FARD_KEYS.length) * 0.75 } : undefined);
+
+  return (
+    <div className="mt-4 grid gap-4">
+      <div className="grid grid-cols-3 gap-2">
+        <StatTile icon={<Flame className="h-4 w-4" />} value={stats.currentStreak} label={t("day streak, all five")} />
+        <StatTile icon={<Trophy className="h-4 w-4" />} value={stats.bestStreak} label={t("best streak")} />
+        <StatTile icon={<Sunrise className="h-4 w-4" />} value={stats.fajrStreak} label={t("days of Fajr in a row")} />
+      </div>
+
+      <div>
+        <div className="flex items-baseline justify-between px-1">
+          <span className="text-sm font-semibold">
+            {t("Last")}{" "}{stats.days} {stats.days === 1 ? t("day") : t("days")}
+          </span>
+          <span className="text-xs text-o-muted tabular-nums">
+            {stats.prayed}/{stats.possible} · {stats.fullDays}{" "}{t("full")}{" "}{stats.fullDays === 1 ? t("day") : t("days")}
+          </span>
+        </div>
+        <div className="mt-3 grid gap-2">
+          {FARD_KEYS.map((key) => {
+            const percent = Math.round(stats.perPrayer[key].rate * 100);
+            return (
+              <div key={key} className="grid grid-cols-[64px_1fr_40px] items-center gap-2 text-xs">
+                <span className={cn("font-medium", key === stats.weakest && "text-o-accent")}>{prayerLabel(key)}</span>
+                <span className="h-2 overflow-hidden rounded-full bg-o-surface-2">
+                  <span
+                    className="block h-full rounded-full bg-o-accent transition-[width] duration-500"
+                    style={{ width: `${percent}%` }}
+                  />
+                </span>
+                <span className="text-end text-o-muted tabular-nums">{percent}%</span>
+              </div>
+            );
+          })}
+        </div>
+        {stats.weakest ? (
+          <p className="mt-3 px-1 text-xs leading-relaxed text-o-muted">
+            {prayerLabel(stats.weakest)}{" "}{t("is the prayer you log least. An alert for it in Settings → Reminders can help.")}
+          </p>
+        ) : null}
+      </div>
+
+      <div>
+        <div className="px-1 text-sm font-semibold">{t("Last 12 weeks")}</div>
+        <div className="mt-2 grid grid-flow-col grid-rows-7 gap-[3px]" aria-label={t("Prayers logged per day over 12 weeks")}>
+          {cells.map((cell, index) =>
+            cell ? (
+              <span
+                key={index}
+                title={`${formatDay(cell.day, { weekday: "short", day: "numeric", month: "short" })}: ${cell.count}/5`}
+                className={cn("aspect-square rounded-[3px]", cell.count === 0 ? "bg-o-surface-2" : "bg-o-accent")}
+                style={shade(cell.count)}
+              />
+            ) : (
+              <span key={index} />
+            )
+          )}
+        </div>
+        <div className="mt-2 flex items-center justify-end gap-1 px-1 text-[10px] text-o-faint">
+          {t("Fewer")}
+          {[0, 1, 3, 5].map((count) => (
+            <span
+              key={count}
+              className={cn("h-2.5 w-2.5 rounded-[2px]", count ? "bg-o-accent" : "bg-o-surface-2")}
+              style={shade(count)}
+            />
+          ))}
+          {t("More")}
+        </div>
+      </div>
+    </div>
   );
 }

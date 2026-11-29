@@ -3,12 +3,13 @@ import { BookOpenText, Check, ChevronRight, Search, X } from "lucide-react";
 
 import { Disclosure, Panel, SectionLabel } from "@/components/orbit/primitives";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
-import { DUA_GROUPS, NAMES, nameFor, reminderFor } from "@/lib/orbit/knowledge";
+import { DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor } from "@/lib/orbit/knowledge";
 import { guideFor } from "@/lib/orbit/prayerGuide";
 import { prayerLabel, type PrayerKey } from "@/lib/orbit/schedule";
 import { formatClock } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { useBackHandler } from "@/services/native";
+import { t } from "@/lib/i18n";
 
 function Arabic({ children, className }: { children: string; className?: string }) {
   return (
@@ -51,7 +52,7 @@ export function PrayerSheet({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={prayerLabel(prayer, day)}>
-      <button type="button" aria-label="Close" onClick={onClose} className="orbit-fade absolute inset-0 bg-black/50" />
+      <button type="button" aria-label={t("Close")} onClick={onClose} className="orbit-fade absolute inset-0 bg-black/50" />
       <div className="orbit-sheet relative max-h-[86vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-o-line bg-o-bg px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] shadow-2xl">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-o-line" />
         <div className="flex items-start justify-between gap-3">
@@ -65,7 +66,7 @@ export function PrayerSheet({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("Close")}
             className="grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted"
           >
             <X className="h-4 w-4" />
@@ -96,7 +97,7 @@ export function PrayerSheet({
         ) : null}
         {guide.rakahs?.note ? <p className="mt-2 text-xs leading-relaxed text-o-muted">{guide.rakahs.note}</p> : null}
 
-        <SectionLabel className="mt-5">Its time</SectionLabel>
+        <SectionLabel className="mt-5">{t("Its time")}</SectionLabel>
         <p className="text-sm leading-relaxed">{guide.window}</p>
         <ul className="mt-2 grid gap-1.5">
           {guide.notes.map((note) => (
@@ -107,7 +108,7 @@ export function PrayerSheet({
           ))}
         </ul>
 
-        <SectionLabel className="mt-5">Virtue</SectionLabel>
+        <SectionLabel className="mt-5">{t("Virtue")}</SectionLabel>
         <Panel className="p-4">
           <Arabic>{guide.virtue.arabic}</Arabic>
           <p className="mt-2 text-sm leading-relaxed text-o-muted">“{guide.virtue.meaning}”</p>
@@ -129,7 +130,7 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
       <div className="px-5 pt-4">
         <div className="flex items-center gap-2 text-xs font-medium tracking-[0.12em] text-o-faint uppercase">
           <BookOpenText className="h-3.5 w-3.5" />
-          {reminder.kind === "ayah" ? "Today's āyah" : "Today's ḥadīth"}
+          {reminder.kind === "ayah" ? t("Today's āyah") : t("Today's ḥadīth")}
         </div>
         <Arabic className="mt-3">{reminder.arabic}</Arabic>
         <p className="mt-2 text-[15px] leading-relaxed">{reminder.meaning}</p>
@@ -138,7 +139,7 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
       <button
         type="button"
         onClick={onOpenNames}
-        className="flex w-full items-center gap-3 border-t border-o-line px-5 py-3 text-left transition active:bg-o-surface-2"
+        className="flex w-full items-center gap-3 border-t border-o-line px-5 py-3 text-start transition active:bg-o-surface-2"
       >
         <span className="font-arabic text-2xl leading-none text-o-accent" dir="rtl" lang="ar">
           {name.arabic}
@@ -147,7 +148,7 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
           <span className="block text-sm font-medium">
             {name.name} <span className="font-normal text-o-muted">· {name.meaning}</span>
           </span>
-          <span className="block text-[11px] text-o-faint">Name of the day · {name.index + 1} of 99</span>
+          <span className="block text-[11px] text-o-faint">{t("Name of the day ·")}{" "}{name.index + 1}{" "}{t("of 99")}</span>
         </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-o-faint" />
       </button>
@@ -174,12 +175,12 @@ export function DuaList() {
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search: sleep, travel, rain…"
+          placeholder={t("Search: sleep, travel, rain…")}
           className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-o-faint"
         />
       </label>
 
-      {groups.length === 0 ? <p className="px-1 text-sm text-o-muted">No duʿāʾ matches “{query}”.</p> : null}
+      {groups.length === 0 ? <p className="px-1 text-sm text-o-muted">{t("No duʿāʾ matches “")}{query}”.</p> : null}
 
       {groups.map((group) => (
         <div key={group.id}>
@@ -197,13 +198,36 @@ export function DuaList() {
         </div>
       ))}
       <p className="px-1 text-[11px] leading-relaxed text-o-faint">
-        A selection from Ḥiṣn al-Muslim. Translations give the meaning, not a word-for-word rendering.
+        {t("A selection from Ḥiṣn al-Muslim. Translations give the meaning, not a word-for-word rendering.")}
       </p>
     </div>
   );
 }
 
 /* ---------- The 99 Names ---------- */
+
+function NameExplanation({ index }: { index: number }) {
+  const detail = NAME_DETAILS[index];
+  if (!detail) return null;
+  return (
+    <div className="grid gap-2.5 text-sm leading-relaxed">
+      <p>{detail.about}</p>
+      <div className="rounded-2xl bg-o-surface-2 px-3 py-2.5">
+        <div className="text-[11px] font-medium tracking-[0.08em] text-o-faint uppercase">{t("Living by it")}</div>
+        <p className="mt-0.5 text-o-muted">{detail.live}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-o-faint">
+        <span>
+          {t("Root")}{" "}
+          <span className="font-arabic text-sm text-o-muted" dir="rtl" lang="ar">
+            {detail.root}
+          </span>
+        </span>
+        {detail.ref ? <span>{detail.ref}</span> : null}
+      </div>
+    </div>
+  );
+}
 
 export function NamesList({ today }: { today: Date }) {
   const todays = nameFor(today).index;
@@ -224,9 +248,9 @@ export function NamesList({ today }: { today: Date }) {
     <div className="grid grid-cols-1 gap-3">
       <div className="flex items-center justify-between px-1 text-sm text-o-muted">
         <span>
-          <span className="font-semibold text-o-text tabular-nums">{learned.length}</span>/99 learned
+          <span className="font-semibold text-o-text tabular-nums">{learned.length}</span>{t("/99 learned")}
         </span>
-        <span className="text-xs text-o-faint">Tap a Name to open it</span>
+        <span className="text-xs text-o-faint">{t("Tap a Name to open it")}</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-o-surface-2">
         <div
@@ -244,14 +268,14 @@ export function NamesList({ today }: { today: Date }) {
               <button
                 type="button"
                 onClick={() => setOpen(open === index ? null : index)}
-                className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                className="flex w-full items-center gap-3 px-4 py-3 text-start"
                 aria-expanded={open === index}
               >
-                <span className="w-6 shrink-0 text-right text-xs text-o-faint tabular-nums">{index + 1}</span>
+                <span className="w-6 shrink-0 text-end text-xs text-o-faint tabular-nums">{index + 1}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium">
                     {name.name}
-                    {isToday ? <span className="ml-2 text-[11px] font-normal text-o-accent">Today</span> : null}
+                    {isToday ? <span className="ms-2 text-[11px] font-normal text-o-accent">{t("Today")}</span> : null}
                   </span>
                   <span className="block truncate text-xs text-o-muted">{name.meaning}</span>
                 </span>
@@ -261,16 +285,17 @@ export function NamesList({ today }: { today: Date }) {
                 {isLearned ? <Check className="h-4 w-4 shrink-0 text-o-accent" strokeWidth={3} /> : null}
               </button>
               {open === index ? (
-                <div className="px-4 pb-3 pl-13">
+                <div className="grid gap-3 px-4 pb-4 ps-13">
+                  <NameExplanation index={index} />
                   <button
                     type="button"
                     onClick={() => toggleLearned(index)}
                     className={cn(
-                      "h-8 rounded-full px-3 text-xs font-medium transition active:scale-95",
+                      "h-8 justify-self-start rounded-full px-3 text-xs font-medium transition active:scale-95",
                       isLearned ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-muted"
                     )}
                   >
-                    {isLearned ? "Learned ✓" : "Mark as learned"}
+                    {isLearned ? t("Learned ✓") : t("Mark as learned")}
                   </button>
                 </div>
               ) : null}
@@ -279,8 +304,7 @@ export function NamesList({ today }: { today: Date }) {
         })}
       </Panel>
       <p className="px-1 text-[11px] leading-relaxed text-o-faint">
-        “Allah has ninety-nine Names; whoever preserves them will enter Paradise.” al-Bukhārī 2736, Muslim 2677. The
-        list follows the order commonly recited.
+        {t("“Allah has ninety-nine Names; whoever preserves them will enter Paradise.” al-Bukhārī 2736, Muslim 2677. The list follows the order commonly recited.")}
       </p>
     </div>
   );

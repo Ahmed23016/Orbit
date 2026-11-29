@@ -13,11 +13,13 @@ import { getJamaahTime } from "@/lib/orbit/jamaah";
 import type { AlertSound, JamaahSettings, NotificationSettings, RamadanSettings } from "@/lib/orbit/settings";
 import { formatClock, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
+import { t } from "@/lib/i18n";
 
 /** Our notification ids live in this range so we never cancel anything else. */
 const ID_BASE = 7000;
 const RAMADAN_ID_BASE = ID_BASE + 700;
 const ADHKAR_ID_BASE = ID_BASE + 850;
+const KAHF_ID_BASE = ID_BASE + 950;
 const KEEP_GOING_ID = ID_BASE + 999;
 const ADHKAR_DELAY_MINUTES = 20;
 
@@ -144,6 +146,7 @@ export async function syncPrayerNotifications({
   ramadan,
   hijriMethod = "ummalqura",
   hijriAdjustment = 0,
+  kahfReminder = false,
 }: {
   calc: PrayerCalculator;
   today: Date;
@@ -156,6 +159,8 @@ export async function syncPrayerNotifications({
   ramadan?: RamadanSettings;
   hijriMethod?: HijriMethodKey;
   hijriAdjustment?: number;
+  /** Friday-morning reminder to read Sūrat al-Kahf. */
+  kahfReminder?: boolean;
 }) {
   try {
     if ((await getNotificationPermission()) !== "granted") {
@@ -166,7 +171,7 @@ export async function syncPrayerNotifications({
     await ensureChannels();
 
     const ramadanAlerts = Boolean(ramadan?.enabled && (ramadan.suhoorReminder || ramadan.iftarAlert));
-    if (!settings.enabled && !adhkarReminders && !ramadanAlerts) {
+    if (!settings.enabled && !adhkarReminders && !ramadanAlerts && !kahfReminder) {
       return;
     }
 
@@ -190,8 +195,8 @@ export async function syncPrayerNotifications({
             const imsak = new Date(fajr.getTime() - ramadan.imsakMinutes * 60000);
             notifications.push({
               id: RAMADAN_ID_BASE + offset * 2,
-              title: "Suhoor time",
-              body: `${ramadan.imsakMinutes > 0 ? `Imsak ${formatClock(imsak, timeZone, hour12)} · ` : ""}Fajr ${formatClock(fajr, timeZone, hour12)} · ${locationLabel}`,
+              title: t("Suhoor time"),
+              body: `${ramadan.imsakMinutes > 0 ? `${t("Imsak")} ${formatClock(imsak, timeZone, hour12)} · ` : ""}${t("Fajr")} ${formatClock(fajr, timeZone, hour12)} · ${locationLabel}`,
               schedule: { at, allowWhileIdle: true },
               channelId: RAMADAN_CHANNEL,
               isExactNotification: exact,
@@ -201,8 +206,8 @@ export async function syncPrayerNotifications({
         if (ramadan.iftarAlert && isValidTime(iftar) && iftar.getTime() > now) {
           notifications.push({
             id: RAMADAN_ID_BASE + offset * 2 + 1,
-            title: "Iftar time",
-            body: `Maghrib ${formatClock(iftar, timeZone, hour12)} · Allāhumma laka ṣumtu wa ʿalā rizqika afṭartu.`,
+            title: t("Iftar time"),
+            body: `${t("Maghrib")} ${formatClock(iftar, timeZone, hour12)} · ${t("Allāhumma laka ṣumtu wa ʿalā rizqika afṭartu.")}`,
             schedule: { at: iftar, allowWhileIdle: true },
             channelId: RAMADAN_CHANNEL,
             isExactNotification: exact,
@@ -210,10 +215,25 @@ export async function syncPrayerNotifications({
         }
       }
 
+      // Friday: a gentle reminder two hours after sunrise to read al-Kahf.
+      if (kahfReminder && day.getDay() === 5 && isValidTime(times.sunrise)) {
+        const at = new Date(times.sunrise.getTime() + 2 * 3600000);
+        if (at.getTime() > now) {
+          notifications.push({
+            id: KAHF_ID_BASE + offset,
+            title: t("Jumuʿah Mubarak"),
+            body: t("Read Sūrat al-Kahf today and send abundant ṣalawāt on the Prophet ﷺ."),
+            schedule: { at, allowWhileIdle: true },
+            channelId: ADHKAR_CHANNEL,
+            isExactNotification: false,
+          });
+        }
+      }
+
       if (adhkarReminders) {
         const reminders = [
-          { session: "morning", base: times.fajr, title: "Morning adhkār", index: 0 },
-          { session: "evening", base: times.asr, title: "Evening adhkār", index: 1 },
+          { session: "morning", base: times.fajr, title: t("Morning adhkār"), index: 0 },
+          { session: "evening", base: times.asr, title: t("Evening adhkār"), index: 1 },
         ];
         for (const reminder of reminders) {
           if (!isValidTime(reminder.base)) continue;
@@ -222,7 +242,7 @@ export async function syncPrayerNotifications({
           notifications.push({
             id: ADHKAR_ID_BASE + offset * 2 + reminder.index,
             title: reminder.title,
-            body: "A few minutes of remembrance. Tap to open your adhkār.",
+            body: t("A few minutes of remembrance. Tap to open your adhkār."),
             schedule: { at, allowWhileIdle: true },
             channelId: ADHKAR_CHANNEL,
             isExactNotification: false,
@@ -254,10 +274,10 @@ export async function syncPrayerNotifications({
           id: ID_BASE + offset * 10 + index,
           title:
             settings.minutesBefore > 0
-              ? `${name} in ${settings.minutesBefore} minutes`
-              : `It's time for ${name}`,
-          body: `${name} at ${formatClock(time, timeZone, hour12)}${
-            jamaahTime ? ` · Jamāʿah ${formatClock(jamaahTime, timeZone, hour12)}` : ""
+              ? t("{prayer} in {n} min", { prayer: name, n: settings.minutesBefore })
+              : t("It's time for {prayer}", { prayer: name }),
+          body: `${name} ${formatClock(time, timeZone, hour12)}${
+            jamaahTime ? ` · ${t("Jamāʿah")} ${formatClock(jamaahTime, timeZone, hour12)}` : ""
           } · ${locationLabel}`,
           schedule: { at, allowWhileIdle: true },
           channelId: channelId(sound),
@@ -275,8 +295,8 @@ export async function syncPrayerNotifications({
       if (at && at.getTime() > now) {
         notifications.push({
           id: KEEP_GOING_ID,
-          title: "Keep your prayer alerts going",
-          body: "Open Orbit to schedule the next weeks of alerts.",
+          title: t("Keep your prayer alerts going"),
+          body: t("Open Orbit to schedule the next weeks of alerts."),
           schedule: { at: new Date(at.getTime() - 3600000), allowWhileIdle: true },
           channelId: ADHKAR_CHANNEL,
           isExactNotification: false,

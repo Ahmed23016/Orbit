@@ -226,3 +226,14 @@
     background: var(--o-bg);
   }
 }
+/* Right-to-left (Arabic). Drawings keep their geometry; direction-carrying icons mirror. */
+svg {
+  direction: ltr;
+}
+
+[dir="rtl"] .lucide-chevron-right,
+[dir="rtl"] .lucide-chevron-left,
+[dir="rtl"] .lucide-arrow-right,
+[dir="rtl"] .lucide-arrow-left {
+  transform: scaleX(-1);
+}

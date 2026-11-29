@@ -100,6 +100,31 @@ export async function getCurrentPosition(
   return getBrowserCurrentPosition(options);
 }
 
+/**
+ * The current position only if location access was already granted; never shows a permission
+ * prompt. Coarse and allowed to be a little stale, as it is only used to notice travel.
+ */
+export async function getPositionIfAllowed(): Promise<AppLocationPosition | null> {
+  const options: PositionOptions = { enableHighAccuracy: false, maximumAge: 30 * 60000, timeout: 15000 };
+  try {
+    if (isNativeLocationPlatform()) {
+      if (!hasGrantedLocationPermission(await Geolocation.checkPermissions())) return null;
+      const position = await Geolocation.getCurrentPosition(options);
+      return {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy ?? null,
+        timestamp: position.timestamp,
+      };
+    }
+    const status = await navigator.permissions?.query({ name: "geolocation" as PermissionName });
+    if (status?.state !== "granted") return null;
+    return await getBrowserCurrentPosition(options);
+  } catch {
+    return null;
+  }
+}
+
 export function getLocationErrorMessage(error: unknown) {
   const locationError = error as Error & { code?: number | string; message?: string };
 

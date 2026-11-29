@@ -10,7 +10,7 @@ import { SkyHero } from "@/components/orbit/SkyHero";
 import { DailyReminderCard, PrayerSheet } from "@/components/orbit/Knowledge";
 import { useNextOccasion } from "@/hooks/orbit/useNextOccasion";
 import { useNow } from "@/hooks/orbit/useNow";
-import { getPrayerWindows } from "@/lib/orbit/insights";
+import { getPrayerWindows, getTravelInfo } from "@/lib/orbit/insights";
 import { getJamaahTime } from "@/lib/orbit/jamaah";
 import {
   dayKey,
@@ -23,10 +23,11 @@ import {
   type PrayerKey,
 } from "@/lib/orbit/schedule";
 import { getSeason } from "@/lib/orbit/seasons";
-import type { JamaahSettings, RamadanSettings } from "@/lib/orbit/settings";
+import type { JamaahSettings, JumuahSettings, RamadanSettings, TravelSettings } from "@/lib/orbit/settings";
 import { getSkyArc, getSkyPhase } from "@/lib/orbit/sky";
 import { formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey, MadhabKey } from "@/lib/orbit/types";
+import { t } from "@/lib/i18n";
 
 const SkyView = lazy(() =>
   import("@/components/orbit/SkyView").then((module) => ({ default: module.SkyView }))
@@ -44,6 +45,8 @@ type TodayViewProps = {
   longitude: number;
   jamaah: JamaahSettings;
   ramadan: RamadanSettings;
+  jumuah: JumuahSettings;
+  travel: TravelSettings;
   method: MethodInfo;
   onStartTasbih: () => void;
   /** Opens the 99 Names in Practice. */
@@ -72,6 +75,8 @@ export function TodayView({
   longitude,
   jamaah,
   ramadan,
+  jumuah,
+  travel,
   method,
   onStartTasbih,
   onOpenNames,
@@ -107,6 +112,9 @@ export function TodayView({
   const currentIsFard = current.key !== "sunrise";
   const doneToday = tracker.getDone(prayerDay);
   const [skyOpen, setSkyOpen] = useState(false);
+  const travelInfo = travel.enabled ? getTravelInfo(travel.home, { latitude, longitude }, travel.thresholdKm) : null;
+  const travelCard =
+    travelInfo?.traveling && travel.home ? { info: travelInfo, homeLabel: travel.home.label } : null;
   const [tasbihPrompt, setTasbihPrompt] = useState<string | null>(null);
 
   useEffect(() => {
@@ -132,14 +140,14 @@ export function TodayView({
           <button
             type="button"
             onClick={onOpenLocation}
-            className="flex h-8 max-w-[50%] shrink-0 items-center gap-1.5 rounded-full border border-o-line bg-o-surface/80 pr-2 pl-2.5 text-[13px] text-o-text backdrop-blur transition active:scale-[0.97]"
+            className="flex h-8 max-w-[50%] shrink-0 items-center gap-1.5 rounded-full border border-o-line bg-o-surface/80 pe-2 ps-2.5 text-[13px] text-o-text backdrop-blur transition active:scale-[0.97]"
           >
             {isLocating ? (
               <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-o-accent" />
             ) : (
               <MapPin className="h-3.5 w-3.5 shrink-0 text-o-accent" />
             )}
-            <span className="truncate">{locationLabel}</span>
+            <span className="truncate">{t(locationLabel)}</span>
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-o-faint" />
           </button>
         </div>
@@ -183,14 +191,14 @@ export function TodayView({
             setTasbihPrompt(null);
             onStartTasbih();
           }}
-          className="orbit-fade flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4 text-left transition active:scale-[0.99]"
+          className="orbit-fade flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4 text-start transition active:scale-[0.99]"
         >
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-o-accent text-o-on-accent">
             <Sparkles className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold">Start the after-prayer tasbīḥ</span>
-            <span className="block text-sm text-o-muted">SubḥānAllāh, Alḥamdulillāh, Allāhu akbar</span>
+            <span className="block text-[15px] font-semibold">{t("Start the after-prayer tasbīḥ")}</span>
+            <span className="block text-sm text-o-muted">{t("SubḥānAllāh, Alḥamdulillāh, Allāhu akbar")}</span>
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-o-accent" />
         </button>
@@ -207,12 +215,15 @@ export function TodayView({
         latitude={latitude}
         longitude={longitude}
         ramadan={ramadan}
+        jumuah={jumuah}
+        jumuahTime={today.getDay() === 5 ? jamaahFor("dhuhr", today, todayTimes.dhuhr) : null}
+        travel={travelCard}
         onOpenSky={() => setSkyOpen(true)}
       />
 
       <Panel className="overflow-hidden">
         <div className="flex items-center justify-between px-5 pt-4 pb-2 text-xs font-medium tracking-[0.12em] text-o-faint uppercase">
-          <span>{rolledOver ? "Tomorrow" : "Today"}</span>
+          <span>{rolledOver ? t("Tomorrow") : t("Today")}</span>
           <span className="tracking-normal normal-case">
             {formatDay(day, { weekday: "short", day: "numeric", month: "short" })}
           </span>

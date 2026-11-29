@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlarmClock, BellOff, BookOpenText, Building2, Download, MoonStar, Upload } from "lucide-react";
+import { AlarmClock, BellOff, BookOpen, BookOpenText, Building2, Download, Luggage, MoonStar, Upload } from "lucide-react";
 
 import { Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
 import { JAMAAH_LABELS } from "@/lib/orbit/jamaah";
@@ -18,6 +18,7 @@ import {
   summarizeBackup,
   type Backup,
 } from "@/services/backup";
+import { t } from "@/lib/i18n";
 
 const JAMAAH_KEYS: JamaahKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah"];
 
@@ -35,19 +36,19 @@ export function MosqueSettings({
 
   return (
     <div>
-      <SectionLabel>Mosque</SectionLabel>
+      <SectionLabel>{t("Mosque")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
         <Row
           label={
             <span className="flex items-center gap-2">
               <Building2 className="h-4 w-4 text-o-accent" />
-              Jamāʿah times
+              {t("Jamāʿah times")}
             </span>
           }
-          hint="Show your mosque's congregation times next to the adhan."
+          hint={t("Show your mosque's congregation times next to the adhan.")}
         >
           <Switch
-            label="Jamāʿah times"
+            label={t("Jamāʿah times")}
             checked={jamaah.enabled}
             onChange={(enabled) => onUpdate({ jamaah: { enabled } })}
           />
@@ -59,8 +60,8 @@ export function MosqueSettings({
               <input
                 value={jamaah.mosqueName}
                 onChange={(event) => onUpdate({ jamaah: { mosqueName: event.target.value } })}
-                placeholder="Mosque name (optional)"
-                aria-label="Mosque name"
+                placeholder={t("Mosque name (optional)")}
+                aria-label={t("Mosque name")}
                 className="h-11 w-full rounded-xl bg-o-surface-2 px-3.5 text-sm outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent"
               />
             </div>
@@ -76,9 +77,9 @@ export function MosqueSettings({
                     value={entry.mode}
                     onChange={(mode) => update({ mode })}
                     options={[
-                      { value: "off", label: "Off" },
-                      { value: "offset", label: "+min" },
-                      { value: "fixed", label: "Time" },
+                      { value: "off", label: t("Off") },
+                      { value: "offset", label: t("+min") },
+                      { value: "fixed", label: t("Time") },
                     ]}
                     className="w-[8.5rem] shrink-0"
                   />
@@ -90,7 +91,7 @@ export function MosqueSettings({
                       max={120}
                       value={entry.offset}
                       onChange={(event) => update({ offset: Math.max(0, Math.min(120, Number(event.target.value) || 0)) })}
-                      aria-label={`${JAMAAH_LABELS[key]} minutes after adhan`}
+                      aria-label={t("{prayer} minutes after adhan", { prayer: t(JAMAAH_LABELS[key]) })}
                       className={fieldClass}
                     />
                   ) : entry.mode === "fixed" ? (
@@ -98,7 +99,7 @@ export function MosqueSettings({
                       type="time"
                       value={entry.time}
                       onChange={(event) => update({ time: event.target.value })}
-                      aria-label={`${JAMAAH_LABELS[key]} jamāʿah time`}
+                      aria-label={t("{prayer} jamāʿah time", { prayer: t(JAMAAH_LABELS[key]) })}
                       className={`${fieldClass} !w-[6rem] !px-1`}
                     />
                   ) : (
@@ -169,19 +170,19 @@ export function QuietSettings({
 
   return (
     <div>
-      <SectionLabel>Focus</SectionLabel>
+      <SectionLabel>{t("Focus")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
         <Row
           label={
             <span className="flex items-center gap-2">
               <BookOpenText className="h-4 w-4 text-o-accent" />
-              Adhkār reminders
+              {t("Adhkār reminders")}
             </span>
           }
-          hint={adhkarHint || "20 minutes after Fajr and after Asr."}
+          hint={adhkarHint || t("20 minutes after Fajr and after Asr.")}
         >
           <Switch
-            label="Adhkār reminders"
+            label={t("Adhkār reminders")}
             checked={settings.adhkarReminders.enabled}
             onChange={(enabled) => void toggleAdhkar(enabled)}
           />
@@ -191,20 +192,20 @@ export function QuietSettings({
           label={
             <span className="flex items-center gap-2">
               <BellOff className="h-4 w-4 text-o-accent" />
-              Silence during prayer
+              {t("Silence during prayer")}
             </span>
           }
           hint={
             !native
-              ? "Available in the Android app."
+              ? t("Available in the Android app.")
               : silentHint ||
                 (settings.jamaah.enabled
-                  ? "From the jamāʿah time; your ringer comes back afterwards."
-                  : "From the adhan; your ringer comes back afterwards.")
+                  ? t("From the jamāʿah time; your ringer comes back afterwards.")
+                  : t("From the adhan; your ringer comes back afterwards."))
           }
         >
           <Switch
-            label="Silence during prayer"
+            label={t("Silence during prayer")}
             checked={native && autoSilent.enabled}
             onChange={(enabled) => (native ? void toggleSilent(enabled) : undefined)}
           />
@@ -213,26 +214,26 @@ export function QuietSettings({
         {native && autoSilent.enabled ? (
           <div className="grid gap-3 px-4 py-4">
             <div className="grid gap-2">
-              <span className="text-xs text-o-faint">For</span>
+              <span className="text-xs text-o-faint">{t("For")}</span>
               <Segmented
                 value={String(autoSilent.minutes)}
                 onChange={(value) => onUpdate({ autoSilent: { minutes: Number(value) } })}
                 options={[
-                  { value: "10", label: "10 min" },
-                  { value: "15", label: "15 min" },
-                  { value: "20", label: "20 min" },
-                  { value: "30", label: "30 min" },
+                  { value: "10", label: t("10 min") },
+                  { value: "15", label: t("15 min") },
+                  { value: "20", label: t("20 min") },
+                  { value: "30", label: t("30 min") },
                 ]}
               />
             </div>
             <div className="grid gap-2">
-              <span className="text-xs text-o-faint">Switch to</span>
+              <span className="text-xs text-o-faint">{t("Switch to")}</span>
               <Segmented
                 value={autoSilent.mode}
                 onChange={(mode) => onUpdate({ autoSilent: { mode } })}
                 options={[
-                  { value: "vibrate", label: "Vibrate" },
-                  { value: "silent", label: "Silent" },
+                  { value: "vibrate", label: t("Vibrate") },
+                  { value: "silent", label: t("Silent") },
                 ]}
               />
             </div>
@@ -271,18 +272,18 @@ export function ExactAlarmNotice({ needed }: { needed: boolean }) {
     <button
       type="button"
       onClick={() => void openExactAlarmSettings().then(setState)}
-      className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition active:bg-o-surface-2"
+      className="flex w-full items-center gap-3 px-4 py-3.5 text-start transition active:bg-o-surface-2"
     >
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-o-accent-soft text-o-accent">
         <AlarmClock className="h-4 w-4" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">Allow on-time alerts</span>
+        <span className="block text-sm font-medium">{t("Allow on-time alerts")}</span>
         <span className="block text-xs text-o-muted">
-          Android may delay alerts by a few minutes. Turn on “Alarms &amp; reminders” for Orbit.
+          {t("Android may delay alerts by a few minutes. Turn on “Alarms & reminders” for Orbit.")}
         </span>
       </span>
-      <span className="shrink-0 text-sm font-medium text-o-accent">Allow</span>
+      <span className="shrink-0 text-sm font-medium text-o-accent">{t("Allow")}</span>
     </button>
   );
 }
@@ -308,38 +309,38 @@ export function RamadanSettingsPanel({
 
   return (
     <div>
-      <SectionLabel>Ramadan</SectionLabel>
+      <SectionLabel>{t("Ramadan")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
         <Row
           label={
             <span className="flex items-center gap-2">
               <MoonStar className="h-4 w-4 text-o-accent" />
-              Ramadan mode
+              {t("Ramadan mode")}
             </span>
           }
-          hint="Fasting countdown on Today, a Ramadan timetable and fast tracker. Turns itself on in Ramadan."
+          hint={t("Fasting countdown on Today, a Ramadan timetable and fast tracker. Turns itself on in Ramadan.")}
         >
-          <Switch label="Ramadan mode" checked={ramadan.enabled} onChange={(enabled) => onUpdate({ ramadan: { enabled } })} />
+          <Switch label={t("Ramadan mode")} checked={ramadan.enabled} onChange={(enabled) => onUpdate({ ramadan: { enabled } })} />
         </Row>
 
         {ramadan.enabled ? (
           <>
             <div className="grid gap-2 px-4 py-4">
-              <span className="text-xs text-o-faint">Imsak (stop eating before Fajr)</span>
+              <span className="text-xs text-o-faint">{t("Imsak (stop eating before Fajr)")}</span>
               <Segmented
                 value={String(ramadan.imsakMinutes)}
                 onChange={(value) => onUpdate({ ramadan: { imsakMinutes: Number(value) } })}
                 options={[
-                  { value: "0", label: "At Fajr" },
-                  { value: "5", label: "5 min" },
-                  { value: "10", label: "10 min" },
-                  { value: "15", label: "15 min" },
+                  { value: "0", label: t("At Fajr") },
+                  { value: "5", label: t("5 min") },
+                  { value: "10", label: t("10 min") },
+                  { value: "15", label: t("15 min") },
                 ]}
               />
             </div>
-            <Row label="Suhoor reminder" hint={hint || `${ramadan.suhoorMinutes} minutes before Fajr.`}>
+            <Row label={t("Suhoor reminder")} hint={hint || t("{n} minutes before Fajr.", { n: ramadan.suhoorMinutes })}>
               <Switch
-                label="Suhoor reminder"
+                label={t("Suhoor reminder")}
                 checked={ramadan.suhoorReminder}
                 onChange={(enabled) => void toggleAlert("suhoorReminder", enabled)}
               />
@@ -350,17 +351,17 @@ export function RamadanSettingsPanel({
                   value={String(ramadan.suhoorMinutes)}
                   onChange={(value) => onUpdate({ ramadan: { suhoorMinutes: Number(value) } })}
                   options={[
-                    { value: "30", label: "30 min" },
-                    { value: "45", label: "45 min" },
+                    { value: "30", label: t("30 min") },
+                    { value: "45", label: t("45 min") },
                     { value: "60", label: "1 h" },
                     { value: "90", label: "1½ h" },
                   ]}
                 />
               </div>
             ) : null}
-            <Row label="Iftar alert" hint="At Maghrib, with the iftar duʿāʾ.">
+            <Row label={t("Iftar alert")} hint={t("At Maghrib, with the iftar duʿāʾ.")}>
               <Switch
-                label="Iftar alert"
+                label={t("Iftar alert")}
                 checked={ramadan.iftarAlert}
                 onChange={(enabled) => void toggleAlert("iftarAlert", enabled)}
               />
@@ -385,9 +386,9 @@ export function BackupSettings() {
     setBusy(true);
     try {
       await exportBackup();
-      setMessage({ tone: "ok", text: "Backup ready. Keep the file somewhere safe, like Drive or Files." });
+      setMessage({ tone: "ok", text: t("Backup ready. Keep the file somewhere safe, like Drive or Files.") });
     } catch {
-      setMessage({ tone: "error", text: "Couldn't create the backup." });
+      setMessage({ tone: "error", text: t("Couldn't create the backup.") });
     } finally {
       setBusy(false);
     }
@@ -407,7 +408,7 @@ export function BackupSettings() {
 
   return (
     <div>
-      <SectionLabel>Backup</SectionLabel>
+      <SectionLabel>{t("Backup")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
         <div className="grid grid-cols-2 gap-2 p-3">
           <button
@@ -417,7 +418,7 @@ export function BackupSettings() {
             className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-o-accent-soft text-sm font-medium text-o-accent transition active:scale-[0.98] disabled:opacity-60"
           >
             <Upload className="h-4 w-4" />
-            Save backup
+            {t("Save backup")}
           </button>
           <button
             type="button"
@@ -425,7 +426,7 @@ export function BackupSettings() {
             className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-o-surface-2 text-sm font-medium transition active:scale-[0.98]"
           >
             <Download className="h-4 w-4" />
-            Restore
+            {t("Restore")}
           </button>
           <input
             ref={fileRef}
@@ -441,29 +442,29 @@ export function BackupSettings() {
         {pending ? (
           <div className="grid gap-3 px-4 py-4">
             <div className="text-sm">
-              Backup from{" "}
+              {t("Backup from")}{" "}
               <span className="font-medium">
                 {pending.summary.createdAt.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
               </span>
-              : {pending.summary.prayersLogged} prayers logged, {pending.summary.places}{" "}
-              {pending.summary.places === 1 ? "place" : "places"}
-              {pending.summary.hasSettings ? ", settings" : ""}.
+              : {pending.summary.prayersLogged}{" "}{t("prayers logged,")}{" "}{pending.summary.places}{" "}
+              {pending.summary.places === 1 ? t("place") : t("places")}
+              {pending.summary.hasSettings ? t(", settings") : ""}.
             </div>
-            <p className="text-xs text-o-muted">Restoring replaces what is on this device now.</p>
+            <p className="text-xs text-o-muted">{t("Restoring replaces what is on this device now.")}</p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setPending(null)}
                 className="h-10 rounded-xl bg-o-surface-2 text-sm font-medium"
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="button"
                 onClick={() => void restoreBackup(pending.backup)}
                 className="h-10 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent"
               >
-                Restore
+                {t("Restore")}
               </button>
             </div>
           </div>
@@ -474,9 +475,106 @@ export function BackupSettings() {
             }
           >
             {message?.text ??
-              "Your prayer log, qaḍāʾ count, fasts, Qibla places, tasbīḥ totals and settings, in one file."}
+              t("Your prayer log, qaḍāʾ count, fasts, Qibla places, tasbīḥ totals and settings, in one file.")}
           </p>
         )}
+      </Panel>
+    </div>
+  );
+}
+
+export function TravelSettingsPanel({
+  settings,
+  onUpdate,
+  current,
+}: {
+  settings: AppSettings;
+  onUpdate: (patch: SettingsPatch) => void;
+  /** Where prayer times are being calculated for right now. */
+  current: { latitude: number; longitude: number; label: string; timeZone: string };
+}) {
+  const travel = settings.travel;
+  const home = travel.home;
+  const atHome =
+    home !== null && Math.abs(home.latitude - current.latitude) < 0.01 && Math.abs(home.longitude - current.longitude) < 0.01;
+  const setHome = () => onUpdate({ travel: { home: { ...current } } });
+
+  return (
+    <div>
+      <SectionLabel>{t("Travel")}</SectionLabel>
+      <Panel className="divide-y divide-o-line">
+        <Row
+          label={
+            <span className="flex items-center gap-2">
+              <Luggage className="h-4 w-4 text-o-accent" />
+              {t("Traveller mode")}
+            </span>
+          }
+          hint={t("When you are {km} km or more from home, Today shows shortened and combined prayers.", { km: travel.thresholdKm })}
+        >
+          <Switch
+            label={t("Traveller mode")}
+            checked={travel.enabled}
+            onChange={(enabled) => onUpdate({ travel: enabled && !home ? { enabled, home: { ...current } } : { enabled } })}
+          />
+        </Row>
+        {travel.enabled ? (
+          <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{t("Home")}</span>
+              <span className="block truncate text-xs text-o-muted">{home ? home.label : t("Not set")}</span>
+            </span>
+            {atHome ? (
+              <span className="shrink-0 text-xs text-o-faint">{t("You're here")}</span>
+            ) : (
+              <button type="button" onClick={setHome} className="shrink-0 text-sm font-medium text-o-accent">
+                {t("Set to")}{" "}{current.label}
+              </button>
+            )}
+          </div>
+        ) : null}
+      </Panel>
+    </div>
+  );
+}
+
+export function JumuahSettingsPanel({
+  settings,
+  onUpdate,
+}: {
+  settings: AppSettings;
+  onUpdate: (patch: SettingsPatch) => void;
+}) {
+  const jumuah = settings.jumuah;
+  const [hint, setHint] = useState("");
+
+  const toggleKahf = async (enabled: boolean) => {
+    setHint("");
+    if (enabled && (await requestNotificationPermission()) !== "granted") {
+      setHint("Allow notifications for Orbit to get the Friday reminder.");
+      return;
+    }
+    onUpdate({ jumuah: { kahfReminder: enabled } });
+  };
+
+  return (
+    <div>
+      <SectionLabel>{t("Jumuʿah")}</SectionLabel>
+      <Panel className="divide-y divide-o-line">
+        <Row
+          label={
+            <span className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-o-accent" />
+              {t("Friday card")}
+            </span>
+          }
+          hint={t("The sunnahs of Jumuʿah on Today, with the last hour before Maghrib.")}
+        >
+          <Switch label={t("Friday card")} checked={jumuah.enabled} onChange={(enabled) => onUpdate({ jumuah: { enabled } })} />
+        </Row>
+        <Row label={t("al-Kahf reminder")} hint={hint || t("A notification on Friday morning, two hours after sunrise.")}>
+          <Switch label={t("al-Kahf reminder")} checked={jumuah.kahfReminder} onChange={(enabled) => void toggleKahf(enabled)} />
+        </Row>
       </Panel>
     </div>
   );

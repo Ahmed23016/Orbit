@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, MapPin, X } from "lucide-react";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
 import "./App.css";
 
+import { Onboarding } from "@/components/orbit/Onboarding";
 import type { PracticeSection } from "@/components/orbit/PracticeView";
 import { TabBar, type TabKey } from "@/components/orbit/TabBar";
 import { TodayView } from "@/components/orbit/TodayView";
@@ -21,6 +22,7 @@ import {
   getDeviceTimeZone,
   resolveTimeZone,
   reverseGeocode,
+  getPositionIfAllowed,
 } from "@/lib/orbit/location";
 import {
   createPrayerCalculator,
@@ -30,12 +32,14 @@ import {
   prayerLabel,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
+import { distanceKm } from "@/lib/orbit/astronomy";
 import { SKY_GRADIENTS, getSkyPhase } from "@/lib/orbit/sky";
 import { formatCountdown, getDateInTimeZone } from "@/lib/orbit/time";
 import type { LocationPreset, PresetKey } from "@/lib/orbit/types";
 import { applyNativeTheme, hideSplash, installBackButton } from "@/services/native";
 import { syncAutoSilent, syncWidget } from "@/services/nativeBridge";
 import { syncPrayerNotifications } from "@/services/prayerNotifications";
+import { setLanguage, t } from "@/lib/i18n";
 
 const MAX_RECENT_LOCATIONS = 4;
 
@@ -71,7 +75,7 @@ function SkyGlow({ calc, timeZone }: { calc: PrayerCalculator; timeZone: string 
 function DocumentTitle({ calc, timeZone }: { calc: PrayerCalculator; timeZone: string }) {
   const now = useNow(1000);
   const { next, day } = getPrayerTimeline(now, getDateInTimeZone(now, timeZone), calc);
-  const title = `${prayerLabel(next.key, day)} in ${formatCountdown(next.time, now)} · Orbit`;
+  const title = `${t("{prayer} in {time}", { prayer: prayerLabel(next.key, day), time: formatCountdown(next.time, now) })} · Orbit`;
 
   useEffect(() => {
     document.title = title;
@@ -101,6 +105,8 @@ function usePrefersDark() {
 
 export default function App() {
   const { settings, updateSettings, resetSettings, isReady } = useSettings();
+  // Module-level language for t(); set before any child renders.
+  setLanguage(settings.language);
   const prefersDark = usePrefersDark();
   const [tab, setTab] = useState<TabKey>("today");
   const [practiceSection, setPracticeSection] = useState<PracticeSection>("tasbih");
@@ -178,6 +184,29 @@ export default function App() {
     applyNativeTheme(resolvedTheme);
   }, [resolvedTheme]);
 
+  // Noticing travel: if location access is already allowed and the phone is far from the place
+  // the times are for, offer to switch. Checked on launch and on resume, at most every 30 minutes.
+  const [moved, setMoved] = useState<number | null>(null);
+  const movedDismissed = useRef(false);
+  const lastMoveCheck = useRef(0);
+  useEffect(() => {
+    if (!isReady || !settings.onboarded || settings.automaticLocation) return;
+    const check = async () => {
+      if (movedDismissed.current || Date.now() - lastMoveCheck.current < 30 * 60000) return;
+      lastMoveCheck.current = Date.now();
+      const position = await getPositionIfAllowed();
+      if (!position) return;
+      const km = distanceKm(position.latitude, position.longitude, coords.latitude, coords.longitude);
+      setMoved(km >= 50 ? km : null);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    void check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [isReady, settings.onboarded, settings.automaticLocation, coords.latitude, coords.longitude]);
+
   // Launch screen stays up until settings have loaded, so there's no flash of defaults.
   useEffect(() => {
     if (isReady) hideSplash();
@@ -218,6 +247,7 @@ export default function App() {
         ramadan: settings.ramadan,
         hijriMethod: settings.hijriMethod,
         hijriAdjustment: settings.hijriAdjustment,
+        kahfReminder: settings.jumuah.kahfReminder,
       });
     const onVisibility = () => {
       if (document.visibilityState === "visible") sync();
@@ -237,6 +267,8 @@ export default function App() {
     settings.ramadan,
     settings.hijriMethod,
     settings.hijriAdjustment,
+    settings.jumuah.kahfReminder,
+    settings.language,
     hour12,
   ]);
 
@@ -327,7 +359,7 @@ export default function App() {
       const immediateLocation: LocationPreset = {
         latitude: position.latitude,
         longitude: position.longitude,
-        label: "Current location",
+        label: t("Current location"),
         timeZone: fallbackTimeZone,
       };
 
@@ -396,29 +428,60 @@ export default function App() {
       <div className="orbit-app grid place-items-center">
         <div className="flex flex-col items-center gap-4">
           <img src="/favicon.svg" alt="" className="h-20 w-20 rounded-[22px] shadow-lg" />
-          <LoaderCircle className="h-5 w-5 animate-spin text-o-accent" aria-label="Loading" />
+          <LoaderCircle className="h-5 w-5 animate-spin text-o-accent" aria-label={t("Loading")} />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="orbit-app">
+    <div className="orbit-app" key={settings.language}>
       <SkyGlow calc={calc} timeZone={coords.timeZone} />
       <main className="orbit-main relative mx-auto w-full max-w-xl">
         <Suspense
           fallback={
             <div className="grid h-60 place-items-center">
-              <LoaderCircle className="h-5 w-5 animate-spin text-o-accent" aria-label="Loading" />
+              <LoaderCircle className="h-5 w-5 animate-spin text-o-accent" aria-label={t("Loading")} />
             </div>
           }
         >
+        {tab === "today" && moved !== null ? (
+          <div className="orbit-fade mb-4 flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4">
+            <MapPin className="h-5 w-5 shrink-0 text-o-accent" />
+            <button
+              type="button"
+              onClick={() => {
+                setMoved(null);
+                void locateMe();
+              }}
+              className="min-w-0 flex-1 text-start"
+            >
+              <span className="block text-[15px] font-semibold">{t("You seem to be somewhere else")}</span>
+              <span className="block text-sm text-o-muted">
+                {t("About")}{" "}{Math.round(moved)}{" "}{t("km from")}{" "}{coords.label}{t(". Tap to use your current location.")}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label={t("Dismiss")}
+              onClick={() => {
+                movedDismissed.current = true;
+                setMoved(null);
+              }}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-o-muted"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : null}
         {tab === "today" ? (
           <TodayView
             latitude={coords.latitude}
             longitude={coords.longitude}
             jamaah={settings.jamaah}
             ramadan={settings.ramadan}
+            jumuah={settings.jumuah}
+            travel={settings.travel}
             method={methodInfo}
             onStartTasbih={() => {
               setPracticeSection("tasbih");
@@ -506,6 +569,18 @@ export default function App() {
       </main>
 
       <TabBar value={tab} onChange={changeTab} />
+
+      {!settings.onboarded ? (
+        <Onboarding
+          settings={settings}
+          onUpdate={(patch) => void updateSettings(patch)}
+          onLocate={() => void locateMe()}
+          isLocating={isLocating}
+          locationLabel={coords.label}
+          timeZone={coords.timeZone}
+          locationError={locationErrorMessage}
+        />
+      ) : null}
       <DocumentTitle calc={calc} timeZone={coords.timeZone} />
     </div>
   );

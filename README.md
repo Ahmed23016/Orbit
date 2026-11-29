@@ -17,6 +17,12 @@ Android and iPhone through Capacitor, and to the web through Vercel.
   a globe and a history of places you prayed.
 - **Settings**: calculation method, madhab, high-latitude rule, per-prayer fine-tuning, jamāʿah times,
   alert sounds, auto-silent during prayer (Android), themes, and backup/restore to a file.
+- **Knowledge**: tap a prayer for its rakʿahs, time and virtue; a daily āyah or ḥadīth; everyday duʿāʾs
+  (Ḥiṣn al-Muslim selection) and the 99 Names with explanations.
+- **Tracker stats**: streaks, a 30-day summary per prayer and a 12-week heatmap.
+- **Travel and Jumuʿah**: a traveller's card (qaṣr and jamʿ windows) when far from home, a prompt when
+  you seem to have moved, and a Friday card with the sunnahs of Jumuʿah and an optional al-Kahf reminder.
+- **Arabic**: full right-to-left Arabic interface (Settings → Appearance → Language).
 - **Android widgets**: next prayer, sky, and ring.
 
 Alerts are scheduled three weeks ahead on Android and one week ahead on iPhone (iOS allows 64
@@ -87,6 +93,9 @@ dist/
 npm run lint
 npm test
 ```
+
+New UI text goes through `t()` from `src/lib/i18n.ts`, with its Arabic in `src/lib/i18n-ar.ts`; a test
+fails if any `t("…")` string has no Arabic entry.
 
 `npm test` runs the logic checks in `tests/logic.test.ts` directly against `src/` (prayer timeline,
 high latitudes, Hijri dates, events, crescent visibility, Ramadan, backups). It needs Node 22.6+ and

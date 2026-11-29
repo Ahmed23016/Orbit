@@ -1,6 +1,7 @@
 import { CalendarDays, Compass, HandHeart, Settings2, Sun, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 export type TabKey = "today" | "calendar" | "practice" | "qibla" | "settings";
 
@@ -14,7 +15,7 @@ const TABS: Array<{ key: TabKey; label: string; icon: LucideIcon }> = [
 
 export function TabBar({ value, onChange }: { value: TabKey; onChange: (tab: TabKey) => void }) {
   return (
-    <nav aria-label="Main" className="orbit-tabbar fixed inset-x-0 bottom-0 z-40 border-t border-o-line">
+    <nav aria-label={t("Main")} className="orbit-tabbar fixed inset-x-0 bottom-0 z-40 border-t border-o-line">
       <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1">
         {TABS.map(({ key, label, icon: Icon }) => {
           const active = key === value;
@@ -38,7 +39,7 @@ export function TabBar({ value, onChange }: { value: TabKey; onChange: (tab: Tab
               >
                 <Icon className="h-[21px] w-[21px]" strokeWidth={active ? 2.2 : 1.8} />
               </span>
-              {label}
+              {t(label)}
             </button>
           );
         })}

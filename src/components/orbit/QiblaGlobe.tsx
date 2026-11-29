@@ -13,6 +13,7 @@ import type { FeatureCollection } from "geojson";
 import { RotateCcw } from "lucide-react";
 
 import type { PrayedPlace } from "@/hooks/orbit/usePrayedPlaces";
+import { t } from "@/lib/i18n";
 
 const MAKKAH: [number, number] = [39.8262, 21.4225];
 const SIZE = 320;
@@ -99,15 +100,15 @@ export function QiblaGlobe({ latitude, longitude, locationLabel, places = [] }: 
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-[11px] font-medium tracking-[0.14em] text-white/60 uppercase">Path to the Kaaba</div>
+          <div className="text-[11px] font-medium tracking-[0.14em] text-white/60 uppercase">{t("Path to the Kaaba")}</div>
           <div className="mt-0.5 text-[15px] font-semibold">
-            {distanceKm.toLocaleString("en-GB")} km along the Earth
+            {distanceKm.toLocaleString("en-GB")}{" "}{t("km along the Earth")}
           </div>
         </div>
         <button
           type="button"
           onClick={() => setRotation(initialRotation)}
-          aria-label="Re-centre the globe"
+          aria-label={t("Re-centre the globe")}
           className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 transition active:scale-90"
         >
           <RotateCcw className="h-4 w-4" />
@@ -189,8 +190,7 @@ export function QiblaGlobe({ latitude, longitude, locationLabel, places = [] }: 
       </svg>
 
       <p className="mt-2 text-center text-[11px] leading-relaxed text-white/55">
-        The Qibla follows the shortest path over the globe, which is why it can look curved on a flat
-        map. Drag to spin.
+        {t("The Qibla follows the shortest path over the globe, which is why it can look curved on a flat map. Drag to spin.")}
       </p>
     </div>
   );

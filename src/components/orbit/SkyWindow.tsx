@@ -11,6 +11,7 @@ import { normalizeDegrees, shortestAngleDelta } from "@/lib/orbit/math";
 import { magneticDeclination } from "@/lib/orbit/qiblaGuide";
 import { formatClock } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
+import { t as tr } from "@/lib/i18n";
 
 type SkyWindowProps = {
   latitude: number;
@@ -449,9 +450,9 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
 
       // Off-screen pointers at the edges.
       const pointers: Array<{ label: string; az: number; color: string }> = [
-        { label: "Qibla", az: s.qibla, color: "#e3bd72" },
-        ...(s.sun.altitude > -1 ? [{ label: "Sun", az: s.sun.azimuth, color: "#ffd88a" }] : []),
-        ...(s.moon.altitude > -1 ? [{ label: "Moon", az: s.moon.azimuth, color: "#dfe5ff" }] : []),
+        { label: tr("Qibla"), az: s.qibla, color: "#e3bd72" },
+        ...(s.sun.altitude > -1 ? [{ label: tr("Sun"), az: s.sun.azimuth, color: "#ffd88a" }] : []),
+        ...(s.moon.altitude > -1 ? [{ label: tr("Moon"), az: s.moon.azimuth, color: "#dfe5ff" }] : []),
       ];
       const stacks = { left: 0, right: 0 };
       ctx.font = "600 11px system-ui, sans-serif";
@@ -609,7 +610,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
         />
         {camera && !cameraOrientation ? (
           <div className="absolute inset-x-4 bottom-4 rounded-xl bg-black/60 px-3 py-2 text-center text-xs text-white">
-            Waiting for the compass… hold the phone upright and move it in a figure-eight.
+            {tr("Waiting for the compass… hold the phone upright and move it in a figure-eight.")}
           </div>
         ) : null}
       </div>
@@ -626,7 +627,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
               )}
             >
               <Smartphone className="h-4 w-4" />
-              {live && !camera ? (aligned ? "Facing it" : "Turning…") : "Look around"}
+              {live && !camera ? (aligned ? tr("Facing it") : tr("Turning…")) : tr("Look around")}
             </button>
             <button
               type="button"
@@ -637,15 +638,14 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
               )}
             >
               {camera ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
-              {camera ? "Close camera" : "Camera view"}
+              {camera ? tr("Close camera") : tr("Camera view")}
             </button>
           </div>
         ) : null}
         {cameraError ? <p className="text-xs text-o-danger">{cameraError}</p> : null}
         {camera ? (
           <p className="text-xs text-o-muted">
-            Hold your phone upright and turn until the gold beam is centred. The rings mark where the real
-            sun and moon are; if they line up with the sky, your compass is accurate.
+            {tr("Hold your phone upright and turn until the gold beam is centred. The rings mark where the real sun and moon are; if they line up with the sky, your compass is accurate.")}
           </p>
         ) : null}
 
@@ -658,7 +658,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
                 className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-o-accent-soft text-sm font-semibold text-o-accent"
               >
                 <Compass className="h-4 w-4" />
-                Qibla
+                {tr("Qibla")}
               </button>
               <button
                 type="button"
@@ -667,7 +667,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
                 className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-o-surface-2 text-sm font-semibold disabled:opacity-40"
               >
                 <Sun className="h-4 w-4" />
-                Sun
+                {tr("Sun")}
               </button>
               <button
                 type="button"
@@ -676,7 +676,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
                 className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-o-surface-2 text-sm font-semibold disabled:opacity-40"
               >
                 <Moon className="h-4 w-4" />
-                Moon
+                {tr("Moon")}
               </button>
             </div>
 
@@ -688,7 +688,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
                 step={10}
                 value={offset}
                 onChange={(event) => setOffset(Number(event.target.value))}
-                aria-label="Time of day"
+                aria-label={tr("Time of day")}
                 className="h-8 flex-1 cursor-pointer accent-[var(--o-accent)]"
               />
               <button
@@ -696,7 +696,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
                 onClick={() => setOffset(0)}
                 className="h-8 min-w-16 shrink-0 rounded-full bg-o-surface-2 px-3 text-xs font-semibold tabular-nums"
               >
-                {offset === 0 ? "Now" : formatClock(at, timeZone, hour12)}
+                {offset === 0 ? tr("Now") : formatClock(at, timeZone, hour12)}
               </button>
             </div>
 
@@ -704,7 +704,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
               {sun.altitude > 0
                 ? `The sun is ${Math.round(sun.altitude)}° up in the ${bearingToCompassPoint(sun.azimuth)}; the Qibla is ${Math.round(Math.abs(qiblaFromSun))}° to its ${qiblaFromSun > 0 ? "right" : "left"}. `
                 : ""}
-              Drag to look around and tilt; slide to see any time today.
+              {tr("Drag to look around and tilt; slide to see any time today.")}
             </p>
           </>
         ) : null}

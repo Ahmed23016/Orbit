@@ -6,10 +6,25 @@ import {
 } from "@internationalized/date";
 
 import type { HijriMethodKey } from "./types";
+import { getLanguage, intlLocale, t } from "@/lib/i18n";
 
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
 const islamicCivilCalendar = new IslamicCivilCalendar();
 const islamicUmalquraCalendar = new IslamicUmalquraCalendar();
+const hijriMonthNamesAr = [
+  "محرم",
+  "صفر",
+  "ربيع الأول",
+  "ربيع الآخر",
+  "جمادى الأولى",
+  "جمادى الآخرة",
+  "رجب",
+  "شعبان",
+  "رمضان",
+  "شوال",
+  "ذو القعدة",
+  "ذو الحجة",
+];
 const hijriMonthNames = [
   "Muharram",
   "Safar",
@@ -110,11 +125,12 @@ const dayFormatterCache = new Map<string, Intl.DateTimeFormat>();
 
 /** Formats a local-noon day object by its own calendar components (no time zone shift). */
 export function formatDay(day: Date, options: Intl.DateTimeFormatOptions) {
-  const cacheKey = JSON.stringify(options);
+  const locale = intlLocale() ?? "en-GB";
+  const cacheKey = locale + JSON.stringify(options);
   let formatter = dayFormatterCache.get(cacheKey);
 
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-GB", options);
+    formatter = new Intl.DateTimeFormat(locale, options);
     dayFormatterCache.set(cacheKey, formatter);
   }
 
@@ -131,11 +147,12 @@ export function formatCountdown(target: Date, now: Date) {
   const m = Math.floor((totalSeconds % 3600) / 60);
   const s = totalSeconds % 60;
 
+  const [hu, mu, su] = getLanguage() === "ar" ? ["س", "د", "ث"] : ["h", "m", "s"];
   if (h > 0) {
-    return `${h}h ${pad(m)}m`;
+    return `${h}${hu} ${pad(m)}${mu}`;
   }
 
-  return `${m}m ${pad(s)}s`;
+  return `${m}${mu} ${pad(s)}${su}`;
 }
 
 export function formatDate(date: Date, timeZone?: string) {
@@ -178,12 +195,12 @@ export function getHijriParts(
     day: hijri.day,
     month: hijri.month,
     year: hijri.year,
-    monthName: hijriMonthNames[hijri.month - 1] ?? `Month ${hijri.month}`,
+    monthName: (getLanguage() === "ar" ? hijriMonthNamesAr : hijriMonthNames)[hijri.month - 1] ?? `Month ${hijri.month}`,
   };
 }
 
 export function formatHijri(parts: HijriParts) {
-  return `${parts.day} ${parts.monthName} ${parts.year} AH`;
+  return `${parts.day} ${parts.monthName} ${parts.year} ${t("AH")}`;
 }
 
 export function formatTimeZoneLabel(timeZone: string) {
@@ -199,8 +216,9 @@ export function formatDuration(totalMinutes: number) {
   const abs = Math.abs(totalMinutes);
   const h = Math.floor(abs / 60);
   const m = abs % 60;
-  if (h === 0) return `${m}m`;
-  return `${h}h ${m}m`;
+  const [hu, mu] = getLanguage() === "ar" ? ["س", "د"] : ["h", "m"];
+  if (h === 0) return `${m}${mu}`;
+  return `${h}${hu} ${m}${mu}`;
 }
 
 export function formatCoordinate(value: number, type: "lat" | "lng") {
@@ -224,17 +242,17 @@ export function formatLocationUpdatedAt(value: string | null, now = new Date()) 
   const diffMinutes = Math.max(0, Math.round(diffMs / 60000));
 
   if (diffMinutes < 1) {
-    return "Updated just now";
+    return t("Updated just now");
   }
 
   if (diffMinutes < 60) {
-    return `Updated ${diffMinutes} min ago`;
+    return t("Updated {n} min ago", { n: diffMinutes });
   }
 
   const diffHours = Math.round(diffMinutes / 60);
   if (diffHours < 24) {
-    return `Updated ${diffHours} hr ago`;
+    return t("Updated {n} hr ago", { n: diffHours });
   }
 
-  return `Updated ${formatDate(timestamp)}`;
+  return t("Updated {date}", { date: formatDate(timestamp) });
 }

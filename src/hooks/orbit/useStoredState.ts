@@ -2,6 +2,24 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Preferences } from "@capacitor/preferences";
 import { haptic } from "@/services/native";
 
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Fills in fields missing from an older stored object with the defaults. Arrays and other values
+ * are used as stored (spreading an array into an object would turn `[]` into `{}`), and a stored
+ * value of the wrong shape falls back to the default.
+ */
+export function mergeStored<T>(initial: T, stored: unknown): T {
+  if (isPlainObject(initial)) {
+    return isPlainObject(stored) ? ({ ...initial, ...stored } as T) : initial;
+  }
+  if (Array.isArray(initial)) {
+    return (Array.isArray(stored) ? stored : initial) as T;
+  }
+  return (stored ?? initial) as T;
+}
+
 /**
  * useState that is restored from and saved to device storage (Capacitor Preferences).
  * Returns the initial value until the stored one has loaded.
@@ -17,7 +35,7 @@ export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStat
       try {
         const stored = await Preferences.get({ key });
         if (!cancelled && stored.value) {
-          setValue({ ...initial, ...(JSON.parse(stored.value) as T) });
+          setValue(mergeStored(initial, JSON.parse(stored.value)));
         }
       } catch {
         // Corrupt or unavailable storage: keep the initial value.

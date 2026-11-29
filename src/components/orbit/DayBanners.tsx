@@ -1,17 +1,19 @@
 import { useMemo } from "react";
-import { BookOpen, Check, ChevronRight, Moon, MoonStar, PartyPopper, Sparkles, UtensilsCrossed } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Luggage, Moon, MoonStar, PartyPopper, Sparkles, UtensilsCrossed } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { Panel } from "@/components/orbit/primitives";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { getIslamicEvents, isRamadan, isWhiteDay } from "@/lib/orbit/events";
+import { getCombinedWindows, type TravelInfo } from "@/lib/orbit/insights";
 import { dayKey, isSameDay, shiftDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import { getFastState, isOddLastTenNight } from "@/lib/orbit/ramadan";
-import type { RamadanSettings } from "@/lib/orbit/settings";
+import type { JumuahSettings, RamadanSettings } from "@/lib/orbit/settings";
 import { getCrescentWatch } from "@/lib/orbit/sighting";
 import { formatClock, formatCountdown, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type DayBannersProps = {
   now: Date;
@@ -24,6 +26,11 @@ type DayBannersProps = {
   latitude: number;
   longitude: number;
   ramadan: RamadanSettings;
+  jumuah: JumuahSettings;
+  /** Congregation time for Jumuʿah, when a mosque is set. */
+  jumuahTime?: Date | null;
+  /** Set while the traveller's card should show. */
+  travel?: { info: TravelInfo; homeLabel: string } | null;
   onOpenSky: () => void;
 };
 
@@ -93,23 +100,23 @@ function RamadanCard({
         </span>
         {ramadanDay !== null ? (
           <span className="shrink-0 tracking-normal normal-case tabular-nums">
-            {keptThisYear} {keptThisYear === 1 ? "fast" : "fasts"} kept
+            {keptThisYear} {keptThisYear === 1 ? t("fast") : t("fasts")}{" "}{t("kept")}
           </span>
         ) : null}
       </div>
 
       {complete ? (
         <div className="px-5 pt-3">
-          <div className="text-xl font-semibold">Ramadan complete</div>
+          <div className="text-xl font-semibold">{t("Ramadan complete")}</div>
           <p className="mt-1 text-sm text-o-muted">
-            May Allah accept your fasts. Eid al-Fitr is tomorrow; give zakāt al-fiṭr before the Eid prayer.
+            {t("May Allah accept your fasts. Eid al-Fitr is tomorrow; give zakāt al-fiṭr before the Eid prayer.")}
           </p>
         </div>
       ) : (
         <>
           <div className="px-5 pt-3">
             <div className="text-sm text-o-muted">
-              {headline} at{" "}
+              {headline}{" "}{t("at")}{" "}
               <span className="font-medium text-o-text tabular-nums">{formatClock(target, timeZone, hour12)}</span>
             </div>
             <div className="mt-1 text-[34px] leading-none font-semibold tracking-tight tabular-nums">
@@ -120,20 +127,20 @@ function RamadanCard({
           <div className="px-5 pt-4">
             <div className="relative h-2 overflow-hidden rounded-full bg-o-surface-2">
               <div
-                className="absolute inset-y-0 left-0 rounded-full bg-o-accent transition-[width] duration-1000"
+                className="absolute inset-y-0 start-0 rounded-full bg-o-accent transition-[width] duration-1000"
                 style={{ width: `${Math.round(state.progress * 1000) / 10}%` }}
               />
             </div>
             <div className="mt-2 grid grid-cols-3 text-xs text-o-faint tabular-nums">
               <span>
-                {useImsak ? "Imsak" : "Fajr"}{" "}
+                {useImsak ? t("Imsak") : t("Fajr")}{" "}
                 <span className="text-o-muted">
                   {formatClock(useImsak ? state.imsak : state.suhoorEnds, timeZone, hour12)}
                 </span>
               </span>
               <span className="text-center">{fastLength}</span>
-              <span className="text-right">
-                Iftar <span className="text-o-muted">{formatClock(state.iftar, timeZone, hour12)}</span>
+              <span className="text-end">
+                {t("Iftar")}{" "}<span className="text-o-muted">{formatClock(state.iftar, timeZone, hour12)}</span>
               </span>
             </div>
           </div>
@@ -145,7 +152,7 @@ function RamadanCard({
           {oddNight ? (
             <div className="flex items-center gap-2.5 rounded-2xl bg-o-accent-soft px-3.5 py-2.5 text-sm">
               <Sparkles className="h-4 w-4 shrink-0 text-o-accent" />
-              <span>Tonight is night {(ramadanDay ?? 0) + 1}, an odd night of the last ten: seek Laylat al-Qadr.</span>
+              <span>{t("Tonight is night")}{" "}{(ramadanDay ?? 0) + 1}{t(", an odd night of the last ten: seek Laylat al-Qadr.")}</span>
             </div>
           ) : null}
           {showDua ? (
@@ -154,7 +161,7 @@ function RamadanCard({
                 ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ
               </div>
               <div className="mt-1 text-xs text-o-muted">
-                “The thirst is gone, the veins are moistened, and the reward is certain, if Allah wills.” · Abū Dāwūd
+                {t("“The thirst is gone, the veins are moistened, and the reward is certain, if Allah wills.” · Abū Dāwūd")}
               </div>
             </div>
           ) : null}
@@ -169,7 +176,7 @@ function RamadanCard({
               )}
             >
               <Check className="h-4 w-4" />
-              {marked ? "Fast kept today" : state.fasting ? "I am fasting today" : "I fasted today"}
+              {marked ? t("Fast kept today") : state.fasting ? t("I am fasting today") : t("I fasted today")}
             </button>
           ) : null}
         </div>
@@ -207,15 +214,15 @@ function CrescentBanner({
     <button
       type="button"
       onClick={onOpenSky}
-      className="flex items-center gap-3.5 rounded-3xl border border-o-line bg-o-surface p-4 text-left transition active:scale-[0.99]"
+      className="flex items-center gap-3.5 rounded-3xl border border-o-line bg-o-surface p-4 text-start transition active:scale-[0.99]"
     >
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-o-accent-soft text-o-accent">
         <Moon className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold">Crescent watch tonight · {tonight.forecast.title}</span>
+        <span className="block text-[15px] font-semibold">{t("Crescent watch tonight ·")}{" "}{t(tonight.forecast.title)}</span>
         <span className="mt-0.5 block text-sm text-o-muted">
-          Look low in the west after Maghrib ({formatClock(tonight.sunset, timeZone, hour12)}).
+          {t("Look low in the west after Maghrib (")}{formatClock(tonight.sunset, timeZone, hour12)}).
         </span>
       </span>
       <ChevronRight className="h-5 w-5 shrink-0 text-o-faint" />
@@ -233,8 +240,8 @@ export function DayBanners(props: DayBannersProps) {
     banners.push({
       key: `today-${event.name}`,
       icon: event.kind === "eid" ? PartyPopper : Sparkles,
-      title: event.kind === "eid" ? `${event.name} Mubarak` : event.name,
-      body: event.note ?? "Today",
+      title: event.kind === "eid" ? t("{name} Mubarak", { name: t(event.name) }) : t(event.name),
+      body: event.note ? t(event.note) : t("Today"),
       strong: true,
     });
   }
@@ -246,17 +253,17 @@ export function DayBanners(props: DayBannersProps) {
     banners.push({
       key: `tomorrow-${event.name}`,
       icon: Sparkles,
-      title: `Tomorrow: ${event.name}`,
-      body: event.note ?? "Prepare tonight.",
+      title: t("Tomorrow: {name}", { name: t(event.name) }),
+      body: t(event.note ?? "Prepare tonight."),
     });
   }
 
-  if (today.getDay() === 5) {
+  if (today.getDay() === 5 && !props.jumuah.enabled) {
     banners.push({
       key: "jumuah",
       icon: BookOpen,
-      title: "Jumuʿah Mubarak",
-      body: "A good day to read Sūrat al-Kahf and send salawat.",
+      title: t("Jumuʿah Mubarak"),
+      body: t("A good day to read Sūrat al-Kahf and send salawat."),
     });
   }
 
@@ -264,8 +271,8 @@ export function DayBanners(props: DayBannersProps) {
     banners.push({
       key: "white-day",
       icon: UtensilsCrossed,
-      title: `White day · ${hijri.day} ${hijri.monthName}`,
-      body: "Voluntary fasting on the 13th–15th is recommended.",
+      title: `${t("White day · sunnah fast")} · ${hijri.day} ${hijri.monthName}`,
+      body: t("Voluntary fasting on the 13th–15th is recommended."),
     });
   }
 
@@ -278,6 +285,10 @@ export function DayBanners(props: DayBannersProps) {
       {props.ramadan.enabled && (isRamadan(hijri) || ramadanTomorrow) ? (
         <RamadanCard {...props} ramadanDay={ramadanTomorrow ? null : hijri.day} />
       ) : null}
+
+      {props.travel ? <TravelCard {...props} travel={props.travel} /> : null}
+
+      {props.jumuah.enabled && today.getDay() === 5 ? <JumuahCard {...props} /> : null}
 
       {banners.slice(0, 2).map(({ key, icon: Icon, title, body, strong }) => (
         <Panel key={key} className="flex items-center gap-3.5 p-4">
@@ -296,5 +307,139 @@ export function DayBanners(props: DayBannersProps) {
         </Panel>
       ))}
     </>
+  );
+}
+
+/* ---------- Traveller ---------- */
+
+function TravelCard({
+  today,
+  calc,
+  timeZone,
+  hour12,
+  travel,
+}: DayBannersProps & { travel: NonNullable<DayBannersProps["travel"]> }) {
+  const clock = (date: Date) => formatClock(date, timeZone, hour12);
+  const windows = getCombinedWindows(today, calc);
+
+  return (
+    <Panel className="p-4">
+      <div className="flex items-center gap-3.5">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-o-accent-soft text-o-accent">
+          <Luggage className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <div className="text-[15px] font-semibold">{t("You're travelling")}</div>
+          <div className="mt-0.5 text-sm text-o-muted">
+            {Math.round(travel.info.distanceKm)}{" "}{t("km from")}{" "}{travel.homeLabel}
+          </div>
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+        {(["Dhuhr", "Asr", "Isha"] as const).map((name) => (
+          <div key={name} className="rounded-2xl bg-o-surface-2/70 py-2">
+            <div className="text-lg font-semibold tabular-nums">2</div>
+            <div className="text-[11px] text-o-muted">{name}{" "}{t("rakʿahs")}</div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 grid gap-1.5 text-sm">
+        <div className="flex justify-between gap-3">
+          <span className="text-o-muted">{t("Dhuhr + Asr together")}</span>
+          <span className="font-medium tabular-nums">
+            {clock(windows.dhuhrAsr.start)} – {clock(windows.dhuhrAsr.end)}
+          </span>
+        </div>
+        <div className="flex justify-between gap-3">
+          <span className="text-o-muted">{t("Maghrib + Isha together")}</span>
+          <span className="font-medium tabular-nums">
+            {clock(windows.maghribIsha.start)} – {clock(windows.maghribIsha.end)}
+          </span>
+        </div>
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-o-muted">
+        {t("Shorten the four-rakʿah prayers to two (qaṣr), and you may combine them (jamʿ). Fajr and Maghrib stay as they are. Praying behind a local imam, pray in full with him. Scholars differ on how long a stay still counts as travel; many say up to four days.")}
+      </p>
+    </Panel>
+  );
+}
+
+/* ---------- Jumuʿah ---------- */
+
+type JumuahStore = { day: string; done: string[] };
+
+const JUMUAH_SUNNAHS = [
+  { id: "ghusl", label: "Ghusl, clean clothes, perfume" },
+  { id: "kahf", label: "Read Sūrat al-Kahf" },
+  { id: "salawat", label: "Abundant ṣalawāt on the Prophet ﷺ" },
+  { id: "early", label: "Go early to the mosque" },
+  { id: "dua", label: "Duʿāʾ in the last hour before Maghrib" },
+];
+
+function JumuahCard({ now, today, calc, timeZone, hour12, jumuahTime }: DayBannersProps) {
+  const [store, setStore] = useStoredState<JumuahStore>("orbit:jumuah", { day: "", done: [] });
+  const key = dayKey(today);
+  const done = store.day === key ? store.done : [];
+  const clock = (date: Date) => formatClock(date, timeZone, hour12);
+  const times = calc(today);
+  const lastHour = new Date(times.maghrib.getTime() - 60 * 60000);
+  const inLastHour = now >= lastHour && now < times.maghrib;
+
+  const toggle = (id: string) => {
+    const has = done.includes(id);
+    vibrate(has ? 8 : 12);
+    setStore({ day: key, done: has ? done.filter((item) => item !== id) : [...done, id] });
+  };
+
+  return (
+    <Panel className="overflow-hidden">
+      <div className="flex items-center gap-3.5 p-4 pb-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-o-accent text-o-on-accent">
+          <BookOpen className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-semibold">{t("Jumuʿah Mubarak")}</div>
+          <div className="mt-0.5 text-sm text-o-muted">
+            {jumuahTime ? t("Jumuʿah at {time} · ", { time: clock(jumuahTime) }) : ""}
+            {done.length}/{JUMUAH_SUNNAHS.length}{" "}{t("sunnahs")}
+          </div>
+        </div>
+      </div>
+      {inLastHour ? (
+        <div className="mx-4 mb-3 rounded-2xl bg-o-accent-soft px-3 py-2 text-sm text-o-accent">
+          {t("The last hour of Friday: a time when duʿāʾ is answered. Until")}{" "}{clock(times.maghrib)}.
+        </div>
+      ) : null}
+      <ul className="border-t border-o-line">
+        {JUMUAH_SUNNAHS.map((item) => {
+          const isDone = done.includes(item.id);
+          return (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => toggle(item.id)}
+                aria-pressed={isDone}
+                className="flex w-full items-center gap-3 px-4 py-2.5 text-start text-sm transition active:bg-o-surface-2"
+              >
+                <span
+                  className={cn(
+                    "grid h-5 w-5 shrink-0 place-items-center rounded-full border-[1.5px]",
+                    isDone ? "border-o-accent bg-o-accent text-o-on-accent" : "border-o-faint/70 text-transparent"
+                  )}
+                >
+                  <Check className="h-3 w-3" strokeWidth={3} />
+                </span>
+                <span className={cn(isDone && "text-o-muted line-through")}>{t(item.label)}</span>
+                {item.id === "dua" ? (
+                  <span className="ms-auto shrink-0 whitespace-nowrap text-xs text-o-faint tabular-nums">
+                    {clock(lastHour)}–{clock(times.maghrib)}
+                  </span>
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
   );
 }

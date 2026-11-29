@@ -109,3 +109,27 @@ export function getMethodDetails(
     ishaInterval: params.ishaInterval,
   };
 }
+
+/**
+ * A sensible default calculation method for a place, from its IANA time zone. Used to suggest a
+ * method on first launch; the user can always pick another.
+ */
+export function recommendMethod(timeZone: string): MethodKey {
+  const zone = timeZone || "";
+  const city = zone.split("/").pop() ?? "";
+  if (["Riyadh", "Aden", "Kuwait", "Bahrain"].includes(city)) return "umm";
+  if (["Dubai", "Muscat"].includes(city)) return "dubai";
+  if (city === "Qatar") return "qatar";
+  if (city === "Istanbul") return "turkey";
+  if (city === "Tehran") return "tehran";
+  if (["Karachi", "Kolkata", "Calcutta", "Dhaka", "Kabul", "Colombo", "Kathmandu"].includes(city)) return "karachi";
+  if (["Singapore", "Kuala_Lumpur", "Kuching", "Jakarta", "Makassar", "Jayapura", "Pontianak", "Brunei"].includes(city)) {
+    return "singapore";
+  }
+  if (["Cairo", "Amman", "Beirut", "Damascus", "Baghdad", "Khartoum", "Tripoli", "Algiers", "Tunis", "Casablanca"].includes(city)) {
+    return "egyptian";
+  }
+  if (zone.startsWith("America/") || zone.startsWith("Canada/") || zone.startsWith("US/")) return "moonsighting";
+  if (["Europe/London", "Europe/Dublin"].includes(zone)) return "moonsighting";
+  return "mwl";
+}

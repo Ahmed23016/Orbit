@@ -8,6 +8,7 @@ import { normalizeDegrees, shortestAngleDelta } from "@/lib/orbit/math";
 import { turnFraction } from "@/lib/orbit/qiblaGuide";
 import { formatClock } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type QiblaGuideProps = {
   now: Date;
@@ -44,7 +45,7 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
   const options: Option[] = [
     {
       key: "sun",
-      label: "Sun",
+      label: t("Sun"),
       available: sun.altitude > 1,
       unavailable: "Sun is down",
       bearing: sun.azimuth,
@@ -53,7 +54,7 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
     },
     {
       key: "shadow",
-      label: "Shadow",
+      label: t("Shadow"),
       available: sun.altitude > 3 && sun.altitude < 70,
       unavailable: sun.altitude >= 70 ? "Sun too high" : "No shadows",
       bearing: shadowBearing,
@@ -62,7 +63,7 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
     },
     {
       key: "moon",
-      label: "Moon",
+      label: t("Moon"),
       available: moon.altitude > 1,
       unavailable: "Moon is down",
       bearing: moon.azimuth,
@@ -96,11 +97,11 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
   return (
     <Panel className="p-4">
       <div className="px-1">
-        <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">Find it from the sky</div>
-        <p className="mt-1 text-sm text-o-muted">No compass? Pick what you can see, face it, then turn.</p>
+        <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Find it from the sky")}</div>
+        <p className="mt-1 text-sm text-o-muted">{t("No compass? Pick what you can see, face it, then turn.")}</p>
       </div>
 
-      <div className="mt-3 grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="What can you see?">
+      <div className="mt-3 grid grid-cols-4 gap-1.5" role="radiogroup" aria-label={t("What can you see?")}>
         {options.map((option) => {
           const active = option.key === selectedKey;
           return (
@@ -120,7 +121,7 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
                     : "bg-o-surface-2/50 text-o-faint"
               )}
             >
-              <span className="text-[13px] leading-tight font-semibold">{option.label}</span>
+              <span className="text-[13px] leading-tight font-semibold">{t(option.label)}</span>
               {!option.available ? (
                 <span className="mt-0.5 text-[10px] leading-tight">{option.unavailable}</span>
               ) : null}
@@ -148,15 +149,15 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
             </span>
             <span className="min-w-0">
               {abs < 3 ? (
-                <span className="block text-[15px] font-semibold">That's the Qibla — no need to turn.</span>
+                <span className="block text-[15px] font-semibold">{t("That's the Qibla — no need to turn.")}</span>
               ) : (
                 <>
                   <span className="block text-[15px] font-semibold">
-                    Turn {abs}° to your {side}
+                    {t("Turn")}{" "}{abs}{t("° to your")}{" "}{side}
                   </span>
                   <span className="mt-0.5 block text-sm text-o-muted">
-                    That's {turnFraction(abs)}. On a clock face, the Qibla is at{" "}
-                    <span className="font-semibold text-o-text">{clockFrom(selected.bearing, qibla)} o'clock</span>.
+                    {t("That's")}{" "}{turnFraction(abs)}{t(". On a clock face, the Qibla is at")}{" "}
+                    <span className="font-semibold text-o-text">{clockFrom(selected.bearing, qibla)}{" "}{t("o'clock")}</span>.
                   </span>
                 </>
               )}
@@ -169,7 +170,7 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
             ? `Worked out for your location at ${formatClock(now, timeZone, hour12)}. The ${
                 selected.key === "moon" ? "moon" : "sun"
               } moves about 1° every 4 minutes; this updates as it does.`
-            : "The pole stays put all night, so this works at any hour."}
+            : t("The pole stays put all night, so this works at any hour.")}
         </p>
       </div>
     </Panel>

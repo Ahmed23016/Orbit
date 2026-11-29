@@ -83,6 +83,23 @@ export type RamadanSettings = {
   iftarAlert: boolean;
 };
 
+export type TravelSettings = {
+  /** Show the traveller's card (qaṣr and jamʿ) when far from home. */
+  enabled: boolean;
+  home: LocationPreset | null;
+  /** Distance from home at which you count as a traveller. */
+  thresholdKm: number;
+};
+
+export type JumuahSettings = {
+  /** Friday card on Today with the sunnahs of Jumuʿah. */
+  enabled: boolean;
+  /** Friday-morning reminder to read Sūrat al-Kahf. */
+  kahfReminder: boolean;
+};
+
+export type LanguageKey = "en" | "ar";
+
 export type AppSettings = {
   selectedLocation: LocationSelectionKey;
   customCoords: LocationPreset | null;
@@ -105,6 +122,11 @@ export type AppSettings = {
   autoSilent: AutoSilentSettings;
   adhkarReminders: AdhkarReminderSettings;
   ramadan: RamadanSettings;
+  travel: TravelSettings;
+  jumuah: JumuahSettings;
+  language: LanguageKey;
+  /** False only on a fresh install, until the welcome screens are finished. */
+  onboarded: boolean;
 };
 
 export const DEFAULT_PRAYER_ADJUSTMENT_SETTINGS: PrayerAdjustmentSettings = {
@@ -166,6 +188,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSilent: { enabled: false, minutes: 20, mode: "vibrate" },
   adhkarReminders: { enabled: false },
   ramadan: { enabled: true, imsakMinutes: 10, suhoorReminder: false, suhoorMinutes: 45, iftarAlert: false },
+  // 80 km is close to the classical distance for shortening prayers (about 48 miles / 4 burud).
+  travel: { enabled: false, home: null, thresholdKm: 80 },
+  jumuah: { enabled: true, kahfReminder: false },
+  language: "en",
+  onboarded: false,
 };
 
 type NestedKeys =
@@ -175,7 +202,9 @@ type NestedKeys =
   | "autoSilent"
   | "adhkarReminders"
   | "timeOffsets"
-  | "ramadan";
+  | "ramadan"
+  | "travel"
+  | "jumuah";
 
 export type SettingsPatch = Omit<Partial<AppSettings>, NestedKeys> & {
   notifications?: Partial<NotificationSettings>;
@@ -187,6 +216,8 @@ export type SettingsPatch = Omit<Partial<AppSettings>, NestedKeys> & {
   adhkarReminders?: Partial<AdhkarReminderSettings>;
   timeOffsets?: Partial<TimeOffsets>;
   ramadan?: Partial<RamadanSettings>;
+  travel?: Partial<TravelSettings>;
+  jumuah?: Partial<JumuahSettings>;
 };
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
@@ -210,11 +241,14 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     adhkarReminders: { ...base.adhkarReminders, ...patch.adhkarReminders },
     timeOffsets: { ...base.timeOffsets, ...patch.timeOffsets },
     ramadan: { ...base.ramadan, ...patch.ramadan },
+    travel: { ...base.travel, ...patch.travel },
+    jumuah: { ...base.jumuah, ...patch.jumuah },
   };
 }
 
 export function normalizeSettings(
   value: Partial<AppSettings> | null | undefined
 ): AppSettings {
-  return mergeSettings(DEFAULT_SETTINGS, value ?? {});
+  // Settings saved before onboarding existed belong to someone already using the app.
+  return mergeSettings(DEFAULT_SETTINGS, value ? { onboarded: true, ...value } : {});
 }

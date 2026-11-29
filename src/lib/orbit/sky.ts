@@ -1,4 +1,5 @@
 import { isValidTime, shiftDay, type PrayerCalculator, type PrayerKey } from "./schedule";
+import { t } from "@/lib/i18n";
 
 export type SkyPhase = "night" | "dawn" | "morning" | "day" | "golden" | "dusk";
 
@@ -73,11 +74,11 @@ export function getSkyArc(now: Date, today: Date, calc: PrayerCalculator): SkyAr
       kind: "moon",
       start: yesterday.maghrib,
       end: todayTimes.sunrise,
-      startLabel: "Maghrib",
-      endLabel: "Sunrise",
+      startLabel: t("Maghrib"),
+      endLabel: t("Sunrise"),
       markers: [
-        { label: "Isha", time: yesterday.isha },
-        { label: "Fajr", time: todayTimes.fajr },
+        { label: t("Isha"), time: yesterday.isha },
+        { label: t("Fajr"), time: todayTimes.fajr },
       ],
     };
   } else if (nowMs < todayTimes.maghrib.getTime()) {
@@ -85,11 +86,11 @@ export function getSkyArc(now: Date, today: Date, calc: PrayerCalculator): SkyAr
       kind: "sun",
       start: todayTimes.sunrise,
       end: todayTimes.maghrib,
-      startLabel: "Sunrise",
-      endLabel: "Maghrib",
+      startLabel: t("Sunrise"),
+      endLabel: t("Maghrib"),
       markers: [
-        { label: "Dhuhr", time: todayTimes.dhuhr },
-        { label: "Asr", time: todayTimes.asr },
+        { label: t("Dhuhr"), time: todayTimes.dhuhr },
+        { label: t("Asr"), time: todayTimes.asr },
       ],
     };
   } else {
@@ -98,11 +99,11 @@ export function getSkyArc(now: Date, today: Date, calc: PrayerCalculator): SkyAr
       kind: "moon",
       start: todayTimes.maghrib,
       end: tomorrow.sunrise,
-      startLabel: "Maghrib",
-      endLabel: "Sunrise",
+      startLabel: t("Maghrib"),
+      endLabel: t("Sunrise"),
       markers: [
-        { label: "Isha", time: todayTimes.isha },
-        { label: "Fajr", time: tomorrow.fajr },
+        { label: t("Isha"), time: todayTimes.isha },
+        { label: t("Fajr"), time: tomorrow.fajr },
       ],
     };
   }

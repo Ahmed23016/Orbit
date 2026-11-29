@@ -6,6 +6,7 @@ import type { Season } from "@/lib/orbit/seasons";
 import { SKY_GRADIENTS, type SkyArc, type SkyPhase } from "@/lib/orbit/sky";
 import { formatClock, formatCountdown } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type SkyHeroProps = {
   now: Date;
@@ -155,8 +156,8 @@ export function SkyHero({
     >
       <div className="flex items-center justify-between text-[11px] font-medium tracking-[0.14em] text-white/70 uppercase">
         <span>
-          {next.key === "sunrise" ? "Fajr ends" : "Next prayer"}
-          {rolledOver ? " · tomorrow" : ""}
+          {next.key === "sunrise" ? t("Fajr ends") : t("Next prayer")}
+          {rolledOver ? t(" · tomorrow") : ""}
         </span>
         <span className="flex items-center gap-0.5 tracking-normal tabular-nums normal-case">
           {formatClock(now, timeZone, hour12)}
@@ -173,11 +174,11 @@ export function SkyHero({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <div className="inline-flex h-7 items-center rounded-full bg-white/15 px-3 text-sm font-medium tabular-nums backdrop-blur-sm">
-          in {formatCountdown(next.time, now)}
+          {t("in")}{" "}{formatCountdown(next.time, now)}
         </div>
         {jamaah ? (
           <div className="inline-flex h-7 items-center rounded-full bg-white/10 px-3 text-xs font-medium tabular-nums text-white/85">
-            Jamāʿah {formatClock(jamaah, timeZone, hour12)}
+            {t("Jamāʿah")}{" "}{formatClock(jamaah, timeZone, hour12)}
           </div>
         ) : null}
         {season ? (
@@ -275,7 +276,7 @@ export function SkyHero({
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-white/15 pt-3">
         <div className="min-w-0 text-sm text-white/80">
           <span className="font-medium text-white">{prayerLabel(current.key, currentDay)}</span>{" "}
-          since {formatClock(current.time, timeZone, hour12)}
+          {t("since")}{" "}{formatClock(current.time, timeZone, hour12)}
         </div>
 
         {prayed ? (
@@ -293,7 +294,7 @@ export function SkyHero({
             )}
           >
             <Check className="h-3.5 w-3.5" strokeWidth={3} />
-            {prayed.done ? "Prayed" : "Mark prayed"}
+            {prayed.done ? t("Prayed") : t("Mark prayed")}
           </button>
         ) : null}
       </div>

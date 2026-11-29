@@ -1,6 +1,7 @@
 import { buildPrayerTimes } from "./prayer";
 import type { HighLatitudeSetting, PrayerAdjustmentSettings, TimeOffsets } from "./settings";
 import type { MadhabKey, MethodKey, PrayerSet } from "./types";
+import { t } from "@/lib/i18n";
 
 export const PRAYER_KEYS = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as const;
 export type PrayerKey = (typeof PRAYER_KEYS)[number];
@@ -19,7 +20,7 @@ export type FardKey = (typeof FARD_KEYS)[number];
 
 /** Dhuhr is Jumuʿah on Fridays. */
 export function prayerLabel(key: PrayerKey, day?: Date) {
-  return key === "dhuhr" && day?.getDay() === 5 ? "Jumuʿah" : PRAYER_LABELS[key];
+  return t(key === "dhuhr" && day?.getDay() === 5 ? "Jumuʿah" : PRAYER_LABELS[key]);
 }
 
 export function isValidTime(date: Date) {

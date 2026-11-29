@@ -12,6 +12,7 @@ import { PRAYER_KEYS, prayerLabel, type PrayerKey } from "@/lib/orbit/schedule";
 import { formatClock } from "@/lib/orbit/time";
 import type { PrayerSet } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 const PRAYER_ICONS: Record<PrayerKey, LucideIcon> = {
   fajr: MoonStar,
@@ -64,7 +65,7 @@ export function PrayerTimesList({
             aria-current={isHighlighted ? "time" : undefined}
             role={onSelect ? "button" : undefined}
             tabIndex={onSelect ? 0 : undefined}
-            aria-label={onSelect ? `${prayerLabel(key, day)} details` : undefined}
+            aria-label={onSelect ? t("{prayer} details", { prayer: prayerLabel(key, day) }) : undefined}
             onClick={onSelect ? () => onSelect(key) : undefined}
             onKeyDown={
               onSelect
@@ -106,13 +107,13 @@ export function PrayerTimesList({
               {windows ? (
                 <span className="block text-[11px] text-o-faint tabular-nums">
                   {isSunrise
-                    ? `Duha from ${formatClock(windows.sunrise, timeZone, hour12)}`
-                    : `until ${formatClock(windows[key], timeZone, hour12)}`}
+                    ? t("Duha from {time}", { time: formatClock(windows.sunrise, timeZone, hour12) })
+                    : t("until {time}", { time: formatClock(windows[key], timeZone, hour12) })}
                 </span>
               ) : null}
             </span>
 
-            <span className="text-right">
+            <span className="text-end">
               <span
                 className={cn(
                   "block text-[15px] tabular-nums",
@@ -125,7 +126,7 @@ export function PrayerTimesList({
               </span>
               {jamaah?.[key] ? (
                 <span className="block text-[11px] text-o-faint tabular-nums">
-                  Jamāʿah {formatClock(jamaah[key]!, timeZone, hour12)}
+                  {t("Jamāʿah")}{" "}{formatClock(jamaah[key]!, timeZone, hour12)}
                 </span>
               ) : null}
             </span>

@@ -4,6 +4,7 @@ import { RotateCcw } from "lucide-react";
 import { Panel, Segmented } from "@/components/orbit/primitives";
 import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type Phrase = { id: string; arabic: string; latin: string; meaning: string };
 
@@ -98,8 +99,8 @@ export function TasbihCounter() {
           reset();
         }}
         options={[
-          { value: "after", label: "After prayer" },
-          { value: "free", label: "Free dhikr" },
+          { value: "after", label: t("After prayer") },
+          { value: "free", label: t("Free dhikr") },
         ]}
       />
 
@@ -146,7 +147,7 @@ export function TasbihCounter() {
         <button
           type="button"
           onClick={tap}
-          aria-label={afterDone ? "Start again" : `Count ${current.phrase.latin}`}
+          aria-label={afterDone ? t("Start again") : t("Count {phrase}", { phrase: current.phrase.latin })}
           className="relative grid h-[248px] w-[248px] place-items-center rounded-full transition active:scale-[0.97] active:duration-75"
         >
           <svg viewBox="0 0 220 220" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
@@ -171,8 +172,8 @@ export function TasbihCounter() {
                 <span className="font-arabic text-[26px] leading-snug" dir="rtl" lang="ar">
                   لَا إِلَهَ إِلَّا اللَّهُ
                 </span>
-                <span className="mt-2 text-sm font-semibold text-o-accent">Complete · 100</span>
-                <span className="mt-1 text-xs text-o-muted">Tap to start again</span>
+                <span className="mt-2 text-sm font-semibold text-o-accent">{t("Complete · 100")}</span>
+                <span className="mt-1 text-xs text-o-muted">{t("Tap to start again")}</span>
               </>
             ) : (
               <>
@@ -183,7 +184,7 @@ export function TasbihCounter() {
                   {shownCount}
                 </span>
                 <span className="mt-1 text-xs text-o-muted tabular-nums">
-                  {target > 0 ? `of ${target}` : "no limit"}
+                  {target > 0 ? t("of {n}", { n: target }) : t("no limit")}
                 </span>
               </>
             )}
@@ -191,15 +192,15 @@ export function TasbihCounter() {
         </button>
 
         <div className="mt-4 text-center">
-          <div className="text-[15px] font-semibold">{afterDone ? "Lā ilāha illā Allāh" : current.phrase.latin}</div>
+          <div className="text-[15px] font-semibold">{afterDone ? t("Lā ilāha illā Allāh") : current.phrase.latin}</div>
           <div className="mt-0.5 text-sm text-o-muted">
-            {afterDone ? "End with the tahlīl to complete one hundred." : current.phrase.meaning}
+            {afterDone ? t("End with the tahlīl to complete one hundred.") : t(current.phrase.meaning)}
           </div>
         </div>
 
         <div className="mt-5 flex w-full items-center justify-between gap-3">
           <div className="text-xs text-o-faint tabular-nums">
-            {todayCount.toLocaleString()} today · {stats.total.toLocaleString()} all time
+            {todayCount.toLocaleString()}{" "}{t("today ·")}{" "}{stats.total.toLocaleString()}{" "}{t("all time")}
           </div>
           <div className="flex items-center gap-2">
             {mode === "free" ? (
@@ -225,7 +226,7 @@ export function TasbihCounter() {
             <button
               type="button"
               onClick={reset}
-              aria-label="Reset counter"
+              aria-label={t("Reset counter")}
               className="grid h-8 w-8 place-items-center rounded-full bg-o-surface-2 text-o-muted transition active:scale-90"
             >
               <RotateCcw className="h-4 w-4" />

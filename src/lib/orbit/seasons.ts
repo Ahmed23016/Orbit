@@ -1,4 +1,5 @@
 import type { HijriParts } from "./time";
+import { t } from "@/lib/i18n";
 
 export type Season = {
   kind: "ramadan" | "qadr" | "eid" | "dhulhijjah" | "arafah";
@@ -20,9 +21,9 @@ export function getSeason(hijri: HijriParts, isEvening: boolean): Season | null 
     }
     return { kind: "ramadan", label: `Ramadan · day ${day}` };
   }
-  if (month === 10 && day <= 3) return { kind: "eid", label: "Eid al-Fitr Mubarak" };
-  if (month === 12 && day === 9) return { kind: "arafah", label: "Day of Arafah" };
-  if (month === 12 && day >= 10 && day <= 13) return { kind: "eid", label: "Eid al-Adha Mubarak" };
+  if (month === 10 && day <= 3) return { kind: "eid", label: t("Eid al-Fitr Mubarak") };
+  if (month === 12 && day === 9) return { kind: "arafah", label: t("Day of Arafah") };
+  if (month === 12 && day >= 10 && day <= 13) return { kind: "eid", label: t("Eid al-Adha Mubarak") };
   if (month === 12 && day < 9) return { kind: "dhulhijjah", label: `Dhuʻl-Hijjah · day ${day}` };
 
   return null;

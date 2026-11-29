@@ -4,9 +4,11 @@ import { BellRing, History, LoaderCircle, LocateFixed, Play, Search, X } from "l
 import {
   BackupSettings,
   ExactAlarmNotice,
+  JumuahSettingsPanel,
   MosqueSettings,
   QuietSettings,
   RamadanSettingsPanel,
+  TravelSettingsPanel,
 } from "@/components/orbit/ExtraSettings";
 import {
   Disclosure,
@@ -39,6 +41,7 @@ import type {
   PresetKey,
 } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 let previewAudio: HTMLAudioElement | null = null;
 
@@ -188,7 +191,7 @@ function ManualCoordinates({
       setIsResolving(true);
       onError("");
       const timeZone = await resolveTimeZone(latitude, longitude);
-      onApply({ label: "Custom coordinates", latitude, longitude, timeZone });
+      onApply({ label: t("Custom coordinates"), latitude, longitude, timeZone });
     } catch {
       onError("Could not resolve the time zone for those coordinates.");
     } finally {
@@ -202,16 +205,16 @@ function ManualCoordinates({
         value={lat}
         onChange={(event) => setLat(event.target.value)}
         inputMode="decimal"
-        aria-label="Latitude"
-        placeholder="Latitude"
+        aria-label={t("Latitude")}
+        placeholder={t("Latitude")}
         className={inputClass}
       />
       <input
         value={lng}
         onChange={(event) => setLng(event.target.value)}
         inputMode="decimal"
-        aria-label="Longitude"
-        placeholder="Longitude"
+        aria-label={t("Longitude")}
+        placeholder={t("Longitude")}
         className={inputClass}
       />
       <button
@@ -220,7 +223,7 @@ function ManualCoordinates({
         disabled={isResolving}
         className="h-11 rounded-xl bg-o-text px-4 text-sm font-medium text-o-bg disabled:opacity-60"
       >
-        {isResolving ? "…" : "Apply"}
+        {isResolving ? "…" : t("Apply")}
       </button>
     </div>
   );
@@ -240,7 +243,7 @@ function AngleField({
   return (
     <label className="grid gap-1.5">
       <span className="text-xs text-o-faint">{label}</span>
-      <div className="flex items-center rounded-xl bg-o-surface-2 pr-3">
+      <div className="flex items-center rounded-xl bg-o-surface-2 pe-3">
         <input
           type="number"
           step="0.1"
@@ -346,15 +349,15 @@ export function SettingsView({
   return (
     <div className="orbit-fade grid grid-cols-1 gap-6">
       <header className="pt-1">
-        <h1 className="text-[22px] leading-tight font-semibold tracking-tight">Settings</h1>
+        <h1 className="text-[22px] leading-tight font-semibold tracking-tight">{t("Settings")}</h1>
       </header>
 
       <div>
-        <SectionLabel>Location</SectionLabel>
+        <SectionLabel>{t("Location")}</SectionLabel>
         <Panel className="divide-y divide-o-line">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
-              <div className="truncate text-[15px] font-medium">{location.label}</div>
+              <div className="truncate text-[15px] font-medium">{t(location.label)}</div>
               <div className="mt-0.5 truncate text-xs text-o-faint">
                 {formatTimeZoneLabel(location.timeZone)} ·{" "}
                 {formatCoordinate(location.latitude, "lat")},{" "}
@@ -377,28 +380,28 @@ export function SettingsView({
               ) : (
                 <LocateFixed className="h-4 w-4" />
               )}
-              Locate
+              {t("Locate")}
             </button>
           </div>
 
           <div className="grid gap-3 p-4">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-o-faint" />
+              <Search className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-o-faint" />
               <input
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search a city"
-                aria-label="Search a city"
+                placeholder={t("Search a city")}
+                aria-label={t("Search a city")}
                 enterKeyHint="search"
-                className={cn(inputClass, "pl-10", query && "pr-10")}
+                className={cn(inputClass, "ps-10", query && "pe-10")}
               />
               {query ? (
                 <button
                   type="button"
-                  aria-label="Clear search"
+                  aria-label={t("Clear search")}
                   onClick={() => setQuery("")}
-                  className="absolute top-1/2 right-2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-o-faint"
+                  className="absolute top-1/2 end-2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-o-faint"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -410,10 +413,10 @@ export function SettingsView({
                 {isSearching || isApplying ? (
                   <div className="flex items-center gap-2 px-3.5 py-3 text-sm text-o-muted">
                     <LoaderCircle className="h-4 w-4 animate-spin" />
-                    {isApplying ? "Applying…" : "Searching…"}
+                    {isApplying ? t("Applying…") : t("Searching…")}
                   </div>
                 ) : results.length === 0 ? (
-                  <div className="px-3.5 py-3 text-sm text-o-muted">No places found.</div>
+                  <div className="px-3.5 py-3 text-sm text-o-muted">{t("No places found.")}</div>
                 ) : (
                   <ul className="divide-y divide-o-line">
                     {results.map((result) => (
@@ -421,7 +424,7 @@ export function SettingsView({
                         <button
                           type="button"
                           onClick={() => void selectResult(result)}
-                          className="w-full px-3.5 py-2.5 text-left transition hover:bg-o-surface-2"
+                          className="w-full px-3.5 py-2.5 text-start transition hover:bg-o-surface-2"
                         >
                           <div className="text-sm font-medium">{result.label}</div>
                           {result.subtitle ? (
@@ -465,7 +468,7 @@ export function SettingsView({
                         : "bg-o-surface-2 text-o-muted hover:text-o-text"
                     )}
                   >
-                    {preset.label}
+                    {t(preset.label)}
                   </button>
                 ))}
               </div>
@@ -478,15 +481,15 @@ export function SettingsView({
             {errorMessage ? <div className="text-xs text-o-danger">{errorMessage}</div> : null}
           </div>
 
-          <Row label="Locate on startup" hint="Refresh your position each time the app opens.">
+          <Row label={t("Locate on startup")} hint={t("Refresh your position each time the app opens.")}>
             <Switch
-              label="Locate on startup"
+              label={t("Locate on startup")}
               checked={settings.automaticLocation}
               onChange={(automaticLocation) => onUpdate({ automaticLocation })}
             />
           </Row>
 
-          <Disclosure title="Enter coordinates">
+          <Disclosure title={t("Enter coordinates")}>
             <ManualCoordinates
               key={`${location.latitude}:${location.longitude}`}
               location={location}
@@ -498,28 +501,28 @@ export function SettingsView({
       </div>
 
       <div>
-        <SectionLabel>Prayer times</SectionLabel>
+        <SectionLabel>{t("Prayer times")}</SectionLabel>
         <Panel className="divide-y divide-o-line">
-          <Row label="Method">
+          <Row label={t("Method")}>
             <NativeSelect
-              label="Calculation method"
+              label={t("Calculation method")}
               value={settings.prayerMethod}
               onChange={(prayerMethod) => onUpdate({ prayerMethod })}
               options={methodOptions}
             />
           </Row>
-          <Row label="Asr" hint={settings.madhab === "hanafi" ? "Hanafi (later Asr)" : "Shafi, Maliki, Hanbali"}>
+          <Row label={t("Asr")} hint={settings.madhab === "hanafi" ? t("Hanafi (later Asr)") : t("Shafi, Maliki, Hanbali")}>
             <Segmented
               value={settings.madhab}
               onChange={(madhab) => onUpdate({ madhab })}
               options={[
-                { value: "shafi", label: "Standard" },
-                { value: "hanafi", label: "Hanafi" },
+                { value: "shafi", label: t("Standard") },
+                { value: "hanafi", label: t("Hanafi") },
               ]}
               className="w-44"
             />
           </Row>
-          <Row label="Time format">
+          <Row label={t("Time format")}>
             <Segmented
               value={settings.timeFormat}
               onChange={(timeFormat) => onUpdate({ timeFormat })}
@@ -532,29 +535,29 @@ export function SettingsView({
           </Row>
 
           <Row
-            label="High latitudes"
+            label={t("High latitudes")}
             hint={
               Math.abs(location.latitude) >= 48
-                ? `Matters here (${Math.abs(location.latitude).toFixed(0)}°): in summer the twilight lasts all night.`
-                : "Only affects places above about 48° latitude."
+                ? t("Matters here ({lat}°): in summer the twilight lasts all night.", { lat: Math.abs(location.latitude).toFixed(0) })
+                : t("Only affects places above about 48° latitude.")
             }
           >
             <NativeSelect
-              label="High-latitude rule"
+              label={t("High-latitude rule")}
               value={settings.highLatitude}
               onChange={(highLatitude) => onUpdate({ highLatitude })}
               options={[
                 {
                   value: "auto",
-                  label: `Auto · ${
+                  label: `${t("Auto")} · ${
                     resolveHighLatitudeRule("auto", location.latitude, location.longitude) === "seventhofthenight"
-                      ? "1/7 of night"
-                      : "middle of night"
+                      ? t("1/7 of night")
+                      : t("middle of night")
                   }`,
                 },
-                { value: "seventhofthenight", label: "One-seventh of the night" },
-                { value: "middleofthenight", label: "Middle of the night" },
-                { value: "twilightangle", label: "Twilight angle" },
+                { value: "seventhofthenight", label: t("One-seventh of the night") },
+                { value: "middleofthenight", label: t("Middle of the night") },
+                { value: "twilightangle", label: t("Twilight angle") },
               ]}
             />
           </Row>
@@ -562,18 +565,17 @@ export function SettingsView({
           <Disclosure
             title={
               <span className="flex items-center gap-2">
-                Fine-tune minutes
+                {t("Fine-tune minutes")}
                 {Object.values(settings.timeOffsets).some((value) => value !== 0) ? (
                   <span className="rounded-full bg-o-accent-soft px-2 py-0.5 text-[11px] font-semibold text-o-accent">
-                    On
+                    {t("On")}
                   </span>
                 ) : null}
               </span>
             }
           >
             <p className="pb-3 text-xs text-o-muted">
-              Shift any time to match your mosque's printed timetable. Applies everywhere: the list,
-              notifications, widgets and silencing.
+              {t("Shift any time to match your mosque's printed timetable. Applies everywhere: the list, notifications, widgets and silencing.")}
             </p>
             <div className="grid gap-1.5">
               {(["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as const).map((key) => {
@@ -581,12 +583,12 @@ export function SettingsView({
                 const set = (next: number) =>
                   onUpdate({ timeOffsets: { [key]: Math.max(-30, Math.min(30, next)) } });
                 return (
-                  <div key={key} className="flex items-center justify-between gap-3 rounded-xl bg-o-surface-2 py-1 pr-1 pl-3.5">
+                  <div key={key} className="flex items-center justify-between gap-3 rounded-xl bg-o-surface-2 py-1 pe-1 ps-3.5">
                     <span className="text-sm">{PRAYER_LABELS[key]}</span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        aria-label={`${PRAYER_LABELS[key]} one minute earlier`}
+                        aria-label={t("{prayer} one minute earlier", { prayer: t(PRAYER_LABELS[key]) })}
                         onClick={() => set(value - 1)}
                         className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface active:scale-90"
                       >
@@ -598,11 +600,11 @@ export function SettingsView({
                           value === 0 ? "text-o-faint" : "text-o-accent"
                         )}
                       >
-                        {value === 0 ? "0 min" : `${value > 0 ? "+" : "−"}${Math.abs(value)} min`}
+                        {value === 0 ? t("0 min") : `${value > 0 ? "+" : "−"}${Math.abs(value)} min`}
                       </span>
                       <button
                         type="button"
-                        aria-label={`${PRAYER_LABELS[key]} one minute later`}
+                        aria-label={t("{prayer} one minute later", { prayer: t(PRAYER_LABELS[key]) })}
                         onClick={() => set(value + 1)}
                         className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface active:scale-90"
                       >
@@ -621,17 +623,17 @@ export function SettingsView({
                 }
                 className="mt-3 text-xs font-medium text-o-muted underline-offset-2 hover:underline"
               >
-                Reset all to 0
+                {t("Reset all to 0")}
               </button>
             ) : null}
           </Disclosure>
 
-          <Disclosure title="Custom angles">
+          <Disclosure title={t("Custom angles")}>
             <div className="grid gap-3">
               <div className="flex items-center justify-between gap-4">
-                <span className="text-sm text-o-muted">Override the method's angles</span>
+                <span className="text-sm text-o-muted">{t("Override the method's angles")}</span>
                 <Switch
-                  label="Custom angles"
+                  label={t("Custom angles")}
                   checked={adjustments.enabled}
                   onChange={toggleCustomAngles}
                 />
@@ -641,14 +643,14 @@ export function SettingsView({
                 <>
                   <div className="grid grid-cols-2 gap-2">
                     <AngleField
-                      label="Fajr angle"
+                      label={t("Fajr angle")}
                       value={adjustments.fajrAngle}
                       suffix="°"
                       onChange={(fajrAngle) => onUpdate({ prayerAdjustments: { fajrAngle } })}
                     />
                     {adjustments.useIshaInterval ? (
                       <AngleField
-                        label="Isha after Maghrib"
+                        label={t("Isha after Maghrib")}
                         value={adjustments.ishaInterval}
                         suffix="min"
                         onChange={(value) =>
@@ -657,7 +659,7 @@ export function SettingsView({
                       />
                     ) : (
                       <AngleField
-                        label="Isha angle"
+                        label={t("Isha angle")}
                         value={adjustments.ishaAngle}
                         suffix="°"
                         onChange={(ishaAngle) => onUpdate({ prayerAdjustments: { ishaAngle } })}
@@ -665,7 +667,7 @@ export function SettingsView({
                     )}
                     {adjustments.useMaghribAngle ? (
                       <AngleField
-                        label="Maghrib angle"
+                        label={t("Maghrib angle")}
                         value={adjustments.maghribAngle}
                         suffix="°"
                         onChange={(maghribAngle) =>
@@ -675,9 +677,9 @@ export function SettingsView({
                     ) : null}
                   </div>
                   <div className="flex items-center justify-between gap-4">
-                    <span className="text-sm text-o-muted">Isha as minutes after Maghrib</span>
+                    <span className="text-sm text-o-muted">{t("Isha as minutes after Maghrib")}</span>
                     <Switch
-                      label="Isha as minutes after Maghrib"
+                      label={t("Isha as minutes after Maghrib")}
                       checked={adjustments.useIshaInterval}
                       onChange={(useIshaInterval) =>
                         onUpdate({
@@ -692,9 +694,9 @@ export function SettingsView({
                     />
                   </div>
                   <div className="flex items-center justify-between gap-4">
-                    <span className="text-sm text-o-muted">Maghrib by angle, not sunset</span>
+                    <span className="text-sm text-o-muted">{t("Maghrib by angle, not sunset")}</span>
                     <Switch
-                      label="Maghrib by angle"
+                      label={t("Maghrib by angle")}
                       checked={adjustments.useMaghribAngle}
                       onChange={(useMaghribAngle) =>
                         onUpdate({
@@ -716,19 +718,19 @@ export function SettingsView({
       </div>
 
       <div>
-        <SectionLabel>Reminders &amp; tracker</SectionLabel>
+        <SectionLabel>{t("Reminders & tracker")}</SectionLabel>
         <Panel className="divide-y divide-o-line">
           <Row
             label={
               <span className="flex items-center gap-2">
                 <BellRing className="h-4 w-4 text-o-accent" />
-                Prayer alerts
+                {t("Prayer alerts")}
               </span>
             }
-            hint={notificationError || "Scheduled weeks ahead, even when the app is closed."}
+            hint={notificationError || t("Scheduled weeks ahead, even when the app is closed.")}
           >
             <Switch
-              label="Prayer alerts"
+              label={t("Prayer alerts")}
               checked={notifications.enabled}
               onChange={(enabled) => void toggleNotifications(enabled)}
             />
@@ -755,15 +757,15 @@ export function SettingsView({
                 ))}
               </div>
               <div className="grid gap-2">
-                <span className="text-xs text-o-faint">Remind me</span>
+                <span className="text-xs text-o-faint">{t("Remind me")}</span>
                 <Segmented
                   value={String(notifications.minutesBefore)}
                   onChange={(value) => onUpdate({ notifications: { minutesBefore: Number(value) } })}
                   options={[
-                    { value: "0", label: "At adhan" },
-                    { value: "10", label: "10 min" },
-                    { value: "15", label: "15 min" },
-                    { value: "30", label: "30 min" },
+                    { value: "0", label: t("At adhan") },
+                    { value: "10", label: t("10 min") },
+                    { value: "15", label: t("15 min") },
+                    { value: "30", label: t("30 min") },
                   ]}
                 />
               </div>
@@ -788,7 +790,7 @@ export function SettingsView({
                     />
                     <button
                       type="button"
-                      aria-label={`Play ${ALERT_SOUNDS[notifications[field]].label}`}
+                      aria-label={t("Play {sound}", { sound: t(ALERT_SOUNDS[notifications[field]].label) })}
                       disabled={!ALERT_SOUNDS[notifications[field]].file}
                       onClick={() => playPreview(ALERT_SOUNDS[notifications[field]].file)}
                       className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-o-accent-soft text-o-accent transition active:scale-90 disabled:opacity-30"
@@ -809,9 +811,9 @@ export function SettingsView({
             }
           />
 
-          <Row label="Prayer tracker" hint="Tick off prayers and see your week.">
+          <Row label={t("Prayer tracker")} hint={t("Tick off prayers and see your week.")}>
             <Switch
-              label="Prayer tracker"
+              label={t("Prayer tracker")}
               checked={settings.showTracker}
               onChange={(showTracker) => onUpdate({ showTracker })}
             />
@@ -823,27 +825,31 @@ export function SettingsView({
 
       <RamadanSettingsPanel settings={settings} onUpdate={onUpdate} />
 
+      <JumuahSettingsPanel settings={settings} onUpdate={onUpdate} />
+
+      <TravelSettingsPanel settings={settings} onUpdate={onUpdate} current={location} />
+
       <MosqueSettings settings={settings} onUpdate={onUpdate} />
 
       <div>
-        <SectionLabel>Hijri date</SectionLabel>
+        <SectionLabel>{t("Hijri date")}</SectionLabel>
         <Panel className="divide-y divide-o-line">
           <Row
-            label="Calendar"
-            hint={settings.hijriMethod === "local" ? "Date changes at Maghrib." : undefined}
+            label={t("Calendar")}
+            hint={settings.hijriMethod === "local" ? t("Date changes at Maghrib.") : undefined}
           >
             <NativeSelect
-              label="Hijri calendar"
+              label={t("Hijri calendar")}
               value={settings.hijriMethod}
               onChange={(hijriMethod) => onUpdate({ hijriMethod })}
               options={hijriOptions}
             />
           </Row>
-          <Row label="Adjustment" hint="Shift if your community's date differs.">
+          <Row label={t("Adjustment")} hint={t("Shift if your community's date differs.")}>
             <div className="flex items-center gap-1 rounded-xl bg-o-surface-2 p-1">
               <button
                 type="button"
-                aria-label="One day earlier"
+                aria-label={t("One day earlier")}
                 onClick={() => onUpdate({ hijriAdjustment: Math.max(-2, settings.hijriAdjustment - 1) })}
                 className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface"
               >
@@ -854,7 +860,7 @@ export function SettingsView({
               </span>
               <button
                 type="button"
-                aria-label="One day later"
+                aria-label={t("One day later")}
                 onClick={() => onUpdate({ hijriAdjustment: Math.min(2, settings.hijriAdjustment + 1) })}
                 className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface"
               >
@@ -866,16 +872,27 @@ export function SettingsView({
       </div>
 
       <div>
-        <SectionLabel>Appearance</SectionLabel>
-        <Panel>
-          <Row label="Theme">
+        <SectionLabel>{t("Appearance")}</SectionLabel>
+        <Panel className="divide-y divide-o-line">
+          <Row label={t("Theme")}>
             <Segmented
               value={settings.theme}
               onChange={(theme) => onUpdate({ theme })}
               options={[
-                { value: "system", label: "Auto" },
-                { value: "light", label: "Light" },
-                { value: "dark", label: "Dark" },
+                { value: "system", label: t("Auto") },
+                { value: "light", label: t("Light") },
+                { value: "dark", label: t("Dark") },
+              ]}
+              className="w-56"
+            />
+          </Row>
+          <Row label={t("Language")}>
+            <Segmented
+              value={settings.language}
+              onChange={(language) => onUpdate({ language })}
+              options={[
+                { value: "en", label: "English" },
+                { value: "ar", label: "العربية" },
               ]}
               className="w-56"
             />
@@ -901,13 +918,13 @@ export function SettingsView({
           confirmReset ? "text-o-danger" : "text-o-muted"
         )}
       >
-        {confirmReset ? "Tap again to reset everything" : "Reset settings"}
+        {confirmReset ? t("Tap again to reset everything") : t("Reset settings")}
       </button>
 
       <footer className="flex flex-col items-center gap-2 pt-2 pb-4 text-center">
         <img src="/favicon.svg" alt="" className="h-12 w-12 rounded-[14px]" />
-        <div className="text-sm font-semibold">Orbit</div>
-        <div className="text-xs text-o-faint">Prayer times, Qibla &amp; Hijri calendar</div>
+        <div className="text-sm font-semibold">{t("Orbit")}</div>
+        <div className="text-xs text-o-faint">{t("Prayer times, Qibla & Hijri calendar")}</div>
       </footer>
     </div>
   );

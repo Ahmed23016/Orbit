@@ -18,6 +18,7 @@ import { moonPosition, sunPosition } from "@/lib/orbit/celestial";
 import { normalizeDegrees, shortestAngleDelta } from "@/lib/orbit/math";
 import { magneticDeclination } from "@/lib/orbit/qiblaGuide";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 const QiblaGlobe = lazy(() =>
   import("@/components/orbit/QiblaGlobe").then((module) => ({ default: module.QiblaGlobe }))
@@ -103,9 +104,9 @@ export function QiblaView({
   return (
     <div className="orbit-fade grid grid-cols-1 gap-4">
       <header className="pt-1">
-        <h1 className="text-[26px] leading-tight font-semibold tracking-tight">Qibla</h1>
+        <h1 className="text-[26px] leading-tight font-semibold tracking-tight">{t("Qibla")}</h1>
         <p className="mt-0.5 text-sm text-o-muted">
-          {locationLabel} · {distance.toLocaleString("en-GB")} km to Makkah
+          {locationLabel} · {distance.toLocaleString("en-GB")}{" "}{t("km to Makkah")}
         </p>
       </header>
 
@@ -147,7 +148,7 @@ export function QiblaView({
               ))}
               {CARDINALS.map(({ label, angle }) => (
                 <text
-                  key={label}
+                  key={t(label)}
                   x="150"
                   y="64"
                   transform={`rotate(${angle} 150 150)`}
@@ -199,18 +200,18 @@ export function QiblaView({
             {instruction}
           </p>
           <p className="mt-2 text-xs text-o-faint">
-            From true north · {describeBearingFromCardinal(qibla)}
-            {live ? ` · magnetic correction ${declinationText} applied` : ""}
+            {t("From true north ·")}{" "}{describeBearingFromCardinal(qibla)}
+            {live ? t(" · magnetic correction {x} applied", { x: declinationText }) : ""}
           </p>
           {live && (sunMarker || moonMarker) ? (
             <p className="mt-1 text-xs text-o-faint">
-              Check it: the {sunMarker ? "sun" : "moon"} on the dial should point at the real{" "}
-              {sunMarker ? "sun" : "moon"}.
+              {t("Check it: the")}{" "}{sunMarker ? t("sun") : t("moon")}{" "}{t("on the dial should point at the real")}{" "}
+              {sunMarker ? t("sun") : t("moon")}.
             </p>
           ) : null}
           {source === "ios-compass" && accuracy !== null && accuracy > 15 ? (
             <p className="mt-1 text-xs text-o-danger">
-              Low accuracy (±{Math.round(accuracy)}°). Move your phone in a figure-eight, away from metal.
+              {t("Low accuracy (±")}{Math.round(accuracy)}{t("°). Move your phone in a figure-eight, away from metal.")}
             </p>
           ) : null}
         </div>
@@ -222,14 +223,14 @@ export function QiblaView({
             className="mt-4 flex h-11 items-center gap-2 rounded-xl bg-o-accent px-5 text-sm font-medium text-o-on-accent transition active:scale-[0.98]"
           >
             <Smartphone className="h-4 w-4" />
-            Enable compass
+            {t("Enable compass")}
           </button>
         ) : null}
       </Panel>
 
       <div>
         <div className="px-1 pb-2 text-xs font-medium tracking-[0.12em] text-o-faint uppercase">
-          Sky window
+          {t("Sky window")}
         </div>
         <SkyWindow
           latitude={latitude}
@@ -256,10 +257,10 @@ export function QiblaView({
 
       <div>
         <div className="flex items-baseline justify-between px-1 pb-2">
-          <span className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">Places you've prayed</span>
+          <span className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Places you've prayed")}</span>
           {places.length > 0 ? (
             <span className="text-xs text-o-faint tabular-nums">
-              {places.length} {places.length === 1 ? "place" : "places"} ·{" "}
+              {places.length} {places.length === 1 ? t("place") : t("places")} ·{" "}
               {(() => {
                 const total = places.reduce((sum, place) => sum + place.prayers, 0);
                 return `${total} ${total === 1 ? "prayer" : "prayers"}`;
@@ -270,8 +271,7 @@ export function QiblaView({
         <Panel className="overflow-hidden">
           {places.length === 0 ? (
             <p className="px-4 py-4 text-sm text-o-muted">
-              Each time you mark a prayer as prayed, the place is saved here and appears as a dot on the
-              globe: a diary of where you have faced the Kaaba from.
+              {t("Each time you mark a prayer as prayed, the place is saved here and appears as a dot on the globe: a diary of where you have faced the Kaaba from.")}
             </p>
           ) : (
             <ul className="divide-y divide-o-line">
@@ -283,9 +283,9 @@ export function QiblaView({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-medium">{place.label}</span>
                     <span className="block text-xs text-o-faint tabular-nums">
-                      Qibla {place.qibla.toFixed(1)}° {bearingToCompassPoint(place.qibla)} ·{" "}
-                      {place.distanceKm.toLocaleString("en-GB")} km · {place.prayers}{" "}
-                      {place.prayers === 1 ? "prayer" : "prayers"}
+                      {t("Qibla")}{" "}{place.qibla.toFixed(1)}° {bearingToCompassPoint(place.qibla)} ·{" "}
+                      {place.distanceKm.toLocaleString("en-GB")}{" "}{t("km ·")}{" "}{place.prayers}{" "}
+                      {place.prayers === 1 ? t("prayer") : t("prayers")}
                     </span>
                     <span className="block text-[11px] text-o-faint">
                       {new Date(place.firstAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
@@ -297,7 +297,7 @@ export function QiblaView({
                   <button
                     type="button"
                     onClick={() => onRemovePlace(place)}
-                    aria-label={`Remove ${place.label}`}
+                    aria-label={t("Remove {place}", { place: place.label })}
                     className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-o-faint transition hover:bg-o-surface-2 hover:text-o-text"
                   >
                     <X className="h-4 w-4" />

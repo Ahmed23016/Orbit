@@ -5,6 +5,7 @@ import { Panel, Segmented } from "@/components/orbit/primitives";
 import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type AdhkarStore = { day: string; counts: Record<string, number> };
 
@@ -40,8 +41,8 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
         value={session}
         onChange={setSession}
         options={[
-          { value: "morning", label: "Morning" },
-          { value: "evening", label: "Evening" },
+          { value: "morning", label: t("Morning") },
+          { value: "evening", label: t("Evening") },
         ]}
       />
 
@@ -50,7 +51,7 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
           <span className="font-semibold text-o-text tabular-nums">
             {completed}/{items.length}
           </span>{" "}
-          completed · tap a card to count
+          {t("completed · tap a card to count")}
         </div>
         <button
           type="button"
@@ -58,7 +59,7 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
           className="flex h-8 items-center gap-1.5 rounded-full bg-o-surface-2 px-3 text-xs font-medium text-o-muted"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          Reset
+          {t("Reset")}
         </button>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-o-surface-2">
@@ -77,8 +78,8 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
             <button
               type="button"
               onClick={() => tap(item.id, item.repeat)}
-              className="block w-full p-4 text-left active:bg-o-surface-2"
-              aria-label={`${item.title}, ${count} of ${item.repeat}`}
+              className="block w-full p-4 text-start active:bg-o-surface-2"
+              aria-label={t("{title}, {count} of {total}", { title: item.title, count, total: item.repeat })}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="text-sm font-semibold">{item.title}</div>
