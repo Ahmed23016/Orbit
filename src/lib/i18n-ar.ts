@@ -4,6 +4,44 @@
  */
 export const AR: Record<string, string> = {
   // ---------- Prayers, tabs, common ----------
+  // ---------- 1.4 ----------
+  "Something went wrong": "حدث خطأ ما",
+  "This screen couldn't be shown. The rest of Orbit still works, and the error was saved for feedback.":
+    "تعذّر عرض هذه الشاشة. بقية التطبيق تعمل، وحُفظ الخطأ لإرسال الملاحظات.",
+  "Try again": "حاول مجددًا",
+  "Reload app": "إعادة تحميل التطبيق",
+  "Search online for “{q}”": "ابحث على الإنترنت عن «{q}»",
+  "City search is unavailable right now.": "البحث عن المدن غير متاح الآن.",
+  "Alerts are scheduled until {date}. Opening Orbit extends this.": "التنبيهات مجدولة حتى {date}. فتح التطبيق يمدّد ذلك.",
+  "No alerts are due in the coming days.": "لا تنبيهات في الأيام القادمة.",
+  "The last alert update failed. Open Settings → Backup & about → Send feedback if this keeps happening.":
+    "فشل آخر تحديث للتنبيهات. إن تكرر ذلك فافتح الإعدادات ← النسخ الاحتياطي وحول ← إرسال ملاحظات.",
+  "Quiet hours": "ساعات الهدوء",
+  "No prayer alerts during these hours, for sleep, exams or meetings.": "لا تنبيهات صلاة في هذه الساعات، للنوم أو الامتحانات أو الاجتماعات.",
+  From: "من",
+  To: "إلى",
+  "Still alert for Fajr": "التنبيه للفجر رغم ذلك",
+  "New in Orbit {version}": "الجديد في Orbit {version}",
+  "Settings are grouped into pages, with search.": "الإعدادات مقسّمة إلى صفحات، مع بحث.",
+  "Tap a prayer for its rakʿahs and virtue; hold the place name to switch saved places.":
+    "اضغط على صلاة لترى ركعاتها وفضلها؛ واضغط مطولًا على اسم المكان للتبديل بين الأماكن المحفوظة.",
+  "Pull down on Today to refresh. Quiet hours keep alerts silent when you choose.":
+    "اسحب للأسفل في صفحة اليوم للتحديث. ساعات الهدوء تُسكت التنبيهات متى شئت.",
+  "Mosque timetables, calendar export, saved places and a full Arabic interface.":
+    "جداول المساجد، والتصدير إلى التقويم، والأماكن المحفوظة، وواجهة عربية كاملة.",
+  "Tips are on": "التلميحات مفعّلة",
+  "Show tips again": "إظهار التلميحات مجددًا",
+  Tips: "التلميحات",
+  "Small one-time hints for taps and gestures.": "تلميحات صغيرة تظهر مرة واحدة للمسات والإيماءات.",
+  Elevation: "الارتفاع",
+  "Sunrise {n} min earlier and Maghrib {n} min later. For mountains or high floors.":
+    "الشروق أبكر بـ {n} د والمغرب أبطأ بـ {n} د. للجبال أو الطوابق العالية.",
+  "Height above the land around you, in metres. For mountains or high floors.": "الارتفاع عمّا حولك بالأمتار. للجبال أو الطوابق العالية.",
+  "Elevation in metres": "الارتفاع بالأمتار",
+  "Next prayer countdown": "العدّ التنازلي للصلاة القادمة",
+  "{prayer} at {time}": "{prayer} الساعة {time}",
+  "Countdown in notifications": "العدّ التنازلي في الإشعارات",
+  "A quiet, ongoing notification counting down to the next prayer.": "إشعار هادئ ودائم يعدّ تنازليًا حتى الصلاة القادمة.",
   // ---------- 1.3 UX ----------
   "Today screen": "شاشة اليوم",
   "Daily āyah or ḥadīth": "آية أو حديث اليوم",

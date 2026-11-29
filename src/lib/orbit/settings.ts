@@ -104,6 +104,9 @@ export type LanguageKey = "en" | "ar";
 /** Scales all text (and the spacing around it) for easier reading. */
 export type TextSize = "standard" | "large" | "larger";
 
+/** No prayer alerts in this window (local "HH:MM", may cross midnight); Fajr can be kept. */
+export type QuietHours = { enabled: boolean; start: string; end: string; keepFajr: boolean };
+
 /** Optional cards on Today (the tracker has its own `showTracker`). */
 export type TodayCards = { reminder: boolean; insights: boolean };
 
@@ -138,6 +141,11 @@ export type AppSettings = {
   savedPlaces: SavedPlace[];
   textSize: TextSize;
   todayCards: TodayCards;
+  quietHours: QuietHours;
+  /** Height above the surrounding land in metres (0 = off). Sunrise comes earlier and Maghrib later. */
+  elevation: number;
+  /** Android: an ongoing notification counting down to the next prayer. */
+  liveCountdown: boolean;
   /** In Arabic mode, show the English meaning under āyāt, ḥadīth, duʿāʾs and the Names. */
   showMeanings: boolean;
   /** A mosque's imported timetable; its times replace the calculation on the days it covers. */
@@ -212,6 +220,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   savedPlaces: [],
   textSize: "standard",
   todayCards: { reminder: true, insights: true },
+  quietHours: { enabled: false, start: "23:00", end: "05:00", keepFajr: true },
+  elevation: 0,
+  liveCountdown: false,
   showMeanings: true,
   timetable: null,
   onboarded: false,
@@ -227,7 +238,8 @@ type NestedKeys =
   | "ramadan"
   | "travel"
   | "jumuah"
-  | "todayCards";
+  | "todayCards"
+  | "quietHours";
 
 export type SettingsPatch = Omit<Partial<AppSettings>, NestedKeys> & {
   notifications?: Partial<NotificationSettings>;
@@ -242,6 +254,7 @@ export type SettingsPatch = Omit<Partial<AppSettings>, NestedKeys> & {
   travel?: Partial<TravelSettings>;
   jumuah?: Partial<JumuahSettings>;
   todayCards?: Partial<TodayCards>;
+  quietHours?: Partial<QuietHours>;
 };
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
@@ -268,6 +281,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     travel: { ...base.travel, ...patch.travel },
     jumuah: { ...base.jumuah, ...patch.jumuah },
     todayCards: { ...base.todayCards, ...patch.todayCards },
+    quietHours: { ...base.quietHours, ...patch.quietHours },
   };
 }
 
@@ -276,4 +290,23 @@ export function normalizeSettings(
 ): AppSettings {
   // Settings saved before onboarding existed belong to someone already using the app.
   return mergeSettings(DEFAULT_SETTINGS, value ? { onboarded: true, ...value } : {});
+}
+
+/** True when a local "HH:MM" falls inside the quiet window (which may cross midnight). */
+export function inQuietHours(hhmm: string, quiet: Pick<QuietHours, "start" | "end">) {
+  const { start, end } = quiet;
+  if (start === end) return false;
+  return start < end ? hhmm >= start && hhmm < end : hhmm >= start || hhmm < end;
+}
+
+/**
+ * Minutes by which sunrise comes earlier and sunset later when seen from `metres` above the
+ * surrounding horizon: the horizon dips by about 0.0347°·√h, and the sun moves about 15°/hour
+ * scaled by cos(latitude). An approximation; good to a minute for everyday heights.
+ */
+export function elevationMinutes(metres: number, latitude: number) {
+  if (!(metres > 0)) return 0;
+  const dip = 0.0347 * Math.sqrt(metres);
+  const cosLat = Math.max(0.2, Math.cos((latitude * Math.PI) / 180));
+  return Math.round((4 * dip) / cosLat);
 }

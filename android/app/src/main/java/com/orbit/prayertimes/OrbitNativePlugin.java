@@ -1,11 +1,15 @@
 package com.orbit.prayertimes;
 
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.os.Build;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.Settings;
 
+import androidx.core.app.NotificationCompat;
 import androidx.core.content.FileProvider;
 
 import java.io.File;
@@ -22,6 +26,67 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 /** Bridge for features the web layer can't do: widgets, auto-silent and sharing backups. */
 @CapacitorPlugin(name = "OrbitNative")
 public class OrbitNativePlugin extends Plugin {
+
+    private static final String COUNTDOWN_CHANNEL = "orbit_countdown";
+    private static final int COUNTDOWN_ID = 71001;
+
+    /**
+     * An ongoing, silent notification counting down to the next prayer (Android draws the timer
+     * itself, so it stays live while the app is closed). It removes itself at the prayer time.
+     */
+    @PluginMethod
+    public void showCountdown(PluginCall call) {
+        String title = call.getString("title", "");
+        String body = call.getString("body", "");
+        Double at = call.getDouble("at");
+        if (at == null) {
+            call.reject("Missing time");
+            return;
+        }
+        Context context = getContext();
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) {
+            call.reject("No notification service");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                COUNTDOWN_CHANNEL, call.getString("channelName", "Next prayer countdown"), NotificationManager.IMPORTANCE_LOW);
+            channel.setShowBadge(false);
+            channel.setSound(null, null);
+            channel.enableVibration(false);
+            manager.createNotificationChannel(channel);
+        }
+        Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        PendingIntent open = launch == null ? null : PendingIntent.getActivity(
+            context, COUNTDOWN_ID, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        long when = at.longValue();
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, COUNTDOWN_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setWhen(when)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setTimeoutAfter(Math.max(1000L, when - System.currentTimeMillis()));
+        if (open != null) builder.setContentIntent(open);
+        manager.notify(COUNTDOWN_ID, builder.build());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void hideCountdown(PluginCall call) {
+        NotificationManager manager =
+            (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) manager.cancel(COUNTDOWN_ID);
+        call.resolve();
+    }
 
     @PluginMethod
     public void updateWidget(PluginCall call) {

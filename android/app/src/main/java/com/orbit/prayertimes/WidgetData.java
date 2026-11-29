@@ -139,6 +139,7 @@ final class WidgetData {
         PrayerWidgetProvider.refreshAll(context);
         SkyWidgetProvider.refreshAll(context);
         RingWidgetProvider.refreshAll(context);
+        HijriWidgetProvider.refreshAll(context);
     }
 
     static int[] idsFor(Context context, Class<?> provider) {

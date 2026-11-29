@@ -7,6 +7,7 @@ import {
   type AppSettings,
   type SettingsPatch,
 } from "@/lib/orbit/settings";
+import { logError } from "@/services/errorLog";
 
 const STORAGE_KEY = "orbit:settings";
 
@@ -26,7 +27,8 @@ export async function getSettings(): Promise<AppSettings> {
     }
 
     return normalizeSettings(JSON.parse(value) as Partial<AppSettings>);
-  } catch {
+  } catch (error) {
+    logError("settings load", error);
     return DEFAULT_SETTINGS;
   }
 }
@@ -41,8 +43,9 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
       key: STORAGE_KEY,
       value: JSON.stringify(settings),
     });
-  } catch {
-    // Ignore storage failures so the app stays usable.
+  } catch (error) {
+    // Keep the app usable, but record it: settings that don't save are a real problem.
+    logError("settings save", error);
   }
 }
 

@@ -4,9 +4,10 @@ import { Check, ChevronRight } from "lucide-react";
 import { prayerLabel, type PrayerMoment } from "@/lib/orbit/schedule";
 import type { Season } from "@/lib/orbit/seasons";
 import { SKY_GRADIENTS, type SkyArc, type SkyPhase } from "@/lib/orbit/sky";
-import { formatClock, formatCountdown } from "@/lib/orbit/time";
+import { formatClock } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
+import { LiveCountdown } from "@/components/orbit/primitives";
 
 type SkyHeroProps = {
   now: Date;
@@ -180,7 +181,7 @@ export function SkyHero({
           {t("in")}{" "}
           {/* Re-keyed each minute so the number eases in when it changes. */}
           <span key={Math.floor((next.time.getTime() - now.getTime()) / 60000)} className="orbit-tick ms-1">
-            {formatCountdown(next.time, now)}
+            <LiveCountdown target={next.time} />
           </span>
         </div>
         {jamaah ? (

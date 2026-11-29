@@ -2,6 +2,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Preferences } from "@capacitor/preferences";
 import { haptic } from "@/services/native";
 import { appToday } from "@/lib/orbit/time";
+import { logError } from "@/services/errorLog";
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -38,8 +39,9 @@ export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStat
         if (!cancelled && stored.value) {
           setValue(mergeStored(initial, JSON.parse(stored.value)));
         }
-      } catch {
+      } catch (error) {
         // Corrupt or unavailable storage: keep the initial value.
+        logError(`storage read ${key}`, error);
       } finally {
         if (!cancelled) setLoaded(true);
       }
@@ -54,7 +56,7 @@ export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStat
 
   useEffect(() => {
     if (loaded) {
-      void Preferences.set({ key, value: JSON.stringify(value) }).catch(() => {});
+      void Preferences.set({ key, value: JSON.stringify(value) }).catch((error) => logError(`storage write ${key}`, error));
     }
   }, [key, value, loaded]);
 

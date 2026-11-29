@@ -29,7 +29,12 @@ Android and iPhone through Capacitor, and to the web through Vercel.
   history kept, an Undo after marking, and "Prayed ✓" / "Remind in 10 min" buttons on each alert.
 - **Places and timetables**: saved places (Home, Work, Mosque) to switch with one tap; import a mosque's
   CSV timetable to use its exact times; export prayer times and events to your calendar (.ics).
-- **Accessibility**: three text sizes.
+- **Accessibility**: three text sizes, focus handling in dialogs, contrast-checked colours, and
+  motion that respects "reduce motion".
+- **Alerts extras**: quiet hours, an optional ongoing countdown notification (Android), and a note in
+  Settings showing how far ahead alerts are scheduled.
+- **More**: an elevation setting for mountains or high floors, a Hijri-date Android widget, and an
+  installable website that works offline (PWA).
 - **Android widgets**: next prayer, sky, and ring.
 
 Alerts are scheduled three weeks ahead on Android and one week ahead on iPhone (iOS allows 64
@@ -108,7 +113,8 @@ npm test
 New UI text goes through `t()` from `src/lib/i18n.ts`, with its Arabic in `src/lib/i18n-ar.ts`; a test
 fails if any `t("…")` string has no Arabic entry.
 
-`npm test` runs the logic checks in `tests/logic.test.ts` directly against `src/` (prayer timeline,
+`npm test` runs the logic checks in `tests/logic.test.ts` and then `tests/render.test.ts`, which
+renders the main screens in English and Arabic (no browser needed). The logic checks in `tests/logic.test.ts` directly against `src/` (prayer timeline,
 high latitudes, Hijri dates, events, crescent visibility, Ramadan, backups). It needs Node 22.6+ and
 runs in CI on every push and pull request.
 
@@ -441,6 +447,8 @@ The current Vite build may still show a large-chunk warning. That does not block
 
 Everything stays on the phone: prayer log, settings, places, backups (which you save yourself).
 - **Time zone** for a location is worked out offline from a bundled map.
+- **City search** matches a built-in list of major cities offline. Anything else is looked up on
+  OpenStreetMap Nominatim only when you press Search (never while typing), once per query.
 - **Place names** for "Use my location" come from OpenStreetMap Nominatim (the coordinates are sent
   to look up the town's name); city search uses the same service. Prayer times do not depend on it.
 - **Send feedback** (Settings → About) builds a report you choose to share; it never includes your
@@ -448,4 +456,5 @@ Everything stays on the phone: prayer log, settings, places, backups (which you 
 
 ## Roadmap
 
-The 1.2 plan and how each item was approached: [docs/PLAN-1.2.md](docs/PLAN-1.2.md).
+Plans and how each item was approached: [1.2](docs/PLAN-1.2.md), [1.3 UX](docs/PLAN-1.3-UX.md),
+[1.4 robustness](docs/PLAN-1.4.md).

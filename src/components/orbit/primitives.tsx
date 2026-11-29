@@ -3,6 +3,8 @@ import { ChevronDown, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
+import { useNow } from "@/hooks/orbit/useNow";
+import { formatCountdown } from "@/lib/orbit/time";
 
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {
   return (
@@ -203,4 +205,13 @@ export function EmptyState({
       ) : null}
     </div>
   );
+}
+
+/**
+ * A countdown that ticks every second on its own, so the screen around it can update far less
+ * often (Today re-renders every 15 s instead of every second).
+ */
+export function LiveCountdown({ target }: { target: Date }) {
+  const now = useNow(1000);
+  return <>{formatCountdown(target, now)}</>;
 }

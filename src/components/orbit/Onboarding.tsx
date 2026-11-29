@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Preferences } from "@capacitor/preferences";
 import { Bell, Check, ChevronRight, Compass, LoaderCircle, MapPin, MoonStar } from "lucide-react";
 
 import { NativeSelect, Segmented } from "@/components/orbit/primitives";
@@ -33,8 +34,16 @@ export function Onboarding({
 }: OnboardingProps) {
   const [step, setStep] = useState(0);
   const [alertsMessage, setAlertsMessage] = useState("");
+  // Each step announces itself: focus its heading so screen readers read the new question.
+  useEffect(() => {
+    document.querySelector<HTMLElement>("[data-step-heading]")?.focus();
+  }, [step]);
   const recommended = recommendMethod(timeZone);
-  const finish = () => onUpdate({ onboarded: true });
+  const finish = () => {
+    // Nothing is "new" to someone who just installed: mark this version's "What's new" as seen.
+    void Preferences.set({ key: "orbit:seen-version", value: JSON.stringify(__APP_VERSION__) }).catch(() => {});
+    onUpdate({ onboarded: true });
+  };
   const next = () => (step < STEPS - 1 ? setStep(step + 1) : finish());
 
   const enableAlerts = async () => {
@@ -53,7 +62,7 @@ export function Onboarding({
   };
 
   return (
-    <div className="orbit-fade fixed inset-0 z-[60] flex flex-col bg-o-bg px-6 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+24px)]">
+    <div role="dialog" aria-modal="true" aria-label="Orbit" className="orbit-fade fixed inset-0 z-[60] flex flex-col bg-o-bg px-6 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+24px)]">
       <div className="flex items-center justify-between">
         <div className="flex gap-1.5" aria-label={t("Step {n} of {total}", { n: step + 1, total: STEPS })}>
           {Array.from({ length: STEPS }, (_, index) => (
@@ -76,7 +85,7 @@ export function Onboarding({
             <span className="grid h-16 w-16 place-items-center rounded-3xl bg-o-accent text-o-on-accent">
               <MoonStar className="h-8 w-8" />
             </span>
-            <h1 className="mt-6 text-3xl font-semibold tracking-tight">{t("Assalāmu ʿalaykum")}</h1>
+            <h1 tabIndex={-1} data-step-heading className="mt-6 text-3xl font-semibold tracking-tight outline-none">{t("Assalāmu ʿalaykum")}</h1>
             <p className="mt-3 text-[0.9375rem] leading-relaxed text-o-muted">
               {t("Orbit gives you accurate prayer times, the Qibla and the Hijri calendar, with a live sky that shows where the day is. Three quick questions and you're set.")}
             </p>
@@ -107,7 +116,7 @@ export function Onboarding({
         {step === 1 ? (
           <>
             <MapPin className="h-8 w-8 text-o-accent" />
-            <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("Where are you?")}</h1>
+            <h1 tabIndex={-1} data-step-heading className="mt-4 text-2xl font-semibold tracking-tight outline-none">{t("Where are you?")}</h1>
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted">
               {t("Prayer times depend on your exact location. It stays on your phone.")}
             </p>
@@ -148,7 +157,7 @@ export function Onboarding({
         {step === 2 ? (
           <>
             <Compass className="h-8 w-8 text-o-accent" />
-            <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("How should times be calculated?")}</h1>
+            <h1 tabIndex={-1} data-step-heading className="mt-4 text-2xl font-semibold tracking-tight outline-none">{t("How should times be calculated?")}</h1>
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted">
               {t("Methods differ mainly in the sun angles used for Fajr and Isha. Use what your local mosque follows; if unsure, the recommendation is a good start.")}
             </p>
@@ -194,7 +203,7 @@ export function Onboarding({
         {step === 3 ? (
           <>
             <Bell className="h-8 w-8 text-o-accent" />
-            <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("Get an alert at each prayer?")}</h1>
+            <h1 tabIndex={-1} data-step-heading className="mt-4 text-2xl font-semibold tracking-tight outline-none">{t("Get an alert at each prayer?")}</h1>
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted">
               {t("Orbit schedules alerts on your phone, so they arrive even when the app is closed. You can choose the sound, which prayers, and a reminder before each one in Settings.")}
             </p>

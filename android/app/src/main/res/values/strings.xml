@@ -9,4 +9,7 @@
     <string name="ring_widget_description">A ring that fills up toward the next prayer</string>
     <string name="sky_widget_label">Orbit · Sky</string>
     <string name="ring_widget_label">Orbit · Countdown</string>
+    <string name="hijri_widget_label">Orbit · Hijri date</string>
+    <string name="hijri_widget_description">Today\'s Hijri date with the Gregorian date</string>
+    <string name="hijri_widget_open">Open Orbit once</string>
 </resources>

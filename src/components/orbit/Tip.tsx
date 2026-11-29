@@ -1,4 +1,4 @@
-import { Lightbulb, X } from "lucide-react";
+import { Lightbulb, Sparkles, X } from "lucide-react";
 
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { t } from "@/lib/i18n";
@@ -31,5 +31,59 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
         <X className="h-3.5 w-3.5" />
       </button>
     </div>
+  );
+}
+
+const WHATS_NEW = [
+  "Settings are grouped into pages, with search.",
+  "Tap a prayer for its rakʿahs and virtue; hold the place name to switch saved places.",
+  "Pull down on Today to refresh. Quiet hours keep alerts silent when you choose.",
+  "Mosque timetables, calendar export, saved places and a full Arabic interface.",
+];
+
+/** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */
+export function WhatsNew({ version, show }: { version: string; show: boolean }) {
+  const [seenVersion, setSeenVersion, loaded] = useStoredState<string>("orbit:seen-version", "");
+  if (!loaded || !show || seenVersion === version) return null;
+  return (
+    <div role="note" className="orbit-fade rounded-3xl border border-o-line bg-o-accent-soft p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <Sparkles className="h-4 w-4 text-o-accent" />
+          {t("New in Orbit {version}", { version })}
+        </div>
+        <button
+          type="button"
+          onClick={() => setSeenVersion(version)}
+          aria-label={t("Got it")}
+          className="grid h-7 w-7 place-items-center rounded-full text-o-muted"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <ul className="mt-2 grid gap-1.5 text-xs leading-relaxed text-o-text">
+        {WHATS_NEW.map((line) => (
+          <li key={line} className="flex gap-2">
+            <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-o-accent" />
+            {t(line)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Settings button: brings every one-time tip back. */
+export function ReplayTipsButton() {
+  const [seen, setSeen] = useStoredState<string[]>("orbit:tips", []);
+  return (
+    <button
+      type="button"
+      disabled={seen.length === 0}
+      onClick={() => setSeen([])}
+      className="h-9 rounded-full bg-o-surface-2 px-3 text-xs font-medium text-o-muted transition active:scale-95 disabled:opacity-50"
+    >
+      {seen.length === 0 ? t("Tips are on") : t("Show tips again")}
+    </button>
   );
 }

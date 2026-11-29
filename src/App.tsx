@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, MapPin, X } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
 import { LocalNotifications, type ActionPerformed } from "@capacitor/local-notifications";
 import { resetAlertActions, snoozePrayerAlert } from "@/services/prayerNotifications";
 
 import "./App.css";
 
-import { Onboarding } from "@/components/orbit/Onboarding";
+import { ErrorBoundary } from "@/components/orbit/ErrorBoundary";
 import type { PracticeSection } from "@/components/orbit/PracticeView";
 import { TabBar, type TabKey } from "@/components/orbit/TabBar";
 import { showToast, ToastHost } from "@/components/orbit/Toast";
@@ -29,16 +30,20 @@ import {
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
 import { SKY_GRADIENTS, getSkyPhase } from "@/lib/orbit/sky";
-import { formatCountdown, getDateInTimeZone, setAppTimeZone } from "@/lib/orbit/time";
+import { formatClock, formatCountdown, getDateInTimeZone, setAppTimeZone } from "@/lib/orbit/time";
 import type { LocationPreset, PresetKey } from "@/lib/orbit/types";
 import { applyNativeTheme, hideSplash, installBackButton } from "@/services/native";
 import { useAlertSync, useLocator, useMovedPrompt } from "@/hooks/orbit/useAppServices";
 import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, t } from "@/lib/i18n";
 import { withTimetable } from "@/lib/orbit/timetable";
+import { elevationMinutes } from "@/lib/orbit/settings";
+import { syncCountdown } from "@/services/nativeBridge";
 
 const MAX_RECENT_LOCATIONS = 4;
 
 // Today loads first; the other tabs load on first visit.
+// Only on a fresh install.
+const Onboarding = lazy(() => import("@/components/orbit/Onboarding").then((m) => ({ default: m.Onboarding })));
 const MonthView = lazy(() => import("@/components/orbit/MonthView").then((m) => ({ default: m.MonthView })));
 const PracticeView = lazy(() =>
   import("@/components/orbit/PracticeView").then((m) => ({ default: m.PracticeView }))
@@ -112,6 +117,10 @@ export default function App() {
     }
   }, [settings.language]);
   const languageReady = isLanguageLoaded(settings.language);
+  // "What's new" is for people who used an earlier version, not for a fresh install: remember
+  // whether onboarding was already done when the app started.
+  const [wasOnboardedAtLaunch, setWasOnboardedAtLaunch] = useState<boolean | null>(null);
+  if (isReady && wasOnboardedAtLaunch === null) setWasOnboardedAtLaunch(settings.onboarded);
   const prefersDark = usePrefersDark();
   const [tab, setTab] = useState<TabKey>("today");
   const [practiceSection, setPracticeSection] = useState<PracticeSection>("tasbih");
@@ -133,6 +142,20 @@ export default function App() {
   // Daily counters (adhkār, tasbīḥ, Name of the day) follow the selected place's calendar.
   setAppTimeZone(coords.timeZone);
 
+  // Elevation: seen from higher up, the sun rises a little earlier and sets a little later.
+  const elevationShift = elevationMinutes(settings.elevation, coords.latitude);
+  const offsets = useMemo(
+    () =>
+      elevationShift
+        ? {
+            ...settings.timeOffsets,
+            sunrise: settings.timeOffsets.sunrise - elevationShift,
+            maghrib: settings.timeOffsets.maghrib + elevationShift,
+          }
+        : settings.timeOffsets,
+    [settings.timeOffsets, elevationShift]
+  );
+
   const calculated = useMemo(
     () =>
       createPrayerCalculator(
@@ -142,7 +165,7 @@ export default function App() {
         settings.madhab,
         settings.prayerAdjustments,
         settings.highLatitude,
-        settings.timeOffsets
+        offsets
       ),
     [
       coords.latitude,
@@ -151,7 +174,7 @@ export default function App() {
       settings.madhab,
       settings.prayerAdjustments,
       settings.highLatitude,
-      settings.timeOffsets,
+      offsets,
     ]
   );
 
@@ -205,6 +228,29 @@ export default function App() {
     longitude: coords.longitude,
   });
   const moved = movedPrompt.moved;
+
+  // Android's ongoing countdown: follows the next prayer; checked every 30 s while the app is open.
+  const countdownNow = useNow(30000);
+  const countdownTarget = (() => {
+    if (!isReady || !settings.liveCountdown) return null;
+    const { next, day } = getPrayerTimeline(countdownNow, getDateInTimeZone(countdownNow, coords.timeZone), calc);
+    return { key: `${next.key}-${next.time.getTime()}`, next, day };
+  })();
+  const countdownKey = countdownTarget?.key ?? "off";
+  useEffect(() => {
+    if (!countdownTarget) {
+      void syncCountdown(null);
+      return;
+    }
+    const { next, day } = countdownTarget;
+    void syncCountdown({
+      title: t("{prayer} at {time}", { prayer: prayerLabel(next.key, day), time: formatClock(next.time, coords.timeZone, hour12) }),
+      body: t(coords.label),
+      at: next.time,
+    });
+    // Only re-post when the next prayer (or language) changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countdownKey, settings.language]);
 
   // Launch screen stays up until settings have loaded, so there's no flash of defaults.
   useEffect(() => {
@@ -372,7 +418,8 @@ export default function App() {
             </div>
           }
         >
-        <div key={tab} className={slide ? `orbit-slide-${slide}` : undefined}>
+        <ErrorBoundary key={tab}>
+        <div className={slide ? `orbit-slide-${slide}` : undefined}>
         {tab === "today" && moved !== null ? (
           <div className="orbit-fade mb-4 flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4">
             <MapPin className="h-5 w-5 shrink-0 text-o-accent" />
@@ -427,6 +474,7 @@ export default function App() {
             isLocating={isLocating}
             onOpenLocation={() => changeTab("settings")}
             cards={settings.todayCards}
+            showWhatsNew={wasOnboardedAtLaunch === true}
             onRefresh={() => {
               // A place from GPS is refreshed from GPS; a chosen city just gets its times re-synced.
               if (settings.automaticLocation || (settings.selectedLocation === "custom" && settings.lastCurrentLocationAt)) {
@@ -512,6 +560,7 @@ export default function App() {
           />
         )}
         </div>
+        </ErrorBoundary>
         </Suspense>
       </main>
 
@@ -519,6 +568,7 @@ export default function App() {
       <ToastHost />
 
       {!settings.onboarded ? (
+        <Suspense fallback={null}>
         <Onboarding
           settings={settings}
           onUpdate={(patch) => void updateSettings(patch)}
@@ -528,8 +578,9 @@ export default function App() {
           timeZone={coords.timeZone}
           locationError={locationErrorMessage}
         />
+        </Suspense>
       ) : null}
-      <DocumentTitle calc={calc} timeZone={coords.timeZone} />
+      {Capacitor.isNativePlatform() ? null : <DocumentTitle calc={calc} timeZone={coords.timeZone} />}
     </div>
   );
 }

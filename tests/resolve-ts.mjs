@@ -25,6 +25,27 @@ export async function resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 }
 
+// .tsx (components) can't be stripped by Node: compile them with the project's TypeScript.
+let ts = null;
+export async function load(url, context, nextLoad) {
+  if (url.startsWith("file:") && url.endsWith(".tsx")) {
+    ts ??= (await import("typescript")).default;
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(fileURLToPath(url), "utf8");
+    const output = ts.transpileModule(source, {
+      fileName: fileURLToPath(url),
+      compilerOptions: {
+        module: ts.ModuleKind.ESNext,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+        verbatimModuleSyntax: false,
+      },
+    });
+    return { format: "module", source: output.outputText, shortCircuit: true };
+  }
+  return nextLoad(url, context);
+}
+
 if (!globalThis.__orbitResolverRegistered) {
   globalThis.__orbitResolverRegistered = true;
   register(import.meta.url, pathToFileURL("./"));

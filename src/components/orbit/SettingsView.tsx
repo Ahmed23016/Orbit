@@ -16,11 +16,15 @@ import {
 
 import { LocationSettings } from "@/components/orbit/LocationSettings";
 import {
+  AlertCoverage,
   BackupSettings,
+  ElevationSettings,
   ExactAlarmNotice,
   FeedbackSettings,
   JumuahSettingsPanel,
+  LiveCountdownSettings,
   MosqueSettings,
+  QuietHoursSettings,
   QuietSettings,
   RamadanSettingsPanel,
   TimetableSettings,
@@ -364,6 +368,7 @@ export function SettingsView({
 
       {page === "prayer" ? (
         <>
+      <ElevationSettings settings={settings} onUpdate={onUpdate} latitude={location.latitude} />
       <div>
         <SectionLabel>{t("Prayer times")}</SectionLabel>
         <Panel className="divide-y divide-o-line">
@@ -625,6 +630,9 @@ export function SettingsView({
 
       {page === "alerts" ? (
         <>
+      <AlertCoverage enabled={notifications.enabled} />
+      <LiveCountdownSettings settings={settings} onUpdate={onUpdate} />
+      {notifications.enabled ? <QuietHoursSettings settings={settings} onUpdate={onUpdate} /> : null}
       <div>
         <SectionLabel>{t("Reminders & tracker")}</SectionLabel>
         <Panel className="divide-y divide-o-line">

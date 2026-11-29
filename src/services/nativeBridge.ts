@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { t } from "@/lib/i18n";
 
 import { getJamaahTime } from "@/lib/orbit/jamaah";
 import {
@@ -12,6 +13,8 @@ import {
 } from "@/lib/orbit/schedule";
 import type { AutoSilentSettings, JamaahSettings } from "@/lib/orbit/settings";
 import { logError } from "@/services/errorLog";
+import { formatDay, getHijriParts } from "@/lib/orbit/time";
+import type { HijriMethodKey } from "@/lib/orbit/types";
 
 /** Implemented natively in android/app/src/main/java/com/orbit/prayertimes/OrbitNativePlugin.java */
 type OrbitNativePlugin = {
@@ -20,6 +23,8 @@ type OrbitNativePlugin = {
   openSilentAccessSettings(): Promise<void>;
   scheduleSilent(options: { windows: Array<{ start: number; end: number }>; mode: string }): Promise<void>;
   cancelSilent(): Promise<void>;
+  showCountdown(options: { title: string; body: string; at: number; channelName?: string }): Promise<void>;
+  hideCountdown(): Promise<void>;
 };
 
 const OrbitNative = registerPlugin<OrbitNativePlugin>("OrbitNative");
@@ -38,11 +43,35 @@ type SyncInput = {
   hour12: boolean;
   locationLabel: string;
   jamaah: JamaahSettings;
+  hijriMethod?: HijriMethodKey;
+  hijriAdjustment?: number;
 };
 
 /** Hands the next three weeks of times to the home-screen widget, which picks the next one itself. */
-export async function syncWidget({ calc, today, timeZone, hour12, locationLabel, jamaah }: SyncInput) {
+export async function syncWidget({
+  calc,
+  today,
+  timeZone,
+  hour12,
+  locationLabel,
+  jamaah,
+  hijriMethod = "ummalqura",
+  hijriAdjustment = 0,
+}: SyncInput) {
   if (!supportsNativeExtras()) return;
+
+  // For the Hijri-date widget: each day's date, already formatted in the app's language.
+  const hijri: Record<string, { date: string; month: string; year: string; weekday: string }> = {};
+  for (let offset = 0; offset < DAYS_AHEAD; offset += 1) {
+    const day = shiftDay(today, offset);
+    const parts = getHijriParts(day, hijriMethod, hijriAdjustment);
+    hijri[dayKey(day)] = {
+      date: String(parts.day),
+      month: parts.monthName,
+      year: `${parts.year} ${t("AH")}`,
+      weekday: formatDay(day, { weekday: "long", day: "numeric", month: "long" }),
+    };
+  }
 
   const prayers = [];
   for (let offset = 0; offset < DAYS_AHEAD; offset += 1) {
@@ -63,7 +92,7 @@ export async function syncWidget({ calc, today, timeZone, hour12, locationLabel,
 
   try {
     await OrbitNative.updateWidget({
-      data: JSON.stringify({ location: locationLabel, timeZone, hour12, prayers }),
+      data: JSON.stringify({ location: locationLabel, timeZone, hour12, prayers, hijri }),
     });
   } catch (error) {
     // The widget is optional.
@@ -120,5 +149,27 @@ export async function openSilentAccessSettings() {
     await OrbitNative.openSilentAccessSettings();
   } catch {
     // Settings screen unavailable.
+  }
+}
+
+/**
+ * Android's ongoing "next prayer" countdown. Shown when enabled, refreshed on every sync and at each
+ * prayer; Android draws the timer, and the notification removes itself at the prayer time.
+ */
+export async function syncCountdown(next: { title: string; body: string; at: Date } | null) {
+  if (Capacitor.getPlatform() !== "android") return;
+  try {
+    if (next && next.at.getTime() > Date.now()) {
+      await OrbitNative.showCountdown({
+        title: next.title,
+        body: next.body,
+        at: next.at.getTime(),
+        channelName: t("Next prayer countdown"),
+      });
+    } else {
+      await OrbitNative.hideCountdown();
+    }
+  } catch (error) {
+    logError("countdown", error);
   }
 }

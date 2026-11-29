@@ -28,7 +28,8 @@ import { ensureLanguage, setLanguage, t as translate } from "../src/lib/i18n";
 import { getTrackerStats } from "../src/lib/orbit/trackerStats";
 import { recommendMethod } from "../src/lib/orbit/constants";
 import { getCombinedWindows, getTravelInfo } from "../src/lib/orbit/insights";
-import { DEFAULT_SETTINGS } from "../src/lib/orbit/settings";
+import { DEFAULT_SETTINGS, elevationMinutes, inQuietHours } from "../src/lib/orbit/settings";
+import { matchKnownCities } from "../src/lib/orbit/location";
 import { JUMUAH_GUIDE, PRAYER_GUIDE, guideFor } from "../src/lib/orbit/prayerGuide";
 
 let failures = 0;
@@ -447,6 +448,22 @@ for (const [name, lat, lng, bearing, km] of [
   setShowMeanings(true);
   check("ux: and shown again", showEnglishMeanings() === true);
   setLanguage("en");
+}
+
+// ---------- 1.4 ----------
+{
+  const night = { start: "23:00", end: "05:00" };
+  check("quiet: crosses midnight", inQuietHours("23:30", night) && inQuietHours("04:59", night) && !inQuietHours("05:00", night) && !inQuietHours("12:30", night));
+  const day = { start: "09:00", end: "17:00" };
+  check("quiet: same-day window", inQuietHours("12:30", day) && !inQuietHours("08:59", day) && !inQuietHours("17:00", day));
+  check("quiet: empty window never mutes", !inQuietHours("10:00", { start: "10:00", end: "10:00" }));
+  check("elevation: none means no shift", elevationMinutes(0, 52) === 0);
+  check("elevation: 100 m in Amsterdam ≈ 2 min", elevationMinutes(100, 52.37) === 2, String(elevationMinutes(100, 52.37)));
+  check("elevation: 1000 m at the equator ≈ 4 min", elevationMinutes(1000, 0) === 4, String(elevationMinutes(1000, 0)));
+  const am = matchKnownCities("am").map((c) => c.name);
+  check("cities: name prefixes come first", am[0].startsWith("Am") && am.includes("Amsterdam") && am.includes("Amman"), am.join(","));
+  check("cities: by country too", matchKnownCities("netherl").length >= 4);
+  check("cities: too short means none", matchKnownCities("a").length === 0);
 }
 
 // ---------- Stored state ----------

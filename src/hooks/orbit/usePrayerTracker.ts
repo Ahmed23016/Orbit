@@ -4,6 +4,7 @@ import { Preferences } from "@capacitor/preferences";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { dayKey, type FardKey } from "@/lib/orbit/schedule";
 import type { PrayerQuality, SunnahKey, TrackerDetail } from "@/lib/orbit/trackerStats";
+import { logError } from "@/services/errorLog";
 
 const STORAGE_KEY = "orbit:tracker";
 
@@ -30,8 +31,9 @@ export function usePrayerTracker() {
         if (!cancelled && value) {
           setLog(JSON.parse(value) as TrackerLog);
         }
-      } catch {
+      } catch (error) {
         // A broken log should never block the app.
+        logError("tracker read", error);
       } finally {
         if (!cancelled) setIsLoaded(true);
       }
@@ -47,7 +49,7 @@ export function usePrayerTracker() {
       return;
     }
 
-    void Preferences.set({ key: STORAGE_KEY, value: JSON.stringify(prune(log)) }).catch(() => {});
+    void Preferences.set({ key: STORAGE_KEY, value: JSON.stringify(prune(log)) }).catch((error) => logError("tracker write", error));
   }, [log, isLoaded]);
 
   const toggle = useCallback((day: Date, prayer: FardKey) => {

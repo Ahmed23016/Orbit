@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { BookOpen, Check, ChevronRight, Luggage, Moon, MoonStar, PartyPopper, Sparkles, UtensilsCrossed } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-import { Panel } from "@/components/orbit/primitives";
+import { LiveCountdown, Panel } from "@/components/orbit/primitives";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { getIslamicEvents, isRamadan, isWhiteDay } from "@/lib/orbit/events";
 import { getCombinedWindows, type TravelInfo } from "@/lib/orbit/insights";
@@ -10,7 +10,7 @@ import { dayKey, isSameDay, shiftDay, type PrayerCalculator } from "@/lib/orbit/
 import { getFastState, isOddLastTenNight } from "@/lib/orbit/ramadan";
 import type { JumuahSettings, RamadanSettings } from "@/lib/orbit/settings";
 import { getCrescentWatch } from "@/lib/orbit/sighting";
-import { formatClock, formatCountdown, getHijriParts } from "@/lib/orbit/time";
+import { formatClock, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { t, tn } from "@/lib/i18n";
@@ -120,7 +120,7 @@ function RamadanCard({
               <span className="font-medium text-o-text tabular-nums">{formatClock(target, timeZone, hour12)}</span>
             </div>
             <div className="mt-1 text-[2.125rem] leading-none font-semibold tracking-tight tabular-nums">
-              {formatCountdown(target, now)}
+              <LiveCountdown target={target} />
             </div>
           </div>
 

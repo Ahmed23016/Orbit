@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpenText, Check, ChevronRight, Search, X } from "lucide-react";
 
 import { Disclosure, Panel, SectionLabel } from "@/components/orbit/primitives";
@@ -42,11 +42,16 @@ export function PrayerSheet({
   const guide = guideFor(prayer, day);
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
 
+  const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // Move focus into the sheet for keyboard and screen-reader users; give it back on close.
+    const opener = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
     return () => {
       document.body.style.overflow = previous;
+      opener?.focus?.();
     };
   }, []);
 
@@ -64,6 +69,7 @@ export function PrayerSheet({
             </p>
           </div>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label={t("Close")}

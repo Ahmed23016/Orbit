@@ -29,7 +29,7 @@ import type { HijriMethodKey, MadhabKey } from "@/lib/orbit/types";
 import { t } from "@/lib/i18n";
 import type { PrayerQuality, SunnahKey } from "@/lib/orbit/trackerStats";
 import { vibrate } from "@/hooks/orbit/useStoredState";
-import { Tip } from "@/components/orbit/Tip";
+import { Tip, WhatsNew } from "@/components/orbit/Tip";
 
 // Knowledge content (ḥadīth, prayer guide) is a separate chunk.
 const DailyReminderCard = lazy(() => import("@/components/orbit/Knowledge").then((m) => ({ default: m.DailyReminderCard })));
@@ -71,6 +71,8 @@ type TodayViewProps = {
   onNextPlace?: () => string | null;
   /** Which optional cards to show (Settings → Appearance → Today screen). */
   cards: { reminder: boolean; insights: boolean };
+  /** People who used an earlier version see "What's new" once after an update. */
+  showWhatsNew: boolean;
   /** Pull down at the top of Today: re-locate or refresh times and alerts. */
   onRefresh?: () => void;
   tracker: {
@@ -110,10 +112,12 @@ export function TodayView({
   onOpenLocation,
   onNextPlace,
   cards,
+  showWhatsNew,
   onRefresh,
   tracker,
 }: TodayViewProps) {
-  const now = useNow(1000);
+  // Most of Today changes by the minute; live countdowns tick on their own (LiveCountdown).
+  const now = useNow(15000);
   const today = getDateInTimeZone(now, timeZone);
   const { current, next, times, day, rolledOver } = getPrayerTimeline(now, today, calc);
   const todayTimes = calc(today);
@@ -224,6 +228,8 @@ export function TodayView({
           {formatDay(today, { weekday: "long", day: "numeric", month: "long" })}
         </h1>
       </header>
+
+      <WhatsNew version={__APP_VERSION__} show={showWhatsNew} />
 
       <SkyHero
         now={now}

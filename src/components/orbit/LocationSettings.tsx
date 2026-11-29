@@ -1,14 +1,15 @@
-import { startTransition, useDeferredValue, useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { Bookmark, History, LoaderCircle, LocateFixed, Plus, Search, X } from "lucide-react";
 
 import { Disclosure, Panel, Row, SectionLabel, Switch } from "@/components/orbit/primitives";
 import { t } from "@/lib/i18n";
 import { locationPresets } from "@/lib/orbit/constants";
-import { resolveTimeZone } from "@/lib/orbit/location";
+import { matchKnownCities, resolveTimeZone } from "@/lib/orbit/location";
 import type { AppSettings, SavedPlace, SettingsPatch } from "@/lib/orbit/settings";
 import { formatCoordinate, formatLocationUpdatedAt, formatTimeZoneLabel } from "@/lib/orbit/time";
 import type { LocationPreset, PresetKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
+import { logError } from "@/services/errorLog";
 
 type SearchResult = {
   id: string;
@@ -21,76 +22,74 @@ type SearchResult = {
 const inputClass =
   "h-11 w-full rounded-xl bg-o-surface-2 px-3.5 text-sm text-o-text outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent";
 
-function useCitySearch(query: string) {
-  const [results, setResults] = useState<SearchResult[]>([]);
+const searchCache = new Map<string, SearchResult[]>();
+
+/**
+ * City search. Typing matches the offline list instantly; the online lookup (OpenStreetMap
+ * Nominatim) runs only for a submitted query, once per query per session, as its usage policy
+ * requires (no search-as-you-type).
+ */
+function useCitySearch(query: string, submitted: string) {
+  const [online, setOnline] = useState<{ query: string; results: SearchResult[] } | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState("");
-  const deferredQuery = useDeferredValue(query.trim());
 
   useEffect(() => {
-    if (deferredQuery.length < 2) {
-      return;
-    }
+    const q = submitted.trim();
+    if (q.length < 2) return;
+    // Already looked up this session: the results come from the cache below.
+    if (searchCache.has(q.toLowerCase())) return;
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(async () => {
+    void (async () => {
       try {
         setIsSearching(true);
         setError("");
-
-        const params = new URLSearchParams({
-          q: deferredQuery,
-          format: "jsonv2",
-          limit: "6",
-        });
+        const params = new URLSearchParams({ q, format: "jsonv2", limit: "6" });
         const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
           signal: controller.signal,
         });
-
-        if (!response.ok) {
-          throw new Error("Search request failed");
-        }
-
-        const payload = (await response.json()) as Array<{
-          place_id: number;
-          display_name: string;
-          lat: string;
-          lon: string;
-        }>;
-
-        startTransition(() => {
-          setResults(
-            payload.map((item) => {
-              const [label, ...rest] = item.display_name.split(",");
-              return {
-                id: String(item.place_id),
-                label: label.trim(),
-                subtitle: rest.join(",").trim(),
-                latitude: Number(item.lat),
-                longitude: Number(item.lon),
-              };
-            })
-          );
-          setIsSearching(false);
+        if (!response.ok) throw new Error(`Search request failed (${response.status})`);
+        const payload = (await response.json()) as Array<{ place_id: number; display_name: string; lat: string; lon: string }>;
+        const results = payload.map((item) => {
+          const [label, ...rest] = item.display_name.split(",");
+          return {
+            id: String(item.place_id),
+            label: label.trim(),
+            subtitle: rest.join(",").trim(),
+            latitude: Number(item.lat),
+            longitude: Number(item.lon),
+          };
         });
+        searchCache.set(q.toLowerCase(), results);
+        startTransition(() => setOnline({ query: q, results }));
       } catch (searchError) {
-        if ((searchError as Error).name === "AbortError") {
-          return;
-        }
-
-        setResults([]);
+        if ((searchError as Error).name === "AbortError") return;
+        logError("city search", searchError);
+        setOnline({ query: q, results: [] });
+        setError(t("City search is unavailable right now."));
+      } finally {
         setIsSearching(false);
-        setError("City search is unavailable right now.");
       }
-    }, 350);
+    })();
 
-    return () => {
-      controller.abort();
-      window.clearTimeout(timeoutId);
-    };
-  }, [deferredQuery]);
+    return () => controller.abort();
+  }, [submitted]);
 
-  return { results: deferredQuery.length >= 2 ? results : [], isSearching, error, setError };
+  const offline: SearchResult[] = matchKnownCities(query).map((city) => ({
+    id: `known-${city.name}`,
+    label: city.name,
+    subtitle: city.country,
+    latitude: city.latitude,
+    longitude: city.longitude,
+  }));
+  const cachedResults = searchCache.get(query.trim().toLowerCase());
+  const onlineResults = cachedResults ?? (online && online.query === query.trim() ? online.results : []);
+  const seen = new Set(offline.map((item) => `${item.label}|${item.subtitle}`));
+  const results = [...offline, ...onlineResults.filter((item) => !seen.has(`${item.label}|${item.subtitle}`))];
+  const searchedOnline = cachedResults !== undefined || (online !== null && online.query === query.trim());
+
+  return { results: query.trim().length >= 2 ? results : [], isSearching, error, setError, searchedOnline };
 }
 
 function ManualCoordinates({
@@ -326,7 +325,8 @@ export function LocationSettings({
 }) {
   const [query, setQuery] = useState("");
   const [isApplying, setIsApplying] = useState(false);
-  const { results, isSearching, error: searchError, setError: setSearchError } = useCitySearch(query);
+  const [submitted, setSubmitted] = useState("");
+  const { results, isSearching, error: searchError, setError: setSearchError, searchedOnline } = useCitySearch(query, submitted);
   const recents = settings.recentLocations.filter(
     (recent) =>
       recent.label !== location.label ||
@@ -394,7 +394,14 @@ export function LocationSettings({
           <SavedPlaces settings={settings} location={location} onUpdate={onUpdate} onCoordsChange={onCoordsChange} />
 
           <div className="grid gap-3 p-4">
-            <div className="relative">
+            <form
+              className="relative"
+              role="search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSubmitted(query.trim());
+              }}
+            >
               <Search className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-o-faint" />
               <input
                 type="search"
@@ -415,7 +422,7 @@ export function LocationSettings({
                   <X className="h-4 w-4" />
                 </button>
               ) : null}
-            </div>
+            </form>
 
             {query.trim().length >= 2 ? (
               <div className="overflow-hidden rounded-xl border border-o-line">
@@ -424,9 +431,9 @@ export function LocationSettings({
                     <LoaderCircle className="h-4 w-4 animate-spin" />
                     {isApplying ? t("Applying…") : t("Searching…")}
                   </div>
-                ) : results.length === 0 ? (
+                ) : results.length === 0 && searchedOnline ? (
                   <div className="px-3.5 py-3 text-sm text-o-muted">{t("No places found.")}</div>
-                ) : (
+                ) : results.length === 0 ? null : (
                   <ul className="divide-y divide-o-line">
                     {results.map((result) => (
                       <li key={result.id}>
@@ -446,6 +453,19 @@ export function LocationSettings({
                     ))}
                   </ul>
                 )}
+                {!searchedOnline && !isSearching && !isApplying ? (
+                  <button
+                    type="button"
+                    onClick={() => setSubmitted(query.trim())}
+                    className={cn(
+                      "flex w-full items-center gap-2 px-3.5 py-2.5 text-start text-sm font-medium text-o-accent",
+                      results.length > 0 && "border-t border-o-line"
+                    )}
+                  >
+                    <Search className="h-4 w-4 shrink-0" />
+                    {t("Search online for “{q}”", { q: query.trim() })}
+                  </button>
+                ) : null}
               </div>
             ) : (
               <div className="grid gap-2.5">

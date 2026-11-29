@@ -61,6 +61,18 @@
                 android:resource="@xml/ring_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".HijriWidgetProvider"
+            android:exported="false"
+            android:label="@string/hijri_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hijri_widget_info" />
+        </receiver>
+
         <!-- Auto-silent during prayer, re-armed after reboot or app update. -->
         <receiver
             android:name=".SilentScheduler$Receiver"

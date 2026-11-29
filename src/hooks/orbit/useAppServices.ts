@@ -134,6 +134,7 @@ export function useAlertSync({
     jumuah,
     language,
     autoSilent,
+    quietHours,
   } = settings;
 
   const syncAlerts = useCallback(
@@ -151,18 +152,30 @@ export function useAlertSync({
         hijriMethod,
         hijriAdjustment,
         kahfReminder: jumuah.kahfReminder,
+        quietHours,
       }),
     // `language` changes the alert texts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, language]
+    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, language, quietHours]
   );
   useForegroundSync(isReady, syncAlerts);
 
   const syncAndroid = useCallback(() => {
-    const input = { calc, today: getDateInTimeZone(new Date(), timeZone), timeZone, hour12, locationLabel: label, jamaah };
+    const input = {
+      calc,
+      today: getDateInTimeZone(new Date(), timeZone),
+      timeZone,
+      hour12,
+      locationLabel: label,
+      jamaah,
+      hijriMethod,
+      hijriAdjustment,
+    };
     void syncWidget(input);
     void syncAutoSilent({ ...input, settings: autoSilent });
-  }, [calc, timeZone, hour12, label, jamaah, autoSilent]);
+    // `language` changes the Hijri month names the widget shows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calc, timeZone, hour12, label, jamaah, autoSilent, hijriMethod, hijriAdjustment, language]);
   useForegroundSync(isReady, syncAndroid);
 
   return syncAlerts;

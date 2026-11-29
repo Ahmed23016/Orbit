@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { Preferences } from "@capacitor/preferences";
 
 import {
   FARD_KEYS,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/orbit/schedule";
 import { isRamadan } from "@/lib/orbit/events";
 import { getJamaahTime } from "@/lib/orbit/jamaah";
-import type { AlertSound, JamaahSettings, NotificationSettings, RamadanSettings } from "@/lib/orbit/settings";
+import { inQuietHours, type AlertSound, type JamaahSettings, type NotificationSettings, type QuietHours, type RamadanSettings } from "@/lib/orbit/settings";
 import { formatClock, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { t } from "@/lib/i18n";
@@ -95,6 +96,23 @@ export const ALERT_SOUNDS: Record<AlertSound, { label: string; file: string | nu
 
 /** Android 8+ ties a sound to a channel, so each sound gets its own (named) channel. */
 const channelId = (sound: AlertSound) => `orbit_prayer_${sound}`;
+
+export type AlertStatus = { at: number; ok: boolean; count: number; until: number | null };
+const ALERT_STATUS_KEY = "orbit:alert-status";
+
+async function saveAlertStatus(status: AlertStatus) {
+  await Preferences.set({ key: ALERT_STATUS_KEY, value: JSON.stringify(status) }).catch(() => {});
+}
+
+/** The result of the last alert sync, for Settings → Alerts. */
+export async function getAlertStatus(): Promise<AlertStatus | null> {
+  try {
+    const { value } = await Preferences.get({ key: ALERT_STATUS_KEY });
+    return value ? (JSON.parse(value) as AlertStatus) : null;
+  } catch {
+    return null;
+  }
+}
 
 let actionsRegistered = false;
 
@@ -238,6 +256,7 @@ export async function syncPrayerNotifications({
   hijriMethod = "ummalqura",
   hijriAdjustment = 0,
   kahfReminder = false,
+  quietHours,
 }: {
   calc: PrayerCalculator;
   today: Date;
@@ -252,6 +271,8 @@ export async function syncPrayerNotifications({
   hijriAdjustment?: number;
   /** Friday-morning reminder to read Sūrat al-Kahf. */
   kahfReminder?: boolean;
+  /** Prayer alerts falling in this window are skipped (Fajr optionally kept). */
+  quietHours?: QuietHours;
 }) {
   try {
     if ((await getNotificationPermission()) !== "granted") {
@@ -360,6 +381,13 @@ export async function syncPrayerNotifications({
         if (at.getTime() <= now) {
           continue;
         }
+        if (
+          quietHours?.enabled &&
+          !(key === "fajr" && quietHours.keepFajr) &&
+          inQuietHours(formatClock(at, timeZone, false), quietHours)
+        ) {
+          continue;
+        }
 
         const name = prayerLabel(key, day);
         const sound = key === "fajr" ? settings.fajrSound : settings.sound;
@@ -417,8 +445,16 @@ export async function syncPrayerNotifications({
       await LocalNotifications.schedule({ notifications });
     }
     await saveBackgroundPlan(plan, daysAhead, today, calc);
+
+    // What Settings → Alerts shows: how far ahead alerts are covered.
+    const lastAt = [...notifications, ...plan].reduce((max, alert) => {
+      const at = alert.schedule?.at?.getTime() ?? 0;
+      return at > max ? at : max;
+    }, 0);
+    await saveAlertStatus({ at: Date.now(), ok: true, count: notifications.length + plan.length, until: lastAt || null });
   } catch (error) {
     // Notifications are best-effort; never let them break the app, but keep a record.
     logError("alert sync", error);
+    await saveAlertStatus({ at: Date.now(), ok: false, count: 0, until: null });
   }
 }

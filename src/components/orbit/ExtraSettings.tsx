@@ -3,9 +3,11 @@ import { AlarmClock, BellOff, BookOpen, BookOpenText, Building2, Download, Lugga
 
 import { Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
 import { JAMAAH_LABELS } from "@/lib/orbit/jamaah";
-import type { AppSettings, JamaahKey, SettingsPatch } from "@/lib/orbit/settings";
+import { elevationMinutes, type AppSettings, type JamaahKey, type SettingsPatch } from "@/lib/orbit/settings";
 import { getSilentAccess, openSilentAccessSettings, supportsNativeExtras } from "@/services/nativeBridge";
 import {
+  getAlertStatus,
+  type AlertStatus,
   getExactAlarmState,
   openExactAlarmSettings,
   requestNotificationPermission,
@@ -23,6 +25,9 @@ import {
 import { t, tn } from "@/lib/i18n";
 import { parseTimetable, type ParsedTimetable } from "@/lib/orbit/timetable";
 import { formatDay } from "@/lib/orbit/time";
+import { cn } from "@/lib/utils";
+import { ReplayTipsButton } from "@/components/orbit/Tip";
+import { Capacitor } from "@capacitor/core";
 
 const JAMAAH_KEYS: JamaahKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah"];
 
@@ -805,6 +810,9 @@ export function TodayScreenSettings({
             onChange={(insights) => onUpdate({ todayCards: { insights } })}
           />
         </Row>
+        <Row label={t("Tips")} hint={t("Small one-time hints for taps and gestures.")}>
+          <ReplayTipsButton />
+        </Row>
         <Row label={t("English meanings")} hint={t("Under āyāt, ḥadīth, duʿāʾs and the Names when the app is in Arabic.")}>
           <Switch
             label={t("English meanings")}
@@ -814,5 +822,138 @@ export function TodayScreenSettings({
         </Row>
       </Panel>
     </div>
+  );
+}
+
+/** How far ahead alerts are scheduled, from the last sync; says so when the last sync failed. */
+export function AlertCoverage({ enabled }: { enabled: boolean }) {
+  const [status, setStatus] = useState<AlertStatus | null>(null);
+  useEffect(() => {
+    void getAlertStatus().then(setStatus);
+  }, [enabled]);
+  if (!enabled || !status) return null;
+  const until = status.until ? formatDay(new Date(status.until), { weekday: "short", day: "numeric", month: "long" }) : null;
+  return (
+    <p className={cn("px-1 text-xs leading-relaxed", status.ok ? "text-o-muted" : "text-o-danger")}>
+      {status.ok
+        ? until
+          ? t("Alerts are scheduled until {date}. Opening Orbit extends this.", { date: until })
+          : t("No alerts are due in the coming days.")
+        : t("The last alert update failed. Open Settings → Backup & about → Send feedback if this keeps happening.")}
+    </p>
+  );
+}
+
+export function QuietHoursSettings({
+  settings,
+  onUpdate,
+}: {
+  settings: AppSettings;
+  onUpdate: (patch: SettingsPatch) => void;
+}) {
+  const quiet = settings.quietHours;
+  const timeInput =
+    "h-9 rounded-lg bg-o-surface-2 px-2 text-sm tabular-nums text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
+  return (
+    <div>
+      <SectionLabel>{t("Quiet hours")}</SectionLabel>
+      <Panel className="divide-y divide-o-line">
+        <Row label={t("Quiet hours")} hint={t("No prayer alerts during these hours, for sleep, exams or meetings.")}>
+          <Switch label={t("Quiet hours")} checked={quiet.enabled} onChange={(enabled) => onUpdate({ quietHours: { enabled } })} />
+        </Row>
+        {quiet.enabled ? (
+          <>
+            <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+              <label className="flex items-center gap-2">
+                {t("From")}
+                <input
+                  type="time"
+                  value={quiet.start}
+                  onChange={(event) => event.target.value && onUpdate({ quietHours: { start: event.target.value } })}
+                  className={timeInput}
+                />
+              </label>
+              <label className="flex items-center gap-2">
+                {t("To")}
+                <input
+                  type="time"
+                  value={quiet.end}
+                  onChange={(event) => event.target.value && onUpdate({ quietHours: { end: event.target.value } })}
+                  className={timeInput}
+                />
+              </label>
+            </div>
+            <Row label={t("Still alert for Fajr")}>
+              <Switch
+                label={t("Still alert for Fajr")}
+                checked={quiet.keepFajr}
+                onChange={(keepFajr) => onUpdate({ quietHours: { keepFajr } })}
+              />
+            </Row>
+          </>
+        ) : null}
+      </Panel>
+    </div>
+  );
+}
+
+export function ElevationSettings({
+  settings,
+  onUpdate,
+  latitude,
+}: {
+  settings: AppSettings;
+  onUpdate: (patch: SettingsPatch) => void;
+  latitude: number;
+}) {
+  const shift = elevationMinutes(settings.elevation, latitude);
+  return (
+    <Panel>
+      <Row
+        label={t("Elevation")}
+        hint={
+          shift
+            ? t("Sunrise {n} min earlier and Maghrib {n} min later. For mountains or high floors.", { n: shift })
+            : t("Height above the land around you, in metres. For mountains or high floors.")
+        }
+      >
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={3000}
+          step={10}
+          value={settings.elevation || ""}
+          placeholder="0"
+          aria-label={t("Elevation in metres")}
+          onChange={(event) => {
+            const metres = Math.max(0, Math.min(3000, Math.round(Number(event.target.value) || 0)));
+            onUpdate({ elevation: metres });
+          }}
+          className="h-9 w-24 rounded-lg bg-o-surface-2 px-3 text-end text-sm tabular-nums text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
+        />
+      </Row>
+    </Panel>
+  );
+}
+
+export function LiveCountdownSettings({
+  settings,
+  onUpdate,
+}: {
+  settings: AppSettings;
+  onUpdate: (patch: SettingsPatch) => void;
+}) {
+  if (Capacitor.getPlatform() !== "android") return null;
+  return (
+    <Panel>
+      <Row label={t("Countdown in notifications")} hint={t("A quiet, ongoing notification counting down to the next prayer.")}>
+        <Switch
+          label={t("Countdown in notifications")}
+          checked={settings.liveCountdown}
+          onChange={(liveCountdown) => onUpdate({ liveCountdown })}
+        />
+      </Row>
+    </Panel>
   );
 }
