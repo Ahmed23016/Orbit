@@ -132,7 +132,7 @@ function ManualCoordinates({
   };
 
   return (
-    <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
+    <div className="grid grid-cols-2 gap-2">
       <input
         value={lat}
         onChange={(event) => setLat(event.target.value)}
@@ -153,7 +153,7 @@ function ManualCoordinates({
         type="button"
         onClick={() => void apply()}
         disabled={isResolving}
-        className="h-11 rounded-xl bg-o-text px-4 text-sm font-medium text-o-bg disabled:opacity-60"
+        className="col-span-2 h-11 rounded-xl bg-o-text px-4 text-sm font-medium text-o-bg disabled:opacity-60"
       >
         {isResolving ? "…" : t("Apply")}
       </button>

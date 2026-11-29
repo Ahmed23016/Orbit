@@ -58,7 +58,20 @@ export type VisibleEclipse = {
 };
 
 /** Solar and lunar eclipses in the next `years`, keeping only those visible from the place. */
+const eclipseCache = new Map<string, VisibleEclipse[]>();
+
+/** Cached per place and day: the search takes ~40 ms on a desktop and far more on a phone. */
 export function upcomingEclipses(latitude: number, longitude: number, from = new Date(), years = 3): VisibleEclipse[] {
+  const key = `${latitude.toFixed(2)},${longitude.toFixed(2)},${from.toISOString().slice(0, 10)},${years}`;
+  const cached = eclipseCache.get(key);
+  if (cached) return cached;
+  const found = searchEclipses(latitude, longitude, from, years);
+  if (eclipseCache.size > 20) eclipseCache.clear();
+  eclipseCache.set(key, found);
+  return found;
+}
+
+function searchEclipses(latitude: number, longitude: number, from: Date, years: number): VisibleEclipse[] {
   const until = from.getTime() + years * 365.25 * 86400000;
   const observer = new Observer(latitude, longitude, 0);
   const found: VisibleEclipse[] = [];

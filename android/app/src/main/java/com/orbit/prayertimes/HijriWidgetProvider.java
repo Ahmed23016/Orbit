@@ -65,7 +65,7 @@ public class HijriWidgetProvider extends AppWidgetProvider {
             JSONObject today = hijri.getJSONObject(key);
             views.setTextViewText(R.id.hijri_day, today.getString("date"));
             views.setTextViewText(R.id.hijri_month, today.getString("month"));
-            views.setTextViewText(R.id.hijri_year, today.getString("year"));
+            views.setTextViewText(R.id.hijri_year, today.getString("year").toUpperCase(java.util.Locale.getDefault()));
             views.setTextViewText(R.id.hijri_gregorian, today.getString("weekday"));
         } catch (Exception error) {
             views.setTextViewText(R.id.hijri_day, "—");

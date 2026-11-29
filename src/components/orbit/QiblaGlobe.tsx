@@ -26,6 +26,9 @@ type QiblaGlobeProps = {
 };
 
 /** An orthographic globe showing the great-circle path from the user to the Kaaba. */
+/** The land shapes, converted once and shared by every visit to the Qibla tab. */
+let landCache: Promise<FeatureCollection> | null = null;
+
 export function QiblaGlobe({ latitude, longitude, locationLabel, places = [] }: QiblaGlobeProps) {
   const [land, setLand] = useState<FeatureCollection | null>(null);
   const home: [number, number] = [longitude, latitude];
@@ -45,10 +48,11 @@ export function QiblaGlobe({ latitude, longitude, locationLabel, places = [] }: 
 
   useEffect(() => {
     let cancelled = false;
-    void import("world-atlas/land-110m.json").then((module) => {
-      if (cancelled) return;
+    void (landCache ??= import("world-atlas/land-110m.json").then((module) => {
       const topology = (module.default ?? module) as unknown as Topology;
-      setLand(feature(topology, topology.objects.land) as unknown as FeatureCollection);
+      return feature(topology, topology.objects.land) as unknown as FeatureCollection;
+    })).then((shapes) => {
+      if (!cancelled) setLand(shapes);
     });
     const timeoutId = window.setTimeout(() => setRevealed(true), 50);
     return () => {
@@ -117,7 +121,7 @@ export function QiblaGlobe({ latitude, longitude, locationLabel, places = [] }: 
 
       <svg
         viewBox={`0 0 ${SIZE} ${SIZE}`}
-        className="mx-auto mt-2 w-full max-w-[320px] cursor-grab touch-none active:cursor-grabbing"
+        className="mx-auto mt-2 w-full max-w-[320px] cursor-grab touch-pan-y active:cursor-grabbing"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

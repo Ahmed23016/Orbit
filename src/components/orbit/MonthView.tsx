@@ -223,8 +223,17 @@ export function MonthView({
 }: MonthViewProps) {
   const [fastStore] = useStoredState<{ kept: string[] }>("orbit:fasts", { kept: [] });
   const keptFasts = useMemo(() => new Set(fastStore.kept.map((entry) => entry.slice(entry.indexOf(":") + 1))), [fastStore.kept]);
-  // Eclipses seen from here and the days the sun stands over the Kaʿbah, by local day.
+  // Eclipses seen from here and the days the sun stands over the Kaʿbah, by local day. Worked out
+  // after the first paint, so opening the Calendar never waits for the eclipse search.
+  const [skyReady, setSkyReady] = useState(false);
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 60));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const handle = idle(() => setSkyReady(true));
+    return () => cancel(handle);
+  }, []);
   const sky = useMemo(() => {
+    if (!skyReady) return { eclipses: new Map<string, VisibleEclipse>(), kaaba: new Map<string, Date>() };
     const eclipses = new Map<string, VisibleEclipse>();
     const from = new Date();
     from.setDate(from.getDate() - 40);
@@ -236,7 +245,7 @@ export function MonthView({
       kaaba.set(dayKey(getDateInTimeZone(transit.time, timeZone)), transit.time);
     }
     return { eclipses, kaaba };
-  }, [latitude, longitude, timeZone]);
+  }, [latitude, longitude, timeZone, skyReady]);
   const [exporting, setExporting] = useState(false);
   const nextEvent = useMemo(
     () => getUpcomingEvents(getDateInTimeZone(new Date(), timeZone), hijriMethod, hijriAdjustment, 1)[0],
@@ -656,10 +665,10 @@ export function MonthView({
         </>
       ) : (
         <Panel className="overflow-clip">
-          <table ref={tableRef} className="w-full table-fixed text-center text-[0.8125rem] tabular-nums">
+          <table ref={tableRef} className="w-full table-fixed text-center text-[min(0.8125rem,3.4vw)] tabular-nums">
             <thead className="sticky top-0 bg-o-surface">
               <tr className="border-b border-o-line text-[0.6875rem] text-o-faint">
-                <th className="w-[15%] py-2.5 ps-2 text-start font-medium">{t("Day")}</th>
+                <th className="w-[14%] py-2.5 ps-2 text-start font-medium">{t("Day")}</th>
                 {PRAYER_KEYS.map((key) => (
                   <th key={key} className="py-2.5 font-medium">
                     {key === "sunrise" ? t("Rise") : t(PRAYER_LABELS[key])}

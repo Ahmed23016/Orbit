@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AlarmClock, BellOff, BookOpen, BookOpenText, Building2, Download, Luggage, MessageSquare, MoonStar, Upload } from "lucide-react";
 
 import { Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
@@ -29,6 +29,10 @@ import { cn } from "@/lib/utils";
 import { ReplayTipsButton } from "@/components/orbit/Tip";
 import { Capacitor } from "@capacitor/core";
 import { openSkyWallpaper } from "@/services/nativeBridge";
+import type { LocationPreset } from "@/lib/orbit/types";
+
+// The preview loads its font and drawing code only when this page is opened.
+const WallpaperPreview = lazy(() => import("@/components/orbit/WallpaperPreview").then((m) => ({ default: m.WallpaperPreview })));
 
 const JAMAAH_KEYS: JamaahKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah"];
 
@@ -786,9 +790,11 @@ export function TimetableSettings({
 export function TodayScreenSettings({
   settings,
   onUpdate,
+  location,
 }: {
   settings: AppSettings;
   onUpdate: (patch: SettingsPatch) => void;
+  location?: LocationPreset;
 }) {
   return (
     <div>
@@ -814,12 +820,48 @@ export function TodayScreenSettings({
             onChange={(insights) => onUpdate({ todayCards: { insights } })}
           />
         </Row>
-        {Capacitor.getPlatform() === "android" ? (
-          <Row label={t("Live sky wallpaper")} hint={t("Your home screen shows the sky over your place and the next prayer.")}>
-            <button type="button" onClick={() => void openSkyWallpaper()} className="text-sm font-medium text-o-accent">
-              {t("Set")}
-            </button>
-          </Row>
+        {(Capacitor.getPlatform() === "android" || import.meta.env.DEV) && location ? (
+          <div className="px-4 py-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-sm">{t("Live sky wallpaper")}</div>
+                <div className="mt-0.5 text-xs leading-relaxed text-o-faint">
+                  {t("Your home screen shows the sky over your place and the next prayer.")}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void openSkyWallpaper()}
+                className="h-9 shrink-0 rounded-full bg-o-accent-soft px-4 text-sm font-semibold text-o-accent transition active:scale-95"
+              >
+                {t("Set")}
+              </button>
+            </div>
+            <div className="mt-3 grid grid-cols-[7.5rem_1fr] items-center gap-4">
+              <Suspense fallback={<div className="aspect-[9/20] rounded-2xl bg-o-surface-2" />}>
+                <WallpaperPreview settings={settings} location={location} className="w-full rounded-2xl ring-1 ring-o-line" />
+              </Suspense>
+              <div className="min-w-0">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm">{t("Darkness")}</span>
+                  <span className="text-xs text-o-muted tabular-nums">{Math.round((settings.wallpaperDim / 0.75) * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={75}
+                  step={5}
+                  value={Math.round(settings.wallpaperDim * 100)}
+                  onChange={(event) => onUpdate({ wallpaperDim: Number(event.target.value) / 100 })}
+                  aria-label={t("Darkness")}
+                  className="mt-2 h-8 w-full cursor-pointer accent-[var(--o-accent)]"
+                />
+                <p className="mt-1 text-xs leading-relaxed text-o-faint">
+                  {t("Darkens the sky and lines; the lettering stays clear. Changes reach your home screen at once.")}
+                </p>
+              </div>
+            </div>
+          </div>
         ) : null}
         <Row label={t("Look up")} hint={t("On clear evenings, suggest looking at the moon. Checks the cloud cover online with your approximate area.")}>
           <Switch

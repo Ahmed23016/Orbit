@@ -1,466 +1,197 @@
 # Orbit
 
-Prayer times, Qibla and the Hijri calendar, phone-first. Built with React + Vite and shipped to
-Android and iPhone through Capacitor, and to the web through Vercel.
+Orbit is a prayer-times app for Android, iPhone and the web (version 2.1.0). It calculates prayer
+times on the device, shows the Qibla direction, keeps the Hijri calendar, and has a prayer tracker,
+adhkār, duʿāʾs and a few tools. The interface is available in English and Arabic.
+
+It is built with React, TypeScript and Vite, and packaged for Android and iOS with Capacitor.
 
 ## Features
 
-- **Today**: the next prayer with a live sky, prayer windows, a tracker you can tick for any day,
-  sunnah times (midnight, last third, ḍuḥā), moon and day-length insights. After Isha it already
-  shows tomorrow, so the next Fajr is visible.
-- **Calendar**: a tappable month with Hijri dates, Islamic events, crescent-sighting forecasts and
-  a monthly timetable.
-- **Ramadan mode** (on automatically in Ramadan): iftar/suhoor countdown with the fast's progress,
-  imsak, a fast tracker, the odd nights of the last ten, a full Ramadan timetable, and suhoor/iftar alerts.
-- **Practice**: tasbīḥ counter, morning/evening adhkār, qaḍāʾ counter.
-- **Qibla**: true-north compass, a Sky Window (with camera mode) to find Qibla from the sun or moon,
-  a globe and a history of places you prayed.
-- **Rasd al-Qibla**: the minute each day when the sun stands in the Qibla direction (or exactly
-  opposite), so any shadow lies on the Qibla line, plus a countdown to the two days a year
-  (~28 May, ~16 July) when the sun is right over the Kaʿbah. A Today card, a line on the Qibla
-  screen and an optional daily alert.
-- **Simple mode**: new installs start calm (no extra cards, tools or stats); onboarding asks
-  "Keep it simple / Show everything", and Settings → Appearance → Today screen switches it.
-- **Settings**: calculation method, madhab, high-latitude rule, per-prayer fine-tuning, jamāʿah times,
-  alert sounds, auto-silent during prayer (Android), themes, and backup/restore to a file.
-- **Knowledge**: tap a prayer for its rakʿahs, time and virtue; a daily āyah or ḥadīth; everyday duʿāʾs
-  (Ḥiṣn al-Muslim selection) and the 99 Names with explanations.
-- **Tracker stats**: streaks, a 30-day summary per prayer and a 12-week heatmap.
-- **Travel and Jumuʿah**: a traveller's card (qaṣr and jamʿ windows) when far from home, a prompt when
-  you seem to have moved, and a Friday card with the sunnahs of Jumuʿah and an optional al-Kahf reminder.
-- **Arabic**: full right-to-left Arabic interface (Settings → Appearance → Language), with proper
-  Arabic plural forms. Arabic text uses Noto Naskh Arabic (Qurʾān, ḥadīth, duʿāʾ) and Noto Sans Arabic
-  (interface), both bundled for offline use.
-- **Tracker extras**: on time / late / in congregation, sunnah prayers (rawātib, witr, ḍuḥā), the full
-  history kept, an Undo after marking, and "Prayed ✓" / "Remind in 10 min" buttons on each alert.
-- **Places and timetables**: saved places (Home, Work, Mosque) to switch with one tap; import a mosque's
-  CSV timetable to use its exact times; export prayer times and events to your calendar (.ics).
-- **Accessibility**: three text sizes, focus handling in dialogs, contrast-checked colours, and
-  motion that respects "reduce motion".
-- **Alerts extras**: quiet hours, an optional ongoing countdown notification (Android), and a note in
-  Settings showing how far ahead alerts are scheduled.
-- **More**: an elevation setting for mountains or high floors, a Hijri-date Android widget, and an
-  installable website that works offline (PWA).
-- **Android widgets**: next prayer, sky, and ring.
+### Prayer times
 
-Alerts are scheduled three weeks ahead on Android and one week ahead on iPhone (iOS allows 64
-pending notifications). A background task (Capacitor Background Runner,
-`public/runners/background.js`) then tops them up from a precomputed plan for about two more months,
-so alerts keep coming even if the app isn't opened. On iPhone this uses the Background Modes
-capability (fetch, processing), already declared in `Info.plist`; enable it in Xcode's Signing &
-Capabilities too. A reminder near the end asks you to open the app so they keep going.
-On Android 12+, allow "Alarms & reminders" (Settings shows a prompt) so alerts fire on the minute.
+- Times are calculated on the device with [`adhan`](https://github.com/batoulapps/adhan-js). All
+  common calculation methods are available, with both Asr opinions, high-latitude rules, per-prayer
+  adjustments and an elevation setting. A mosque's timetable can be imported as a CSV file and is
+  then used instead of the calculation for the days it covers.
+- The Today screen shows the next prayer, a countdown, when the current prayer's time ends, and the
+  Hijri date (which changes at Maghrib).
+- Alerts can be set per prayer, with their own lead time, plus an optional alert before the mosque's
+  jamāʿah and quiet hours. Each alert has "Prayed ✓" and "Remind in 10 min" buttons. Alerts are
+  scheduled weeks ahead so they continue when the app is not opened.
 
-## What Is In This Repo
+### Tracker and qaḍāʾ
 
-- `src/`: the React app
-- `android/`: Capacitor Android project
-- `ios/`: Capacitor iOS project
-- `capacitor.config.ts`: Capacitor app config
-- `vercel.json`: Vercel build config
-- `.github/workflows/ci.yml`: lint, web build, debug APK, Vercel preview/production deploys
-- `.github/workflows/release-mobile.yml`: tag release workflow for lint, web build, Vercel deploy, and APK build
+- Each prayer can be marked as prayed (on time, late or in jamāʿah), along with the sunnah prayers.
+  Stats show streaks, a 12-week overview and a summary of the current Hijri year and of Ramadan.
+- Prayers that were not marked on days the tracker was used can be added to the qaḍāʾ list.
+- The qaḍāʾ section counts prayers and fasts to make up, with a daily pace and an estimate of the
+  finish date. After Ramadan, days that were not marked as fasted can be added as fasts to make up.
 
-## Prerequisites
+### Qibla
 
-Install these first:
+- A compass corrected for magnetic declination, with an optional vibration guide.
+- A "Sky Window" view (also with the camera) that shows the sun, the moon and the Qibla direction.
+- Instructions for finding the Qibla from the sun, a shadow, the moon or the Pole Star.
+- Rasd al-Qibla: the time each day when the sun is in the Qibla direction (so a shadow lies on the
+  Qibla line), shown on a shadow dial, and the two days a year when the sun is over the Kaʿbah.
+- A globe of the places where prayers were marked.
 
-- Node.js 22+ and npm
-- Git
+### Worship
 
-For Android builds:
+- After-prayer adhkār in order: istighfār, *Allāhumma anta s-salām*, 33 × 3, the tahlīl and Āyat
+  al-Kursī.
+- Morning and evening adhkār with sources and their reward.
+- Everyday duʿāʾs (a selection from Ḥiṣn al-Muslim) and the 99 Names with explanations.
+- A tasbīḥ counter. On Android the volume keys can be used to count.
+- Tools: a zakāt calculator with a reminder for the zakāt year, upcoming eclipses with the eclipse
+  prayer, mosques nearby (OpenStreetMap) and prayer times during a flight.
 
-- Android Studio
-- Android SDK
-- JDK 21 (for example Eclipse Temurin 21), with `JAVA_HOME` pointing to it
+### Calendar and seasons
 
-For iPhone builds:
+- A month view with Hijri dates, Islamic events, crescent-sighting estimates, sunnah fasts, eclipses
+  and the days logged in the tracker. Times can be exported to a calendar file (.ics).
+- Ramadan: suhoor and iftar countdowns, a fast tracker, the odd nights of the last ten and a
+  timetable.
+- Jumuʿah: a checklist of the Friday sunnahs and an optional al-Kahf reminder.
+- Travel: when far from home, the shortening and combining times and the number of days at the place.
 
-- macOS
-- Xcode
-- CocoaPods if your local iOS setup needs it
+### Appearance
 
-For web deploys:
+- Six colour palettes, each with a light and dark version.
+- Simple mode, which hides the extra tools and statistics.
+- Three text sizes and support for reduced motion.
+- On Android: home-screen widgets (next prayer, sky, ring and Hijri date) and a live wallpaper with an
+  adjustable darkness. Both use the selected palette.
 
-- a Vercel account
-- optionally the Vercel CLI
+## Using the app
 
-## Install
+**First launch.** Choose the language, colours and whether to start in simple mode. Then allow
+location access or pick a city; Orbit suggests the calculation method used in that region. Alerts can
+be switched on at the end or later in Settings.
 
-```bash
-npm install
-```
+**Daily use**
 
-## Run The Web App Locally
+| Task | How |
+|---|---|
+| Mark a prayer as prayed | "Mark prayed" on the top card, the tracker, or "Prayed ✓" on the alert |
+| See details of a prayer | Tap it in the list (swipe the sheet down to close) |
+| After-prayer adhkār | Tap "Start the after-prayer tasbīḥ" after marking a prayer |
+| Find the Qibla | Qibla tab |
+| Refresh the times | Pull down on the Today screen |
+| Switch saved places | Hold the place name at the top of Today |
 
-```bash
-npm run dev
-```
+**Where to find settings**
 
-## Build The Web App
+- Simple mode, cards and the live wallpaper: Settings → Appearance & language → Today screen.
+- Colour palette: Settings → Appearance & language → Colours.
+- Alerts, jamāʿah alerts and quiet hours: Settings → Alerts & tracker.
+- Backup and restore: Settings → Backup & about. The backup is a single file containing the settings,
+  tracker, qaḍāʾ and other saved data.
+- On Android 12 and later, allow "Alarms & reminders" so alerts arrive on time.
 
-```bash
-npm run build
-```
+## Data and privacy
 
-The production output is written to:
+All data (settings, tracker, places, backups) is stored on the device. There are no accounts and no
+analytics. Prayer times, time zones and the city list work offline.
 
-```bash
-dist/
-```
+The app contacts outside services only in these cases:
 
-## Lint And Test
+- City search and the place name for "Use my location": OpenStreetMap Nominatim.
+- Mosques nearby, when Search is pressed: OpenStreetMap Overpass.
+- The optional "Look up" card: cloud cover from Open-Meteo, using a location rounded to about 10 km.
 
-```bash
-npm run lint
-npm test
-```
+"Send feedback" creates a text report that the user chooses to share; it does not include the location.
 
-New UI text goes through `t()` from `src/lib/i18n.ts`, with its Arabic in `src/lib/i18n-ar.ts`; a test
-fails if any `t("…")` string has no Arabic entry.
+## Development
 
-`npm test` runs the logic checks in `tests/logic.test.ts` and then `tests/render.test.ts`, which
-renders the main screens in English and Arabic (no browser needed). The logic checks in `tests/logic.test.ts` directly against `src/` (prayer timeline,
-high latitudes, Hijri dates, events, crescent visibility, Ramadan, backups). It needs Node 22.6+ and
-runs in CI on every push and pull request.
-
-## Versioning
-
-Bump the version before each release in `package.json`, in `android/app/build.gradle`
-(`versionCode` must go up by one, `versionName`) and in Xcode (`MARKETING_VERSION`,
-`CURRENT_PROJECT_VERSION`). Android refuses to install an update with the same `versionCode`.
-
-## Generate An APK Locally
-
-The easiest local APK is the Android debug APK.
-
-From the project root:
+Requirements: Node.js 22.6 or later. For Android builds: Android Studio with the Android SDK and
+JDK 21 (`JAVA_HOME` set). For iOS builds: macOS with Xcode.
 
 ```bash
 npm install
-npm run cap:sync
+npm run dev        # http://localhost:5173
 ```
 
-Then build the APK.
+| Command | Description |
+|---|---|
+| `npm run dev` | Development server |
+| `npm run lint` | ESLint |
+| `npm test` | Logic tests, then render tests of the main screens in English and Arabic |
+| `npm run build` | Type-check and build the web app into `dist/` |
+| `npm run cap:sync` | Build and copy the web app into the Android and iOS projects |
+| `npm run cap:open:android` | Open the Android project in Android Studio |
+| `npm run cap:open:ios` | Open the iOS project in Xcode |
 
-### On Windows (PowerShell)
+### Project layout
 
-```powershell
-cd android
-.\gradlew.bat assembleDebug
+```text
+src/components/orbit/   screens and cards
+src/lib/orbit/          logic: prayer times, Hijri dates, sky, Qibla, qaḍāʾ, palettes, wallpaper drawing
+src/lib/i18n*.ts        translations (English text is the key; Arabic is loaded when selected)
+src/services/           alerts, backups, native bridge
+src/hooks/orbit/        app services, stored state, sensors
+android/, ios/          Capacitor projects (Android: widgets, live wallpaper, auto-silent)
+public/fonts/           Cormorant Garamond (SIL Open Font License), used by the wallpaper and widgets
+public/runners/         background task that keeps alerts scheduled
+tests/                  logic and render tests
+docs/                   release plans and the wallpaper preview page
 ```
 
-### On macOS Or Linux
+### Conventions
 
-```bash
-cd android
-./gradlew assembleDebug
-```
-
-The generated APK will be here:
-
-```bash
-android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-## Build A Signed Android Release Locally
-
-From the project root:
-
-```bash
-npm run cap:sync
-cd android
-gradlew.bat assembleRelease bundleRelease
-```
-
-On macOS or Linux:
-
-```bash
-npm run cap:sync
-cd android
-./gradlew assembleRelease bundleRelease
-```
-
-If you want the release build to be signed, set these environment variables before the build:
-
-```bash
-ORBIT_UPLOAD_STORE_FILE
-ORBIT_UPLOAD_STORE_PASSWORD
-ORBIT_UPLOAD_KEY_ALIAS
-ORBIT_UPLOAD_KEY_PASSWORD
-```
-
-## Generated Signing Secrets
-
-The generated Android signing values and discovered Vercel IDs are stored locally in:
-
-```bash
-android/signing-secrets.local.txt
-```
-
-That file is ignored by Git and currently contains:
-
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-- `VERCEL_ORG_ID`
-- `VERCEL_PROJECT_ID`
-
-When you add GitHub repository secrets, copy those values into GitHub Actions secrets with the same names.
-
-## Capacitor Workflow
-
-The normal Capacitor workflow is:
-
-1. Build the web app
-2. Sync the built files into the native project
-3. Open the native IDE
-4. Build and run from Android Studio or Xcode
-
-Recommended sync command:
-
-```bash
-npm run cap:sync
-```
-
-If you only want to copy updated web assets:
-
-```bash
-npm run cap:copy
-```
-
-## Android Build Instructions
-
-If the Android folder already exists:
-
-```bash
-npm run cap:sync
-npm run cap:open:android
-```
-
-Then in Android Studio:
-
-1. Let Gradle sync
-2. Select a device or emulator
-3. Run the app
-
-If you ever need to create the Android platform again:
-
-```bash
-npx cap add android
-```
-
-## iPhone Build Instructions
-
-If the iOS folder already exists:
-
-```bash
-npm run cap:sync
-npm run cap:open:ios
-```
-
-Then in Xcode:
-
-1. Select a simulator or physical device
-2. Set signing/team if needed
-3. Build and run
-
-If you ever need to create the iOS platform again:
-
-```bash
-npx cap add ios
-```
-
-## Full Build Order
-
-If you want the shortest "build everything" sequence, use this order:
-
-### Web production build
-
-```bash
-npm install
-npm run lint
-npm run build
-```
+- All interface text goes through `t()` or `tn()` (for counts). Arabic is in `src/lib/i18n-ar.ts`;
+  content such as adhkār and the prayer guide is in `src/lib/i18n-ar-content.ts`. Tests fail if a
+  string has no Arabic translation or if an Arabic screen shows English text.
+- Colours come from the `--o-*` CSS variables. Palettes are defined in `src/lib/orbit/palettes.ts`; a
+  test checks every text colour for WCAG AA contrast.
+- Every stored key must be included in the backup or listed as deliberately excluded; a test checks this.
+- The live wallpaper is drawn by `src/lib/orbit/wallpaperArt.ts` (for the in-app preview) and by
+  `SkyWallpaperService.java` (on Android). The two should be kept in sync. `docs/wallpaper-preview.html`
+  shows it at different times of day when opened through the dev server.
 
 ### Android
 
-```bash
-npm run cap:sync
-npm run cap:open:android
-```
-
-### iPhone
+Debug APK:
 
 ```bash
 npm run cap:sync
-npm run cap:open:ios
+cd android
+./gradlew assembleDebug        # Windows: .\gradlew.bat assembleDebug
 ```
 
-## Deploy To Vercel
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-This repo is configured for Vercel with:
+Signed release: set `ORBIT_UPLOAD_STORE_FILE`, `ORBIT_UPLOAD_STORE_PASSWORD`, `ORBIT_UPLOAD_KEY_ALIAS`
+and `ORBIT_UPLOAD_KEY_PASSWORD`, then run `./gradlew assembleRelease bundleRelease`. The generated
+signing values are kept in `android/signing-secrets.local.txt`, which is not committed.
 
-- `vite` framework
-- `npm run build` as the build command
-- `dist` as the output directory
+### iOS
 
-### Option 1: Connect The Repo In Vercel
+Run `npm run cap:sync` and `npm run cap:open:ios`, set the signing team in Xcode and enable Background
+Modes (fetch and processing, already declared in `Info.plist`). iOS allows 64 pending notifications,
+so the app schedules the nearest week and a background task adds more.
 
-1. Import the Git repository into Vercel
-2. Keep the detected Vite settings
-3. Deploy
+### Versioning
 
-### Option 2: Deploy From The CLI
+Before a release, update the version in `package.json`, in `android/app/build.gradle` (`versionName`,
+and `versionCode` increased by one) and in Xcode (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`).
 
-```bash
-vercel deploy
-```
+### CI and deployment
 
-For production:
+- `.github/workflows/ci.yml` runs on pushes and pull requests: lint, web build, a debug APK and a
+  Vercel deployment (preview for pull requests, production for `main`).
+- `.github/workflows/release-mobile.yml` runs for tags such as `v2.1.0`: it builds a release APK,
+  attaches it to the GitHub release and deploys to Vercel.
+- Vercel needs the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`.
 
-```bash
-vercel --prod
-```
+### Troubleshooting
 
-## GitHub Actions Pipeline
+- The phone app shows old code: run `npm run cap:sync` again.
+- A native project is missing: `npx cap add android` or `npx cap add ios`.
+- Alerts arrive late on Android: allow "Alarms & reminders" for Orbit.
+- A signed release fails: check that the four `ORBIT_UPLOAD_*` variables are set.
 
-This repo includes:
+### Release plans
 
-```bash
-.github/workflows/ci.yml
-```
-
-It does:
-
-- `npm ci`
-- `npm run lint`
-- `npm run build`
-- Android debug APK build
-- Vercel preview deploys for pull requests
-- Vercel production deploys for pushes to `main`
-
-### What Runs On Pull Requests
-
-- lint
-- web build
-- debug APK artifact
-- Vercel preview deploy comment when Vercel secrets are configured
-
-### What Runs On Push To `main`
-
-- lint
-- web build
-- debug APK artifact
-- Vercel production deployment when Vercel secrets are configured
-
-## Release Workflow
-
-The repo also includes:
-
-```bash
-.github/workflows/release-mobile.yml
-```
-
-This workflow runs when you create a tag like `v1.0.0` and is used for:
-
-- linting the app
-- building the web app
-- deploying the release to Vercel production
-- building a release APK artifact
-- optional Google Play upload
-
-It can run:
-
-- manually from GitHub Actions
-- automatically when you push a tag like `v1.0.0`
-
-## GitHub Secrets You Need
-
-### Vercel
-
-- `VERCEL_TOKEN`
-- `VERCEL_ORG_ID`
-- `VERCEL_PROJECT_ID`
-
-`VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` are already present in:
-
-```bash
-android/signing-secrets.local.txt
-```
-
-## What The Release Workflow Produces
-
-Android:
-
-- release APK artifact
-- APK attached to the GitHub Release assets for tagged releases
-
-Web:
-
-- Vercel production deployment
-
-## Useful Scripts
-
-```bash
-npm run dev
-npm run lint
-npm run build
-npm run preview
-npm run cap:copy
-npm run cap:sync
-npm run cap:open:android
-npm run cap:open:ios
-```
-
-## Troubleshooting
-
-### Web build works but the phone app is outdated
-
-Run:
-
-```bash
-npm run cap:sync
-```
-
-### Android or iOS native project is missing
-
-Recreate it:
-
-```bash
-npx cap add android
-npx cap add ios
-```
-
-### Vercel does not deploy
-
-Make sure:
-
-- `VERCEL_TOKEN` exists in GitHub secrets
-- `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` match your Vercel project
-- the repo is connected in Vercel, or you deploy from the Vercel CLI
-
-### Signed Android release build fails locally
-
-Make sure the four `ORBIT_UPLOAD_*` variables are set in your shell before running `assembleRelease`.
-
-### Build is large
-
-The current Vite build may still show a large-chunk warning. That does not block deployment, but code-splitting is a good next optimization target.
-
-## Privacy
-
-Everything stays on the phone: prayer log, settings, places, backups (which you save yourself).
-- **Time zone** for a location is worked out offline from a bundled map.
-- **City search** matches a built-in list of major cities offline. Anything else is looked up on
-  OpenStreetMap Nominatim only when you press Search (never while typing), once per query.
-- **Place names** for "Use my location" come from OpenStreetMap Nominatim (the coordinates are sent
-  to look up the town's name); city search uses the same service. Prayer times do not depend on it.
-- **Send feedback** (Settings → About) builds a report you choose to share; it never includes your
-  location.
-
-## Roadmap
-
-Plans and how each item was approached: [1.2](docs/PLAN-1.2.md), [1.3 UX](docs/PLAN-1.3-UX.md),
-[1.4 robustness](docs/PLAN-1.4.md).
+[1.2](docs/PLAN-1.2.md) · [1.3](docs/PLAN-1.3-UX.md) · [1.4](docs/PLAN-1.4.md) · [1.5 and later](docs/PLAN-1.5.md)

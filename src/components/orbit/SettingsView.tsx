@@ -846,7 +846,7 @@ export function SettingsView({
         </Panel>
       </div>
 
-          <TodayScreenSettings settings={settings} onUpdate={onUpdate} />
+          <TodayScreenSettings settings={settings} onUpdate={onUpdate} location={location} />
         </>
       ) : null}
 

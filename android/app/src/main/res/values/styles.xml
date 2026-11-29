@@ -37,16 +37,36 @@
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:maxLines">1</item>
-        <item name="android:textColor">#99FFFFFF</item>
+        <item name="android:fontFamily">@font/cormorant_garamond</item>
+        <item name="android:fontVariationSettings">"'wght' 600"</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:textColor">#99F2ECDE</item>
         <item name="android:textSize">11sp</item>
     </style>
 
     <style name="OrbitWidgetColumnTime">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">@font/cormorant_garamond</item>
+        <item name="android:fontVariationSettings">"'wght' 500"</item>
         <item name="android:maxLines">1</item>
-        <item name="android:textColor">#CCFFFFFF</item>
-        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">#D9F2ECDE</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <!-- Small spaced capitals for labels. -->
+    <style name="OrbitWidgetLabel">
+        <item name="android:fontFamily">@font/cormorant_garamond</item>
+        <item name="android:fontVariationSettings">"'wght' 600"</item>
+        <item name="android:letterSpacing">0.26</item>
+        <item name="android:textColor">#9EF2ECDE</item>
+        <item name="android:textSize">10sp</item>
+    </style>
+
+    <!-- Large light numerals and names. -->
+    <style name="OrbitWidgetSerif">
+        <item name="android:fontFamily">@font/cormorant_garamond</item>
+        <item name="android:fontVariationSettings">"'wght' 400"</item>
+        <item name="android:textColor">#F2ECDE</item>
     </style>
 </resources>

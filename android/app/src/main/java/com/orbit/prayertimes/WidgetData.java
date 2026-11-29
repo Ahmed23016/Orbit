@@ -53,6 +53,39 @@ final class WidgetData {
         this.entries = entries;
     }
 
+    /** A label the app sent in its language ("next", "fajrEnds", "jamaah"…), or the English fallback. */
+    static String label(Context context, String key, String fallback) {
+        try {
+            String raw = context.getSharedPreferences(PrayerWidgetProvider.PREFS, Context.MODE_PRIVATE)
+                .getString(PrayerWidgetProvider.KEY_DATA, null);
+            if (raw != null) {
+                JSONObject labels = new JSONObject(raw).optJSONObject("labels");
+                if (labels != null) return labels.optString(key, fallback);
+            }
+        } catch (Exception ignored) {
+            // Older data without labels.
+        }
+        return fallback;
+    }
+
+    private static android.graphics.Typeface serifItalic;
+
+    /** Cormorant Garamond italic for text drawn into widget images (plain serif if unavailable). */
+    static android.graphics.Typeface serifItalic(Context context) {
+        if (serifItalic != null) return serifItalic;
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                serifItalic = new android.graphics.Typeface.Builder(context.getAssets(), "public/fonts/CormorantGaramond-Italic.ttf")
+                    .setFontVariationSettings("'wght' 400").build();
+            } else {
+                serifItalic = android.graphics.Typeface.createFromAsset(context.getAssets(), "public/fonts/CormorantGaramond-Italic.ttf");
+            }
+        } catch (Exception missing) {
+            serifItalic = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC);
+        }
+        return serifItalic;
+    }
+
     /** The palette's accent (gold by default), for highlights on the dark widgets. */
     static int accent(Context context) {
         try {

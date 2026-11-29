@@ -1,45 +1,91 @@
 package com.orbit.prayertimes;
 
+import android.content.Context;
+import android.content.res.AssetManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.service.wallpaper.WallpaperService;
 import android.view.SurfaceHolder;
 
-import java.util.Random;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Locale;
 
 /**
- * Live wallpaper: the sky over your place right now. The colour follows the time between the
- * day's prayers (night, dawn, day, golden hour), the sun travels its arc from sunrise to Maghrib,
- * stars come out at night, and the next prayer sits low on the screen. It reads the times the app
- * already sends to the widgets and redraws once a minute while visible.
+ * Live wallpaper in the manner of an old astronomical plate. Draws the same design as
+ * src/lib/orbit/wallpaperArt.ts (the in-app preview), step for step: quiet ink tones for the time of
+ * day, paper grain, a fine frame, a double-ring arc for the sun's path with the hours and prayers
+ * marked, and the next prayer set in Cormorant Garamond. The darkness and accent come from the
+ * app's settings through the widget data. Redraws once a minute while visible.
  */
 public class SkyWallpaperService extends WallpaperService {
+
+    private static final int IVORY = Color.rgb(242, 236, 222);
+    private static Typeface light, medium, semibold, italic;
+    private static Bitmap grain;
 
     @Override
     public Engine onCreateEngine() {
         return new SkyEngine();
     }
 
+    /** Cormorant Garamond at a given weight, from the app's bundled fonts; plain serif if missing. */
+    private static Typeface cormorant(AssetManager assets, String file, int weight, boolean isItalic) {
+        try {
+            String path = "public/fonts/" + file;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                return new Typeface.Builder(assets, path).setFontVariationSettings("'wght' " + weight).build();
+            }
+            return Typeface.createFromAsset(assets, path);
+        } catch (Exception missing) {
+            return Typeface.create(Typeface.SERIF, isItalic ? Typeface.ITALIC : Typeface.NORMAL);
+        }
+    }
+
+    private static void loadFonts(AssetManager assets) {
+        if (light != null) return;
+        light = cormorant(assets, "CormorantGaramond.ttf", 300, false);
+        medium = cormorant(assets, "CormorantGaramond.ttf", 500, false);
+        semibold = cormorant(assets, "CormorantGaramond.ttf", 600, false);
+        italic = cormorant(assets, "CormorantGaramond-Italic.ttf", 400, true);
+    }
+
+    private static Bitmap grainTile() {
+        if (grain != null) return grain;
+        grain = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
+        long seed = 3;
+        for (int y = 0; y < 128; y++) {
+            for (int x = 0; x < 128; x++) {
+                seed = (seed * 16807) % 2147483647;
+                int v = (int) (seed / 2147483647.0 * 255);
+                grain.setPixel(x, y, Color.rgb(v, v, v));
+            }
+        }
+        return grain;
+    }
+
     private class SkyEngine extends Engine {
         private final Handler handler = new Handler(Looper.getMainLooper());
         private final Runnable redraw = this::draw;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float[][] stars = new float[70][3];
         private boolean visible = false;
-
-        SkyEngine() {
-            Random random = new Random(7);
-            for (float[] star : stars) {
-                star[0] = random.nextFloat();
-                star[1] = random.nextFloat() * 0.65f;
-                star[2] = 0.6f + random.nextFloat() * 1.6f;
-            }
-        }
 
         @Override
         public void onVisibilityChanged(boolean isVisible) {
@@ -60,27 +106,12 @@ public class SkyWallpaperService extends WallpaperService {
             handler.removeCallbacks(redraw);
         }
 
-        private long timeAfter(WidgetData data, String key, long after) {
-            for (WidgetData.Entry entry : data.entries) {
-                if (entry.key.equals(key) && entry.time > after) return entry.time;
-            }
-            return -1;
-        }
-
-        private long timeBefore(WidgetData data, String key, long before) {
-            long found = -1;
-            for (WidgetData.Entry entry : data.entries) {
-                if (entry.key.equals(key) && entry.time <= before) found = entry.time;
-            }
-            return found;
-        }
-
         private void draw() {
             SurfaceHolder holder = getSurfaceHolder();
             Canvas canvas = null;
             try {
                 canvas = holder.lockCanvas();
-                if (canvas != null) paintSky(canvas);
+                if (canvas != null) paint(canvas);
             } finally {
                 if (canvas != null) holder.unlockCanvasAndPost(canvas);
             }
@@ -88,72 +119,240 @@ public class SkyWallpaperService extends WallpaperService {
             if (visible) handler.postDelayed(redraw, 60_000);
         }
 
-        private void paintSky(Canvas canvas) {
+        private String dayKey(WidgetData data, long now) {
+            Calendar calendar = Calendar.getInstance(data.timeZone);
+            calendar.setTimeInMillis(now);
+            return calendar.get(Calendar.YEAR) + "-" + (calendar.get(Calendar.MONTH) + 1) + "-" + calendar.get(Calendar.DAY_OF_MONTH);
+        }
+
+        private JSONObject raw(Context context) {
+            try {
+                String raw = context.getSharedPreferences(PrayerWidgetProvider.PREFS, Context.MODE_PRIVATE)
+                    .getString(PrayerWidgetProvider.KEY_DATA, null);
+                return raw == null ? null : new JSONObject(raw);
+            } catch (Exception broken) {
+                return null;
+            }
+        }
+
+        private int alpha(int color, float a) {
+            return Color.argb(Math.round(Math.max(0, Math.min(1, a)) * 255), Color.red(color), Color.green(color), Color.blue(color));
+        }
+
+        /** Centred text, shrunk to fit within `maxWidth`. */
+        private void text(Canvas canvas, String value, Typeface face, float size, float spacing, int color, float x, float y, float maxWidth) {
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(face);
+            paint.setLetterSpacing(spacing);
+            paint.setTextSize(size);
+            float measured = paint.measureText(value);
+            if (measured > maxWidth) paint.setTextSize(size * maxWidth / measured);
+            paint.setColor(color);
+            canvas.drawText(value, x, y, paint);
+        }
+
+        private void star8(Canvas canvas, float x, float y, float r) {
+            Path path = new Path();
+            for (double turn : new double[] {0, Math.PI / 4}) {
+                for (int i = 0; i < 4; i++) {
+                    double a = turn + i * Math.PI / 2;
+                    float px = (float) (x + Math.cos(a) * r);
+                    float py = (float) (y + Math.sin(a) * r);
+                    if (i == 0) path.moveTo(px, py);
+                    else path.lineTo(px, py);
+                }
+                path.close();
+            }
+            canvas.drawPath(path, paint);
+        }
+
+        private void paint(Canvas canvas) {
+            Context context = getApplicationContext();
+            loadFonts(context.getAssets());
             int width = canvas.getWidth();
             int height = canvas.getHeight();
-            float density = getResources().getDisplayMetrics().density;
+            float dp = getResources().getDisplayMetrics().density;
             long now = System.currentTimeMillis();
-            WidgetData data = WidgetData.load(getApplicationContext());
+            WidgetData data = WidgetData.load(context);
+            JSONObject json = raw(context);
+            int accent = WidgetData.accent(context);
+            float dim = json == null ? 0f : (float) Math.min(0.75, Math.max(0, json.optDouble("dim", 0)));
 
-            // Where we are in the day: 0 at sunrise, 1 at Maghrib; night otherwise.
-            long sunrise = data == null ? -1 : timeBefore(data, "sunrise", now);
-            long maghrib = data == null || sunrise < 0 ? -1 : timeAfter(data, "maghrib", sunrise);
-            boolean day = sunrise > 0 && maghrib > now;
-            float progress = day ? (float) (now - sunrise) / (float) (maghrib - sunrise) : 0f;
-            long nextFajr = data == null ? -1 : timeAfter(data, "fajr", now);
-            boolean dawn = !day && nextFajr > 0 && nextFajr - now < 75 * 60_000L;
-
-            int top;
-            int bottom;
-            if (day && (progress < 0.08f || progress > 0.9f)) {
-                top = Color.rgb(46, 74, 140);
-                bottom = Color.rgb(236, 152, 92);
-            } else if (day) {
-                top = Color.rgb(40, 106, 196);
-                bottom = Color.rgb(150, 196, 236);
-            } else if (dawn) {
-                top = Color.rgb(20, 28, 66);
-                bottom = Color.rgb(120, 92, 136);
-            } else {
-                top = Color.rgb(6, 9, 20);
-                bottom = Color.rgb(24, 32, 66);
+            // Today's entries, in time order.
+            List<WidgetData.Entry> entries = new ArrayList<>();
+            if (data != null) {
+                String key = dayKey(data, now);
+                for (WidgetData.Entry entry : data.entries) if (entry.day.equals(key)) entries.add(entry);
             }
+            long sunrise = -1, maghrib = -1, fajr = -1;
+            WidgetData.Entry riseEntry = null, setEntry = null;
+            for (WidgetData.Entry entry : entries) {
+                if (entry.key.equals("sunrise")) { sunrise = entry.time; riseEntry = entry; }
+                if (entry.key.equals("maghrib")) { maghrib = entry.time; setEntry = entry; }
+                if (entry.key.equals("fajr")) fajr = entry.time;
+            }
+            boolean day = sunrise > 0 && maghrib > 0 && now >= sunrise && now < maghrib;
+            float progress = day ? (float) (now - sunrise) / (float) (maghrib - sunrise) : 0f;
+            boolean golden = day && (progress < 0.1f || progress > 0.88f);
+            boolean dawn = !day && fajr > 0 && now >= fajr && (sunrise < 0 || now < sunrise);
+
+            // Ink tones: night navy, dawn plum, daytime slate, golden-hour sepia.
+            int top, bottom;
+            if (golden) { top = Color.rgb(28, 30, 44); bottom = Color.rgb(92, 72, 58); }
+            else if (day) { top = Color.rgb(26, 36, 54); bottom = Color.rgb(64, 80, 98); }
+            else if (dawn) { top = Color.rgb(16, 19, 34); bottom = Color.rgb(56, 46, 66); }
+            else { top = Color.rgb(9, 12, 22); bottom = Color.rgb(22, 27, 44); }
+            paint.setStyle(Paint.Style.FILL);
             paint.setShader(new LinearGradient(0, 0, 0, height, top, bottom, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, paint);
+
+            // Paper grain.
+            paint.setShader(new BitmapShader(grainTile(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+            paint.setAlpha(11);
+            paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.OVERLAY));
+            canvas.drawRect(0, 0, width, height, paint);
+            paint.setXfermode(null);
+            paint.setAlpha(255);
             paint.setShader(null);
 
             if (!day) {
-                paint.setColor(Color.WHITE);
-                paint.setAlpha(dawn ? 70 : 170);
-                for (float[] star : stars) {
-                    canvas.drawCircle(star[0] * width, star[1] * height, star[2] * density, paint);
+                long seed = 11;
+                for (int i = 0; i < 46; i++) {
+                    seed = (seed * 16807) % 2147483647; float x = seed / 2147483647f;
+                    seed = (seed * 16807) % 2147483647; float y = 0.05f + seed / 2147483647f * 0.4f;
+                    seed = (seed * 16807) % 2147483647; float b = seed / 2147483647f;
+                    paint.setColor(alpha(IVORY, ((dawn ? 30 : 70) + b * (dawn ? 40 : 110)) / 255f));
+                    canvas.drawCircle(x * width, y * height, (0.45f + b * 0.85f) * dp, paint);
                 }
-                paint.setAlpha(255);
-            } else {
-                double angle = Math.PI * progress;
-                float cx = (float) (width / 2.0 - Math.cos(angle) * width * 0.4);
-                float cy = (float) (height * 0.42 - Math.sin(angle) * height * 0.26);
-                float r = 18 * density;
-                paint.setColor(Color.argb(60, 255, 236, 180));
-                canvas.drawCircle(cx, cy, r * 2.4f, paint);
-                paint.setColor(Color.rgb(255, 232, 170));
-                canvas.drawCircle(cx, cy, r, paint);
             }
 
-            if (data != null) {
-                WidgetData.Entry next = data.next(now);
-                if (next != null) {
-                    paint.setTextAlign(Paint.Align.CENTER);
-                    paint.setColor(Color.argb(225, 255, 255, 255));
-                    paint.setTextSize(22 * density);
-                    paint.setFakeBoldText(true);
-                    canvas.drawText(next.name + "  " + data.format(next.time), width / 2f, height * 0.8f, paint);
-                    paint.setFakeBoldText(false);
-                    paint.setTextSize(13 * density);
-                    paint.setColor(Color.argb(170, 255, 255, 255));
-                    canvas.drawText(data.location, width / 2f, height * 0.8f + 22 * density, paint);
+            // The sun's path: two fine rings, hour marks, the prayers ticked and named.
+            float cx = width / 2f;
+            float horizon = height * 0.5f;
+            float radius = width * 0.36f;
+            float hair = Math.max(1f, 0.7f * dp);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(hair);
+            paint.setColor(alpha(accent, day ? 0.5f : 0.3f));
+            canvas.drawArc(new RectF(cx - radius, horizon - radius, cx + radius, horizon + radius), 180, 180, false, paint);
+            float inner = radius - 7 * dp;
+            paint.setColor(alpha(accent, day ? 0.22f : 0.14f));
+            canvas.drawArc(new RectF(cx - inner, horizon - inner, cx + inner, horizon + inner), 180, 180, false, paint);
+            paint.setShader(new LinearGradient(cx - radius * 1.3f, 0, cx + radius * 1.3f, 0,
+                new int[] {alpha(IVORY, 0), alpha(IVORY, 0.22f), alpha(IVORY, 0)}, null, Shader.TileMode.CLAMP));
+            canvas.drawLine(cx - radius * 1.3f, horizon, cx + radius * 1.3f, horizon, paint);
+            paint.setShader(null);
+
+            if (sunrise > 0 && maghrib > sunrise) {
+                long firstHour = (long) Math.ceil(sunrise / 3600000.0) * 3600000L;
+                paint.setColor(alpha(accent, 0.35f));
+                for (long hour = firstHour; hour < maghrib; hour += 3600000L) {
+                    double a = Math.PI * (1 - (double) (hour - sunrise) / (maghrib - sunrise));
+                    float nx = (float) Math.cos(a), ny = (float) -Math.sin(a);
+                    canvas.drawLine(cx + nx * (radius - 7 * dp), horizon + ny * (radius - 7 * dp),
+                        cx + nx * (radius - 3.5f * dp), horizon + ny * (radius - 3.5f * dp), paint);
                 }
+                for (WidgetData.Entry entry : entries) {
+                    if (entry.time <= sunrise || entry.time >= maghrib) continue;
+                    double a = Math.PI * (1 - (double) (entry.time - sunrise) / (maghrib - sunrise));
+                    float nx = (float) Math.cos(a), ny = (float) -Math.sin(a);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setColor(alpha(accent, 0.75f));
+                    canvas.drawLine(cx + nx * (radius - 9 * dp), horizon + ny * (radius - 9 * dp),
+                        cx + nx * (radius + 5 * dp), horizon + ny * (radius + 5 * dp), paint);
+                    text(canvas, entry.name, italic, 12 * dp, 0f, alpha(IVORY, 0.55f),
+                        cx + nx * (radius + 17 * dp), horizon + ny * (radius + 17 * dp) + 4 * dp, width);
+                }
+                if (riseEntry != null) text(canvas, data.format(riseEntry.time), italic, 12 * dp, 0f, alpha(IVORY, 0.45f), cx - radius, horizon + 18 * dp, width);
+                if (setEntry != null) text(canvas, data.format(setEntry.time), italic, 12 * dp, 0f, alpha(IVORY, 0.45f), cx + radius, horizon + 18 * dp, width);
             }
+
+            if (day) {
+                double a = Math.PI * (1 - progress);
+                float sx = (float) (cx + Math.cos(a) * radius);
+                float sy = (float) (horizon - Math.sin(a) * radius);
+                int glow = golden ? Color.rgb(240, 190, 140) : Color.rgb(250, 236, 205);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(new RadialGradient(sx, sy, 28 * dp, alpha(glow, 0.36f), alpha(glow, 0), Shader.TileMode.CLAMP));
+                canvas.drawCircle(sx, sy, 28 * dp, paint);
+                paint.setShader(null);
+                paint.setColor(Color.rgb(
+                    Color.red(glow) + (255 - Color.red(glow)) * 2 / 5,
+                    Color.green(glow) + (255 - Color.green(glow)) * 2 / 5,
+                    Color.blue(glow) + (255 - Color.blue(glow)) * 2 / 5));
+                canvas.drawCircle(sx, sy, 4.5f * dp, paint);
+            }
+
+            // Edges fall into shadow, like a print; then the chosen darkness.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new RadialGradient(cx, height * 0.45f, Math.max(width, height) * 0.75f,
+                Color.TRANSPARENT, Color.argb(120, 0, 0, 0), Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, paint);
+            paint.setShader(null);
+            if (dim > 0) {
+                paint.setColor(Color.argb(Math.round(dim * 255), 0, 0, 0));
+                canvas.drawRect(0, 0, width, height, paint);
+            }
+
+            // A fine frame with small diamonds at the corners.
+            float m = 18 * dp;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(hair);
+            paint.setColor(alpha(accent, 0.22f));
+            canvas.drawRect(m, m, width - m, height - m, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(alpha(accent, 0.45f));
+            float[][] corners = {{m, m}, {width - m, m}, {m, height - m}, {width - m, height - m}};
+            for (float[] corner : corners) {
+                Path diamond = new Path();
+                diamond.moveTo(corner[0], corner[1] - 3 * dp);
+                diamond.lineTo(corner[0] + 3 * dp, corner[1]);
+                diamond.lineTo(corner[0], corner[1] + 3 * dp);
+                diamond.lineTo(corner[0] - 3 * dp, corner[1]);
+                diamond.close();
+                canvas.drawPath(diamond, paint);
+            }
+
+            // The next prayer.
+            float base = horizon + radius * 0.78f;
+            WidgetData.Entry next = data == null ? null : data.next(now);
+            if (next != null) {
+                text(canvas, next.name.toUpperCase(Locale.getDefault()), semibold, 14 * dp, 0.4f, alpha(IVORY, 0.62f), cx, base, width * 0.8f);
+                text(canvas, data.format(next.time), light, 78 * dp, 0.01f, accent, cx, base + 76 * dp, width * 0.8f);
+                long minutes = Math.max(0, (next.time - now) / 60_000L);
+                JSONObject labels = json == null ? null : json.optJSONObject("labels");
+                String until = minutes >= 60
+                    ? (labels == null ? "in {h} h {m} min" : labels.optString("hours", "in {h} h {m} min"))
+                        .replace("{h}", String.valueOf(minutes / 60)).replace("{m}", String.valueOf(minutes % 60))
+                    : (labels == null ? "in {m} min" : labels.optString("minutes", "in {m} min")).replace("{m}", String.valueOf(minutes));
+                text(canvas, until, italic, 18 * dp, 0.02f, alpha(IVORY, 0.7f), cx, base + 108 * dp, width * 0.8f);
+            }
+
+            // An ornament between two rules, then the place and the Hijri date.
+            float ornamentY = height - 116 * dp;
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(hair);
+            paint.setColor(alpha(accent, 0.5f));
+            star8(canvas, cx, ornamentY, 8 * dp);
+            paint.setColor(alpha(accent, 0.3f));
+            canvas.drawLine(cx - 44 * dp, ornamentY, cx - 16 * dp, ornamentY, paint);
+            canvas.drawLine(cx + 16 * dp, ornamentY, cx + 44 * dp, ornamentY, paint);
+            if (data != null) {
+                text(canvas, data.location.toUpperCase(Locale.getDefault()), medium, 12 * dp, 0.34f, alpha(IVORY, 0.6f), cx, height - 86 * dp, width * 0.8f);
+                String hijri = "";
+                try {
+                    JSONObject today = json.getJSONObject("hijri").getJSONObject(dayKey(data, now));
+                    hijri = today.getString("date") + " " + today.getString("month") + " " + today.getString("year");
+                } catch (Exception missing) {
+                    // No Hijri line.
+                }
+                if (!hijri.isEmpty()) text(canvas, hijri, italic, 15 * dp, 0.02f, alpha(IVORY, 0.55f), cx, height - 64 * dp, width * 0.8f);
+            }
+            paint.setLetterSpacing(0f);
+            paint.setTypeface(Typeface.DEFAULT);
         }
     }
 }

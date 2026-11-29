@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Orbit widgets</title>
+<!-- An approximation of the Android widgets (res/layout/widget_*.xml) for review; open through the dev server. -->
+<style>
+  @font-face { font-family: "Orbit Cormorant"; src: url(/fonts/CormorantGaramond.ttf); font-weight: 300 700; }
+  @font-face { font-family: "Orbit Cormorant"; src: url(/fonts/CormorantGaramond-Italic.ttf); font-weight: 300 700; font-style: italic; }
+  :root { --ivory: #f2ecde; --accent: #e3bd72; --accent-light: #f3d79a; }
+  body { margin: 0; background: radial-gradient(120% 80% at 50% 0%, #2a2f3d, #0c0d12 70%); font-family: "Orbit Cormorant", serif; color: var(--ivory); }
+  header { text-align: center; padding: 26px 16px 6px; letter-spacing: .3em; text-transform: uppercase; font-size: 13px; color: #8f897c; }
+  .screen { display: grid; grid-template-columns: repeat(4, 90px); grid-auto-rows: 90px; gap: 14px; width: max-content; margin: 18px auto 40px; }
+  .w { position: relative; border-radius: 24px; overflow: hidden; box-shadow: 0 14px 30px -14px rgba(0,0,0,.8); }
+  .w::after { content: ""; position: absolute; inset: 7px; border: 0.8px solid rgba(227,189,114,.22); border-radius: 18px; pointer-events: none; }
+  .night { background: linear-gradient(#090c16, #171c2e); }
+  .day { background: linear-gradient(#1a2436, #415264); }
+  .golden { background: linear-gradient(#1c1e2c, #5c483a); }
+  .label { font-weight: 600; letter-spacing: .26em; font-size: 10px; color: rgba(242,236,222,.62); text-transform: uppercase; }
+  .prayer { grid-column: span 4; grid-row: span 2; padding: 18px 22px 16px; display: flex; flex-direction: column; }
+  .prayer .top { display: flex; align-items: baseline; justify-content: space-between; }
+  .prayer .name { font-weight: 500; font-size: 26px; }
+  .prayer .time { font-weight: 300; font-size: 38px; line-height: 1; }
+  .prayer .count { color: var(--accent); font-size: 14px; display: flex; justify-content: space-between; }
+  .prayer .count span:last-child { color: rgba(242,236,222,.7); font-size: 13px; }
+  .rule { height: .7px; background: rgba(227,189,114,.18); margin-top: 10px; }
+  .row { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 8px; text-align: center; }
+  .row b { display: block; font-weight: 600; font-size: 11px; letter-spacing: .08em; color: rgba(242,236,222,.6); }
+  .row i { display: block; font-style: normal; font-weight: 500; font-size: 16px; color: rgba(242,236,222,.85); }
+  .row .next b, .row .next i { color: var(--accent); }
+  .ring { grid-column: span 2; grid-row: span 2; display: grid; place-items: center; }
+  .ring svg { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); }
+  .ring .c { text-align: center; position: relative; }
+  .ring .t { font-weight: 300; font-size: 30px; line-height: 1; }
+  .ring .k { color: var(--accent-light); font-size: 12px; }
+  .hijri { grid-column: span 2; grid-row: span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .hijri .d { font-weight: 300; font-size: 52px; line-height: 1; color: var(--accent); margin-bottom: 8px; }
+  .hijri .m { font-weight: 500; font-size: 17px; }
+  .hijri .r { width: 28px; height: .7px; background: rgba(227,189,114,.33); margin: 8px 0 6px; }
+  .hijri .g { font-size: 12px; color: rgba(242,236,222,.6); }
+  .sky { grid-column: span 4; grid-row: span 2; }
+  .sky .text { position: absolute; left: 22px; right: 22px; top: 18px; }
+  .sky .top { display: flex; align-items: baseline; justify-content: space-between; }
+  .sky .name { font-weight: 500; font-size: 24px; }
+  .sky .time { font-weight: 300; font-size: 32px; line-height: 1; }
+  .sky .k { color: var(--accent-light); font-size: 13px; }
+  .sky svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  figcaption { grid-column: span 4; text-align: center; font-style: italic; color: #a39d90; font-size: 15px; margin-top: -6px; }
+</style>
+</head>
+<body>
+<header>Orbit · home-screen widgets · Sand palette</header>
+<div class="screen">
+  <div class="w prayer night">
+    <div class="label">Next prayer &nbsp;·&nbsp; Amsterdam</div>
+    <div class="top"><span class="name">Fajr</span><span class="time">06:21</span></div>
+    <div class="count"><span>in 7:38:12</span><span>Jamāʿah 06:41</span></div>
+    <div class="rule"></div>
+    <div class="row">
+      <div class="next"><b>FAJR</b><i>06:21</i></div><div><b>DHUHR</b><i>12:30</i></div><div><b>ASR</b><i>14:13</i></div><div><b>MAGHRIB</b><i>16:32</i></div><div><b>ISHA</b><i>18:29</i></div>
+    </div>
+  </div>
+
+  <div class="w ring day">
+    <svg viewBox="0 0 220 220">
+      <circle cx="110" cy="110" r="88" fill="none" stroke="rgba(227,189,114,.27)" stroke-width="1.6" />
+      <circle cx="110" cy="110" r="74" fill="none" stroke="rgba(227,189,114,.15)" stroke-width="1.6" />
+      <g stroke="rgba(227,189,114,.31)" stroke-width="1.6"></g>
+      <path d="M110 22 A88 88 0 1 1 26 135" fill="none" stroke="#e3bd72" stroke-width="4" stroke-linecap="round" />
+      <circle cx="26" cy="135" r="18" fill="rgba(250,236,205,.25)" /><circle cx="26" cy="135" r="5.5" fill="#fcf4e2" />
+    </svg>
+    <div class="c"><div class="label">Asr</div><div class="t">14:13</div><div class="k">0:42:10</div></div>
+  </div>
+
+  <div class="w hijri night">
+    <div class="d">19</div>
+    <div class="m">Jumada al-Akhirah</div>
+    <div class="label">1448 AH</div>
+    <div class="r"></div>
+    <div class="g">Sunday 29 November</div>
+  </div>
+
+  <div class="w sky golden">
+    <svg viewBox="0 0 560 250" preserveAspectRatio="none">
+      <defs><linearGradient id="h" x1="0" x2="1"><stop offset="0" stop-color="rgba(242,236,222,0)" /><stop offset=".5" stop-color="rgba(242,236,222,.27)" /><stop offset="1" stop-color="rgba(242,236,222,0)" /></linearGradient>
+      <radialGradient id="g"><stop offset="0" stop-color="rgba(250,236,205,.43)" /><stop offset="1" stop-color="rgba(250,236,205,0)" /></radialGradient></defs>
+      <line x1="22" y1="200" x2="538" y2="200" stroke="url(#h)" stroke-width="1.4" />
+      <path d="M56 200 A224 125 0 0 1 504 200" fill="none" stroke="rgba(227,189,114,.35)" stroke-width="1.4" />
+      <path d="M56 200 A224 125 0 0 1 466 130" fill="none" stroke="rgba(227,189,114,.78)" stroke-width="2.4" stroke-linecap="round" />
+      <line x1="280" y1="68" x2="280" y2="82" stroke="rgba(227,189,114,.75)" stroke-width="1.6" />
+      <text x="280" y="105" text-anchor="middle" font-family="Orbit Cormorant" font-style="italic" font-size="19" fill="rgba(242,236,222,.47)">Dhuhr</text>
+      <line x1="380" y1="88" x2="380" y2="102" stroke="rgba(227,189,114,.75)" stroke-width="1.6" />
+      <text x="380" y="125" text-anchor="middle" font-family="Orbit Cormorant" font-style="italic" font-size="19" fill="rgba(242,236,222,.47)">Asr</text>
+      <circle cx="466" cy="130" r="30" fill="url(#g)" /><circle cx="466" cy="130" r="6.5" fill="#fcf4e2" />
+      <text x="28" y="236" font-family="Orbit Cormorant" font-style="italic" font-size="19" fill="rgba(242,236,222,.6)">08:25</text>
+      <text x="532" y="236" text-anchor="end" font-family="Orbit Cormorant" font-style="italic" font-size="19" fill="rgba(242,236,222,.6)">16:32</text>
+    </svg>
+    <div class="text">
+      <div class="label">Next prayer &nbsp;·&nbsp; Amsterdam</div>
+      <div class="top"><span class="name">Maghrib</span><span class="time">16:32</span></div>
+      <div class="k">in 0:27:44</div>
+    </div>
+  </div>
+  <figcaption>Prayer times (night) · Ring (day) · Hijri date · Sky (golden hour)</figcaption>
+</div>
+<script>
+  // Twelve marks on the ring, as drawn in RingWidgetProvider.
+  const g = document.querySelector('.ring svg g');
+  for (let i = 0; i < 12; i++) {
+    const a = (i * 30 - 90) * Math.PI / 180;
+    const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    l.setAttribute('x1', 110 + Math.cos(a) * 77); l.setAttribute('y1', 110 + Math.sin(a) * 77);
+    l.setAttribute('x2', 110 + Math.cos(a) * 85); l.setAttribute('y2', 110 + Math.sin(a) * 85);
+    g.append(l);
+  }
+</script>
+</body>
+</html>

@@ -16,9 +16,7 @@
 
 .orbit-tabbar {
   padding-bottom: env(safe-area-inset-bottom);
-  background: color-mix(in srgb, var(--o-surface) 90%, transparent);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: color-mix(in srgb, var(--o-surface) 97%, transparent);
 }
 
 .orbit-app details > summary {

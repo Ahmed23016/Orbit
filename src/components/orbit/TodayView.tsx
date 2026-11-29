@@ -235,9 +235,9 @@ export function TodayView({
       ) : null}
       <header className="pt-1">
         <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 truncate text-sm font-medium text-o-accent">
+          <p className="line-clamp-2 min-w-0 text-sm leading-snug font-medium text-o-accent">
             {formatHijri(hijri)}
-            {afterMaghrib ? <span className="font-normal text-o-faint"> · {t("from Maghrib")}</span> : null}
+            {afterMaghrib ? <span className="text-xs font-normal whitespace-nowrap text-o-faint"> · {t("from Maghrib")}</span> : null}
           </p>
           <button
             type="button"
@@ -260,7 +260,7 @@ export function TodayView({
             onPointerLeave={() => window.clearTimeout(holdTimer.current)}
             onContextMenu={(event) => onNextPlace && event.preventDefault()}
             title={onNextPlace ? t("Hold to switch saved place") : undefined}
-            className="flex h-8 max-w-[50%] shrink-0 items-center gap-1.5 rounded-full border border-o-line bg-o-surface/80 pe-2 ps-2.5 text-[0.8125rem] text-o-text backdrop-blur transition active:scale-[0.97]"
+            className="flex h-8 max-w-[50%] shrink-0 items-center gap-1.5 rounded-full border border-o-line bg-o-surface pe-2 ps-2.5 text-[0.8125rem] text-o-text transition active:scale-[0.97]"
           >
             {isLocating ? (
               <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-o-accent" />

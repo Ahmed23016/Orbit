@@ -6,7 +6,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.DashPathEffect;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -104,23 +104,25 @@ public class SkyWidgetProvider extends AppWidgetProvider {
         views.setInt(R.id.sky_root, "setBackgroundResource", WidgetData.backgroundFor(phase));
         views.setTextViewText(
             R.id.sky_label,
-            ("sunrise".equals(next.key) ? "FAJR ENDS" : "NEXT")
-                + (data.location.isEmpty() ? "" : " · " + data.location.toUpperCase(java.util.Locale.getDefault()))
+            ("sunrise".equals(next.key) ? WidgetData.label(context, "fajrEnds", "Fajr ends") : WidgetData.label(context, "next", "Next prayer"))
+                .toUpperCase(java.util.Locale.getDefault())
+                + (data.location.isEmpty() ? "" : "  ·  " + data.location.toUpperCase(java.util.Locale.getDefault()))
         );
         views.setTextViewText(R.id.sky_name, next.name);
         views.setTextViewText(R.id.sky_time, data.format(next.time));
-        views.setChronometer(R.id.sky_countdown, SystemClock.elapsedRealtime() + (next.time - now), "in %s", true);
+        views.setChronometer(R.id.sky_countdown, SystemClock.elapsedRealtime() + (next.time - now), WidgetData.label(context, "countdown", "in %s"), true);
         views.setChronometerCountDown(R.id.sky_countdown, true);
         views.setViewVisibility(R.id.sky_countdown, View.VISIBLE);
-        views.setImageViewBitmap(R.id.sky_image, drawSky(data, now, phase));
+        views.setImageViewBitmap(R.id.sky_image, drawSky(data, now, phase, WidgetData.accent(context), WidgetData.serifItalic(context)));
         return views;
     }
 
     /** Today's sun arc (or tonight's moon arc) with the body at its current position. */
-    private static Bitmap drawSky(WidgetData data, long now, String phase) {
+    private static Bitmap drawSky(WidgetData data, long now, String phase, int accent, android.graphics.Typeface italic) {
         Bitmap bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        int ar = Color.red(accent), ag = Color.green(accent), ab = Color.blue(accent);
 
         String today = data.dayKey(now);
         String tomorrow = data.dayKey(now + 86400000L);
@@ -137,88 +139,94 @@ public class SkyWidgetProvider extends AppWidgetProvider {
         if (day) {
             start = sunrise.time;
             end = maghrib.time;
-            startLabel = "Sunrise " + data.format(sunrise.time);
-            endLabel = "Maghrib " + data.format(maghrib.time);
+            startLabel = data.format(sunrise.time);
+            endLabel = data.format(maghrib.time);
             markerKeys = new String[][] {{today, "dhuhr"}, {today, "asr"}};
         } else if (now < sunrise.time) {
             start = maghrib.time - 86400000L; // yesterday's sunset, near enough
             end = sunrise.time;
-            startLabel = "Maghrib";
-            endLabel = "Sunrise " + data.format(sunrise.time);
+            startLabel = maghrib.name;
+            endLabel = data.format(sunrise.time);
             markerKeys = new String[][] {{today, "fajr"}};
         } else {
             WidgetData.Entry nextSunrise = data.find(tomorrow, "sunrise");
             start = maghrib.time;
             end = nextSunrise != null ? nextSunrise.time : maghrib.time + 12 * 3600000L;
-            startLabel = "Maghrib " + data.format(maghrib.time);
-            endLabel = nextSunrise != null ? "Sunrise " + data.format(nextSunrise.time) : "Sunrise";
+            startLabel = data.format(maghrib.time);
+            endLabel = nextSunrise != null ? data.format(nextSunrise.time) : sunrise.name;
             markerKeys = new String[][] {{today, "isha"}, {tomorrow, "fajr"}};
         }
         float t = Math.max(0f, Math.min(1f, (now - start) / (float) (end - start)));
 
-        // Stars on dark skies.
+        // A few fine stars on dark skies.
         if (!day && ("night".equals(phase) || "dusk".equals(phase) || "dawn".equals(phase))) {
-            paint.setColor(Color.argb(150, 255, 255, 255));
-            for (float[] star : STARS) canvas.drawCircle(star[0] * W, star[1] * H, 1.8f, paint);
+            paint.setColor(Color.argb(110, 242, 236, 222));
+            for (float[] star : STARS) canvas.drawCircle(star[0] * W, star[1] * H, 1.2f, paint);
         }
 
-        // Horizon.
+        // The horizon, fading at both ends.
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(2f);
-        paint.setColor(Color.argb(60, 255, 255, 255));
+        paint.setStrokeWidth(1.4f);
+        paint.setShader(new LinearGradient(W * 0.04f, 0, W * 0.96f, 0,
+            new int[] {Color.argb(0, 242, 236, 222), Color.argb(70, 242, 236, 222), Color.argb(0, 242, 236, 222)}, null, Shader.TileMode.CLAMP));
         canvas.drawLine(W * 0.04f, BASE, W * 0.96f, BASE, paint);
+        paint.setShader(null);
 
-        // Full arc (dashed), then the part already travelled.
-        paint.setStrokeWidth(3f);
-        paint.setColor(Color.argb(70, 255, 255, 255));
-        paint.setPathEffect(new DashPathEffect(new float[] {4f, 10f}, 0));
+        // The path as a fine line; the part travelled a little stronger.
         paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(1.4f);
+        paint.setColor(Color.argb(day ? 90 : 60, ar, ag, ab));
         canvas.drawPath(arcPath(0f, 1f), paint);
-        paint.setPathEffect(null);
         if (t > 0) {
-            paint.setStrokeWidth(4f);
-            paint.setColor(Color.argb(200, 255, 255, 255));
+            paint.setStrokeWidth(2.4f);
+            paint.setColor(Color.argb(200, ar, ag, ab));
             canvas.drawPath(arcPath(0f, t), paint);
         }
 
-        // Prayer markers along the arc.
-        paint.setStyle(Paint.Style.FILL);
+        // Prayers along the path: a short tick and the name in small italics.
+        paint.setTypeface(italic);
         paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextSize(18f);
+        paint.setTextSize(19f);
         for (String[] key : markerKeys) {
             WidgetData.Entry marker = data.find(key[0], key[1]);
             if (marker == null) continue;
             float mt = (marker.time - start) / (float) (end - start);
             if (mt < 0 || mt > 1) continue;
             float[] p = arcPoint(mt);
-            paint.setColor(Color.argb(mt <= t ? 140 : 230, 255, 255, 255));
-            canvas.drawCircle(p[0], p[1], 5f, paint);
-            if (Math.abs(mt - t) > 0.07f) canvas.drawText(marker.name, p[0], p[1] + 26f, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.6f);
+            paint.setColor(Color.argb(190, ar, ag, ab));
+            canvas.drawLine(p[0], p[1] - 7f, p[0], p[1] + 7f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(mt <= t ? 120 : 190, 242, 236, 222));
+            if (Math.abs(mt - t) > 0.07f) canvas.drawText(marker.name, p[0], p[1] + 30f, paint);
         }
 
-        // The sun or moon, with a soft glow.
+        // The sun: a small ivory point with a soft glow; at night a fine open ring.
         float[] body = arcPoint(t);
-        paint.setShader(new RadialGradient(body[0], body[1], 38f,
-            Color.argb(day ? 170 : 120, 255, 244, 214), Color.TRANSPARENT, Shader.TileMode.CLAMP));
-        canvas.drawCircle(body[0], body[1], 38f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new RadialGradient(body[0], body[1], 30f,
+            Color.argb(day ? 110 : 60, 250, 236, 205), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        canvas.drawCircle(body[0], body[1], 30f, paint);
         paint.setShader(null);
         if (day) {
-            paint.setColor(Color.rgb(255, 244, 207));
-            canvas.drawCircle(body[0], body[1], 13f, paint);
+            paint.setColor(Color.rgb(252, 244, 226));
+            canvas.drawCircle(body[0], body[1], 6.5f, paint);
         } else {
-            paint.setColor(Color.rgb(238, 242, 255));
-            canvas.drawCircle(body[0], body[1], 12f, paint);
-            paint.setColor(Color.argb(90, 0, 0, 0));
-            canvas.drawCircle(body[0] + 6f, body[1] - 4f, 10f, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.6f);
+            paint.setColor(Color.rgb(242, 236, 222));
+            canvas.drawCircle(body[0], body[1], 6.5f, paint);
+            paint.setStyle(Paint.Style.FILL);
         }
 
-        // Ends of the arc.
-        paint.setColor(Color.argb(170, 255, 255, 255));
-        paint.setTextSize(17f);
+        // The ends of the path, in italics.
+        paint.setColor(Color.argb(150, 242, 236, 222));
+        paint.setTextSize(19f);
         paint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(startLabel, W * 0.04f, H - 12f, paint);
+        canvas.drawText(startLabel, W * 0.05f, H - 14f, paint);
         paint.setTextAlign(Paint.Align.RIGHT);
-        canvas.drawText(endLabel, W * 0.96f, H - 12f, paint);
+        canvas.drawText(endLabel, W * 0.95f, H - 14f, paint);
         return bitmap;
     }
 }

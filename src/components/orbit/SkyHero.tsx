@@ -180,7 +180,7 @@ export function SkyHero({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <div className="inline-flex h-7 items-center rounded-full bg-white/15 px-3 text-sm font-medium tabular-nums backdrop-blur-sm">
+        <div className="inline-flex h-7 items-center rounded-full bg-white/15 px-3 text-sm font-medium tabular-nums">
           {t("in")}{" "}
           {/* Re-keyed each minute so the number eases in when it changes. */}
           <span key={Math.floor((next.time.getTime() - now.getTime()) / 60000)} className="orbit-tick ms-1">

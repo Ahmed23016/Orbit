@@ -142,6 +142,7 @@ export function useAlertSync({
     zakatHawl,
     qiblaSunReminder,
     palette,
+    wallpaperDim,
   } = settings;
 
   // Eclipses visible from here in the coming year: a reminder the evening before (only when prayer
@@ -212,11 +213,11 @@ export function useAlertSync({
       hijriMethod,
       hijriAdjustment,
     };
-    void syncWidget({ ...input, accent: paletteFor(palette).dark.accent });
+    void syncWidget({ ...input, accent: paletteFor(palette).dark.accent, wallpaperDim });
     void syncAutoSilent({ ...input, settings: autoSilent });
     // `language` changes the Hijri month names the widget shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calc, timeZone, hour12, label, jamaah, autoSilent, hijriMethod, hijriAdjustment, language, palette]);
+  }, [calc, timeZone, hour12, label, jamaah, autoSilent, hijriMethod, hijriAdjustment, language, palette, wallpaperDim]);
   useForegroundSync(isReady, syncAndroid);
 
   return syncAlerts;

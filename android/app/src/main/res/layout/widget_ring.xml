@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Small 2×2 widget: a ring that fills toward the next prayer. -->
+<!-- Small 2×2 widget: fine rings that fill toward the next prayer. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/ring_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
-    android:padding="6dp">
+    android:padding="8dp">
 
     <ImageView
         android:id="@+id/ring_image"
@@ -23,28 +23,28 @@
 
         <TextView
             android:id="@+id/ring_name"
+            style="@style/OrbitWidgetLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
             android:maxLines="1"
-            android:text="Orbit"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp" />
+            android:text="ORBIT" />
 
         <TextView
             android:id="@+id/ring_time"
+            style="@style/OrbitWidgetSerif"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
+            android:fontVariationSettings="'wght' 300"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:textColor="#FFFFFF"
-            android:textSize="22sp" />
+            android:textSize="30sp" />
 
         <Chronometer
             android:id="@+id/ring_countdown"
+            style="@style/OrbitWidgetSerif"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="#FFF3D79A"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 </FrameLayout>

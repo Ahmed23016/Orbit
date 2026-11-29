@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Today's Hijri date, set like a page of an almanac. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/hijri_root"
     android:layout_width="match_parent"
@@ -6,39 +7,48 @@
     android:background="@drawable/widget_background"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="14dp">
 
     <TextView
         android:id="@+id/hijri_day"
+        style="@style/OrbitWidgetSerif"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="sans-serif-medium"
+        android:fontVariationSettings="'wght' 300"
         android:includeFontPadding="false"
+        android:layout_marginBottom="8dp"
         android:textColor="#FFE3BD72"
-        android:textSize="40sp" />
+        android:textSize="52sp" />
 
     <TextView
         android:id="@+id/hijri_month"
+        style="@style/OrbitWidgetSerif"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:fontVariationSettings="'wght' 500"
         android:maxLines="1"
-        android:textColor="#FFFFFFFF"
-        android:textSize="15sp" />
+        android:textSize="17sp" />
 
     <TextView
         android:id="@+id/hijri_year"
+        style="@style/OrbitWidgetLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:maxLines="1"
-        android:textColor="#B3FFFFFF"
-        android:textSize="12sp" />
+        android:maxLines="1" />
+
+    <View
+        android:layout_width="28dp"
+        android:layout_height="0.7dp"
+        android:layout_marginTop="8dp"
+        android:background="#55E3BD72" />
 
     <TextView
         android:id="@+id/hijri_gregorian"
+        style="@style/OrbitWidgetSerif"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:maxLines="1"
-        android:textColor="#80FFFFFF"
-        android:textSize="11sp" />
+        android:textColor="#99F2ECDE"
+        android:textSize="12sp" />
 </LinearLayout>

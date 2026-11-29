@@ -123,8 +123,9 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
 
             views.setTextViewText(
                 R.id.widget_label,
-                ("sunrise".equals(next.key) ? "FAJR ENDS" : "NEXT PRAYER")
-                    + (location.isEmpty() ? "" : " · " + location.toUpperCase(Locale.getDefault()))
+                ("sunrise".equals(next.key) ? WidgetData.label(context, "fajrEnds", "Fajr ends") : WidgetData.label(context, "next", "Next prayer"))
+                    .toUpperCase(Locale.getDefault())
+                    + (location.isEmpty() ? "" : "  ·  " + location.toUpperCase(Locale.getDefault()))
             );
             WidgetData shared = WidgetData.load(context);
             views.setInt(
@@ -137,14 +138,14 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
             views.setChronometer(
                 R.id.widget_countdown,
                 SystemClock.elapsedRealtime() + (next.time - now),
-                "in %s",
+                WidgetData.label(context, "countdown", "in %s"),
                 true
             );
             views.setChronometerCountDown(R.id.widget_countdown, true);
             views.setViewVisibility(R.id.widget_countdown, View.VISIBLE);
 
             if (next.jamaah > 0) {
-                views.setTextViewText(R.id.widget_jamaah, "Jamāʿah " + format.format(new Date(next.jamaah)));
+                views.setTextViewText(R.id.widget_jamaah, WidgetData.label(context, "jamaah", "Jamāʿah") + " " + format.format(new Date(next.jamaah)));
                 views.setViewVisibility(R.id.widget_jamaah, View.VISIBLE);
             } else {
                 views.setViewVisibility(R.id.widget_jamaah, View.GONE);
@@ -154,11 +155,11 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
             int column = 0;
             for (Entry entry : entries) {
                 if (!entry.day.equals(next.day) || "sunrise".equals(entry.key) || column >= 5) continue;
-                views.setTextViewText(COLUMN_NAMES[column], entry.name);
+                views.setTextViewText(COLUMN_NAMES[column], entry.name.toUpperCase(Locale.getDefault()));
                 views.setTextViewText(COLUMN_TIMES[column], format.format(new Date(entry.time)));
                 boolean isNext = entry.time == next.time;
-                int color = isNext ? accent : 0xCCFFFFFF;
-                views.setTextColor(COLUMN_NAMES[column], isNext ? accent : 0x99FFFFFF);
+                int color = isNext ? accent : 0xD9F2ECDE;
+                views.setTextColor(COLUMN_NAMES[column], isNext ? accent : 0x99F2ECDE);
                 views.setTextColor(COLUMN_TIMES[column], color);
                 column++;
             }

@@ -50,6 +50,8 @@ type SyncInput = {
   hijriAdjustment?: number;
   /** The palette's accent, for the widgets' highlights. */
   accent?: string;
+  /** Live wallpaper darkness, 0–0.75. */
+  wallpaperDim?: number;
 };
 
 /** Hands the next three weeks of times to the home-screen widget, which picks the next one itself. */
@@ -63,6 +65,7 @@ export async function syncWidget({
   hijriMethod = "ummalqura",
   hijriAdjustment = 0,
   accent = "#e3bd72",
+  wallpaperDim = 0,
 }: SyncInput) {
   if (!supportsNativeExtras()) return;
 
@@ -98,7 +101,25 @@ export async function syncWidget({
 
   try {
     await OrbitNative.updateWidget({
-      data: JSON.stringify({ location: locationLabel, timeZone, hour12, prayers, hijri, accent }),
+      data: JSON.stringify({
+        location: locationLabel,
+        timeZone,
+        hour12,
+        prayers,
+        hijri,
+        accent,
+        dim: wallpaperDim,
+        // Wording for the live wallpaper's countdown, in the app's language.
+        labels: {
+          hours: t("in {h} h {m} min"),
+          minutes: t("in {m} min"),
+          next: t("Next prayer"),
+          fajrEnds: t("Fajr ends"),
+          jamaah: t("Jamāʿah"),
+          // Android's live countdown fills %s with the time left.
+          countdown: t("in {time}", { time: "%s" }),
+        },
+      }),
     });
   } catch (error) {
     // The widget is optional.

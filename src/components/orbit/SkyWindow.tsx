@@ -113,6 +113,9 @@ type Scene = {
   sunPath: Array<{ az: number; alt: number }>;
   aligned: boolean;
   southern: boolean;
+  /** Following the phone, or being dragged: draw every frame. */
+  live: boolean;
+  dragging: boolean;
 };
 
 export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distanceKm }: SkyWindowProps) {
@@ -167,11 +170,13 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
     sunPath,
     aligned,
     southern: latitude < 0,
+    live: false,
+    dragging: false,
   });
 
   // Keep the drawing loop's snapshot current without re-creating it.
   useEffect(() => {
-    Object.assign(scene.current, { qibla, distanceKm, sun, moon, sunPath, aligned, camera, southern: latitude < 0 });
+    Object.assign(scene.current, { qibla, distanceKm, sun, moon, sunPath, aligned, camera, southern: latitude < 0, live: liveHeading !== null });
     if (liveHeading !== null) scene.current.target = liveHeading;
     if (camera && cameraOrientation) scene.current.centerAlt = cameraOrientation.elevation;
   });
@@ -225,6 +230,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
 
     let frame = 0;
     let visible = true;
+    let lastDraw = -Infinity;
     // Only animate while the window is on screen; it's heavy and often scrolled away.
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
@@ -238,6 +244,13 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
         return;
       }
       const s = scene.current;
+      // At rest nothing moves but the time of day: redraw once a second instead of 60 times.
+      const active = s.camera || s.live || s.dragging || Math.abs(shortestAngleDelta(s.view, s.target)) > 0.05;
+      if (!active && time - lastDraw < 1000) {
+        frame = requestAnimationFrame(draw);
+        return;
+      }
+      lastDraw = time;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
@@ -256,7 +269,8 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
       const px = (az: number) => w / 2 + shortestAngleDelta(s.view, az) * ppd;
       const py = (alt: number) => horizonY - alt * ppd;
       const onScreen = (az: number) => Math.abs(shortestAngleDelta(s.view, az)) < fov / 2 + 6;
-      const t = time / 1000;
+      // Twinkle and pulse only while moving, so a still frame looks calm rather than frozen mid-blink.
+      const t = active ? time / 1000 : 0;
       const colors = skyColors(s.sun.altitude);
       const darkness = Math.max(0, Math.min(1, (-s.sun.altitude - 5) / 11));
       const sunX = px(s.sun.azimuth);
@@ -538,6 +552,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
     if (camera) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { x: event.clientX, y: event.clientY, view: scene.current.target, alt: scene.current.centerAlt };
+    scene.current.dragging = true;
     setLive(false);
   };
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -550,6 +565,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
   };
   const onPointerUp = () => {
     drag.current = null;
+    scene.current.dragging = false;
   };
 
   const jumpTo = (azimuth: number, altitude?: number) => {
@@ -598,7 +614,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
         <canvas
           ref={canvasRef}
           className={cn(
-            "absolute inset-0 block h-full w-full touch-none",
+            "absolute inset-0 block h-full w-full touch-pan-y",
             camera ? "" : "cursor-grab active:cursor-grabbing"
           )}
           onPointerDown={onPointerDown}

@@ -69,7 +69,7 @@ public class RingWidgetProvider extends AppWidgetProvider {
         }
 
         views.setInt(R.id.ring_root, "setBackgroundResource", WidgetData.backgroundFor(data.phase(now)));
-        views.setTextViewText(R.id.ring_name, next.name);
+        views.setTextViewText(R.id.ring_name, next.name.toUpperCase(java.util.Locale.getDefault()));
         views.setTextViewText(R.id.ring_time, data.format(next.time));
         views.setChronometer(R.id.ring_countdown, SystemClock.elapsedRealtime() + (next.time - now), null, true);
         views.setChronometerCountDown(R.id.ring_countdown, true);
@@ -88,27 +88,43 @@ public class RingWidgetProvider extends AppWidgetProvider {
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        float stroke = 18f;
-        float inset = stroke / 2f + 16f;
-        RectF oval = new RectF(inset, inset, SIZE - inset, SIZE - inset);
+        int ar = Color.red(accent), ag = Color.green(accent), ab = Color.blue(accent);
+        float cx = SIZE / 2f;
+        float outer = SIZE / 2f - 22f;
+        float inner = outer - 14f;
 
-        paint.setStrokeWidth(stroke);
-        paint.setColor(Color.argb(45, 255, 255, 255));
-        canvas.drawArc(oval, 0, 360, false, paint);
+        // Two fine rings, like the wallpaper's sun path.
+        paint.setStrokeWidth(1.6f);
+        paint.setColor(Color.argb(70, ar, ag, ab));
+        canvas.drawCircle(cx, cx, outer, paint);
+        paint.setColor(Color.argb(38, ar, ag, ab));
+        canvas.drawCircle(cx, cx, inner, paint);
+
+        // Twelve marks between them.
+        paint.setColor(Color.argb(80, ar, ag, ab));
+        for (int i = 0; i < 12; i++) {
+            double a = Math.toRadians(i * 30 - 90);
+            canvas.drawLine((float) (cx + Math.cos(a) * (inner + 3)), (float) (cx + Math.sin(a) * (inner + 3)),
+                (float) (cx + Math.cos(a) * (outer - 3)), (float) (cx + Math.sin(a) * (outer - 3)), paint);
+        }
 
         if (progress > 0.005f) {
+            // The time passed: a slender arc on the outer ring.
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(4f);
             paint.setColor(accent);
-            canvas.drawArc(oval, -90, 360 * progress, false, paint);
+            canvas.drawArc(new RectF(cx - outer, cx - outer, cx + outer, cx + outer), -90, 360 * progress, false, paint);
 
-            // A bright dot at the leading edge.
+            // A small ivory point at its end, with a soft glow.
             double angle = Math.toRadians(-90 + 360 * progress);
-            float r = (SIZE - 2 * inset) / 2f;
-            float x = (float) (SIZE / 2f + r * Math.cos(angle));
-            float y = (float) (SIZE / 2f + r * Math.sin(angle));
+            float x = (float) (cx + outer * Math.cos(angle));
+            float y = (float) (cx + outer * Math.sin(angle));
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.rgb(255, 244, 214));
-            canvas.drawCircle(x, y, stroke * 0.55f, paint);
+            paint.setShader(new android.graphics.RadialGradient(x, y, 20f, Color.argb(110, 250, 236, 205), Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawCircle(x, y, 20f, paint);
+            paint.setShader(null);
+            paint.setColor(Color.rgb(252, 244, 226));
+            canvas.drawCircle(x, y, 5.5f, paint);
         }
         return bitmap;
     }
