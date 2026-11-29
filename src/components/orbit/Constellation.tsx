@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { FARD_KEYS, dayKey, getMonthDays, type FardKey } from "@/lib/orbit/schedule";
 import { formatDay } from "@/lib/orbit/time";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 
 type ConstellationProps = {
   month: Date;
@@ -81,8 +81,8 @@ export function Constellation({
         </button>
         <div className="text-center">
           <div className="text-sm font-semibold">{formatDay(month, { month: "long", year: "numeric" })}</div>
-          <div className="text-[11px] text-white/60 tabular-nums">
-            {fullDays}{" "}{t("bright")}{" "}{fullDays === 1 ? t("star") : t("stars")} · {percent}{t("% prayed")}
+          <div className="text-[0.6875rem] text-white/60 tabular-nums">
+            {tn("{n} bright star", "{n} bright stars", fullDays)} · {percent}{t("% prayed")}
           </div>
         </div>
         <button
@@ -161,7 +161,7 @@ export function Constellation({
         })}
       </svg>
 
-      <p className="px-4 pb-3 text-center text-[11px] text-white/55">
+      <p className="px-4 pb-3 text-center text-[0.6875rem] text-white/55">
         {t("Every day you pray all five lights a star. Unbroken days join into a constellation.")}
       </p>
     </div>

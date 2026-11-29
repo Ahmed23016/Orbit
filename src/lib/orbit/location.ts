@@ -4,11 +4,11 @@ import {
   type PermissionStatus,
   type PositionOptions,
 } from "@capacitor/geolocation";
+import { t } from "@/lib/i18n";
 
 const timeZoneCache = new Map<string, string>();
-const inFlightTimeZoneRequests = new Map<string, Promise<string>>();
 
-const TIME_ZONE_TIMEOUT_MS = 3500;
+const GEOCODE_TIMEOUT_MS = 3500;
 const DEFAULT_GEOLOCATION_OPTIONS: PositionOptions = {
   enableHighAccuracy: false,
   timeout: 8000,
@@ -129,73 +129,43 @@ export function getLocationErrorMessage(error: unknown) {
   const locationError = error as Error & { code?: number | string; message?: string };
 
   if (locationError.code === 1 || locationError.code === "OS-PLUG-GLOC-0003") {
-    return "Location permission was denied.";
+    return t("Location permission was denied.");
   }
 
   if (locationError.code === 2 || locationError.code === "OS-PLUG-GLOC-0002") {
-    return "Location is unavailable right now.";
+    return t("Location is unavailable right now.");
   }
 
   if (locationError.code === 3) {
-    return "Location request timed out. Try again in a moment.";
+    return t("Location request timed out. Try again in a moment.");
   }
 
   if (
     locationError.code === "OS-PLUG-GLOC-0007" ||
     locationError.code === "OS-PLUG-GLOC-0009"
   ) {
-    return "Location services are turned off on this device.";
+    return t("Location services are turned off on this device.");
   }
 
-  return "Could not get your current location.";
+  return t("Could not get your current location.");
 }
 
+/**
+ * The IANA time zone at a point, worked out on the phone from a bundled boundary map (no network,
+ * so it works offline and the coordinates stay private). Loaded on first use.
+ */
 export async function resolveTimeZone(latitude: number, longitude: number) {
   const cacheKey = `${latitude.toFixed(4)}:${longitude.toFixed(4)}`;
   const cached = timeZoneCache.get(cacheKey);
+  if (cached) return cached;
 
-  if (cached) {
-    return cached;
-  }
-
-  const inFlight = inFlightTimeZoneRequests.get(cacheKey);
-
-  if (inFlight) {
-    return inFlight;
-  }
-
-  const request = (async () => {
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), TIME_ZONE_TIMEOUT_MS);
-
-    try {
-      const response = await fetch(
-        `https://timeapi.io/api/TimeZone/coordinate?latitude=${latitude}&longitude=${longitude}`,
-        {
-          signal: controller.signal,
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Could not resolve time zone");
-      }
-
-      const payload = (await response.json()) as { timeZone?: string };
-
-      if (!payload.timeZone) {
-        throw new Error("No time zone returned");
-      }
-
-      timeZoneCache.set(cacheKey, payload.timeZone);
-      return payload.timeZone;
-    } finally {
-      window.clearTimeout(timeoutId);
-      inFlightTimeZoneRequests.delete(cacheKey);
-    }
-  })();
-
-  inFlightTimeZoneRequests.set(cacheKey, request);
-  return request;
+  const module = await import("@photostructure/tz-lookup");
+  const lookup = (module as unknown as { default?: (lat: number, lng: number) => string }).default ??
+    (module as unknown as (lat: number, lng: number) => string);
+  const timeZone = lookup(latitude, longitude);
+  if (!timeZone) throw new Error("No time zone for these coordinates");
+  timeZoneCache.set(cacheKey, timeZone);
+  return timeZone;
 }
 
 type ReverseGeocodePayload = {
@@ -206,7 +176,7 @@ type ReverseGeocodePayload = {
 /** Best-effort place name (city, town, …) for coordinates. */
 export async function reverseGeocode(latitude: number, longitude: number) {
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), TIME_ZONE_TIMEOUT_MS);
+  const timeoutId = window.setTimeout(() => controller.abort(), GEOCODE_TIMEOUT_MS);
 
   try {
     const params = new URLSearchParams({

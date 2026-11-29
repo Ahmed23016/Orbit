@@ -1,13 +1,30 @@
-import { startTransition, useDeferredValue, useEffect, useMemo, useState } from "react";
-import { BellRing, History, LoaderCircle, LocateFixed, Play, Search, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  BellRing,
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  DatabaseBackup,
+  MapPin,
+  MoonStar,
+  Palette,
+  Play,
+  Search,
+  type LucideIcon,
+} from "lucide-react";
 
+import { LocationSettings } from "@/components/orbit/LocationSettings";
 import {
   BackupSettings,
   ExactAlarmNotice,
+  FeedbackSettings,
   JumuahSettingsPanel,
   MosqueSettings,
   QuietSettings,
   RamadanSettingsPanel,
+  TimetableSettings,
+  TodayScreenSettings,
   TravelSettingsPanel,
 } from "@/components/orbit/ExtraSettings";
 import {
@@ -22,18 +39,11 @@ import {
 import {
   calculationMethods,
   getMethodDefaults,
-  locationPresets,
 } from "@/lib/orbit/constants";
-import { resolveTimeZone } from "@/lib/orbit/location";
 import { resolveHighLatitudeRule } from "@/lib/orbit/prayer";
 import { FARD_KEYS, PRAYER_LABELS } from "@/lib/orbit/schedule";
 import { ALERT_SOUNDS, requestNotificationPermission } from "@/services/prayerNotifications";
 import type { AlertSound, AppSettings, SettingsPatch } from "@/lib/orbit/settings";
-import {
-  formatCoordinate,
-  formatLocationUpdatedAt,
-  formatTimeZoneLabel,
-} from "@/lib/orbit/time";
 import type {
   HijriMethodKey,
   LocationPreset,
@@ -42,6 +52,7 @@ import type {
 } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
+import { useBackHandler } from "@/services/native";
 
 let previewAudio: HTMLAudioElement | null = null;
 
@@ -52,14 +63,6 @@ function playPreview(file: string | null) {
   previewAudio = new Audio(`/sounds/${file}`);
   void previewAudio.play().catch(() => {});
 }
-
-type SearchResult = {
-  id: string;
-  label: string;
-  subtitle: string;
-  latitude: number;
-  longitude: number;
-};
 
 type SettingsViewProps = {
   settings: AppSettings;
@@ -84,150 +87,6 @@ const hijriOptions: Array<{ value: HijriMethodKey; label: string }> = [
   { value: "local", label: "Local sighting" },
   { value: "calculated", label: "Calculated" },
 ];
-
-const inputClass =
-  "h-11 w-full rounded-xl bg-o-surface-2 px-3.5 text-sm text-o-text outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent";
-
-function useCitySearch(query: string) {
-  const [results, setResults] = useState<SearchResult[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const [error, setError] = useState("");
-  const deferredQuery = useDeferredValue(query.trim());
-
-  useEffect(() => {
-    if (deferredQuery.length < 2) {
-      return;
-    }
-
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(async () => {
-      try {
-        setIsSearching(true);
-        setError("");
-
-        const params = new URLSearchParams({
-          q: deferredQuery,
-          format: "jsonv2",
-          limit: "6",
-        });
-        const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          throw new Error("Search request failed");
-        }
-
-        const payload = (await response.json()) as Array<{
-          place_id: number;
-          display_name: string;
-          lat: string;
-          lon: string;
-        }>;
-
-        startTransition(() => {
-          setResults(
-            payload.map((item) => {
-              const [label, ...rest] = item.display_name.split(",");
-              return {
-                id: String(item.place_id),
-                label: label.trim(),
-                subtitle: rest.join(",").trim(),
-                latitude: Number(item.lat),
-                longitude: Number(item.lon),
-              };
-            })
-          );
-          setIsSearching(false);
-        });
-      } catch (searchError) {
-        if ((searchError as Error).name === "AbortError") {
-          return;
-        }
-
-        setResults([]);
-        setIsSearching(false);
-        setError("City search is unavailable right now.");
-      }
-    }, 350);
-
-    return () => {
-      controller.abort();
-      window.clearTimeout(timeoutId);
-    };
-  }, [deferredQuery]);
-
-  return { results: deferredQuery.length >= 2 ? results : [], isSearching, error, setError };
-}
-
-function ManualCoordinates({
-  location,
-  onApply,
-  onError,
-}: {
-  location: LocationPreset;
-  onApply: (location: LocationPreset) => void;
-  onError: (message: string) => void;
-}) {
-  const [lat, setLat] = useState(String(location.latitude));
-  const [lng, setLng] = useState(String(location.longitude));
-  const [isResolving, setIsResolving] = useState(false);
-
-  const apply = async () => {
-    const latitude = Number(lat);
-    const longitude = Number(lng);
-
-    if (!lat.trim() || !lng.trim() || Number.isNaN(latitude) || Number.isNaN(longitude)) {
-      onError("Latitude and longitude need valid numbers.");
-      return;
-    }
-
-    if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-      onError("Latitude must be between -90 and 90, longitude between -180 and 180.");
-      return;
-    }
-
-    try {
-      setIsResolving(true);
-      onError("");
-      const timeZone = await resolveTimeZone(latitude, longitude);
-      onApply({ label: t("Custom coordinates"), latitude, longitude, timeZone });
-    } catch {
-      onError("Could not resolve the time zone for those coordinates.");
-    } finally {
-      setIsResolving(false);
-    }
-  };
-
-  return (
-    <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
-      <input
-        value={lat}
-        onChange={(event) => setLat(event.target.value)}
-        inputMode="decimal"
-        aria-label={t("Latitude")}
-        placeholder={t("Latitude")}
-        className={inputClass}
-      />
-      <input
-        value={lng}
-        onChange={(event) => setLng(event.target.value)}
-        inputMode="decimal"
-        aria-label={t("Longitude")}
-        placeholder={t("Longitude")}
-        className={inputClass}
-      />
-      <button
-        type="button"
-        onClick={() => void apply()}
-        disabled={isResolving}
-        className="h-11 rounded-xl bg-o-text px-4 text-sm font-medium text-o-bg disabled:opacity-60"
-      >
-        {isResolving ? "…" : t("Apply")}
-      </button>
-    </div>
-  );
-}
 
 function AngleField({
   label,
@@ -258,6 +117,149 @@ function AngleField({
   );
 }
 
+type SettingsPage = "location" | "prayer" | "alerts" | "seasons" | "mosque" | "appearance" | "data";
+
+/** The Settings home: grouped entries, each opening its own page, plus search. */
+const SETTINGS_GROUPS: Array<{
+  key: SettingsPage;
+  title: string;
+  hint: string;
+  icon: LucideIcon;
+  /** Names of the settings on that page, for search (English; matched in Arabic too). */
+  keywords: string[];
+}> = [
+  {
+    key: "location",
+    title: "Location & places",
+    hint: "Where times are calculated, saved places, travel",
+    icon: MapPin,
+    keywords: ["Location", "Locate", "Search a city", "Saved places", "Enter coordinates", "Locate on startup", "Travel", "Traveller mode"],
+  },
+  {
+    key: "prayer",
+    title: "Prayer times",
+    hint: "Method, Asr, time format, fine-tuning, Hijri date",
+    icon: Clock3,
+    keywords: ["Calculation method", "Asr", "Time format", "High latitudes", "Fine-tune minutes", "Custom angles", "Hijri date", "Hijri calendar"],
+  },
+  {
+    key: "alerts",
+    title: "Alerts & tracker",
+    hint: "Prayer alerts, sounds, tracker, silence during prayer",
+    icon: BellRing,
+    keywords: ["Prayer alerts", "Remind me", "Prayer tracker", "Adhkār reminders", "Silence during prayer", "Allow on-time alerts"],
+  },
+  {
+    key: "seasons",
+    title: "Ramadan & Jumuʿah",
+    hint: "Ramadan mode, suhoor and iftar, the Friday card",
+    icon: MoonStar,
+    keywords: ["Ramadan mode", "Imsak", "Suhoor reminder", "Iftar alert", "Friday card", "al-Kahf reminder"],
+  },
+  {
+    key: "mosque",
+    title: "Mosque",
+    hint: "Jamāʿah times and your mosque's timetable",
+    icon: Building2,
+    keywords: ["Mosque name", "Jamāʿah times", "Mosque timetable", "Import CSV"],
+  },
+  {
+    key: "appearance",
+    title: "Appearance & language",
+    hint: "Theme, text size, language, Today screen",
+    icon: Palette,
+    keywords: ["Theme", "Text size", "Language", "Today screen", "English meanings"],
+  },
+  {
+    key: "data",
+    title: "Backup & about",
+    hint: "Save or restore your data, send feedback",
+    icon: DatabaseBackup,
+    keywords: ["Backup", "Save backup", "Restore", "Send feedback", "Reset settings"],
+  },
+];
+
+function SettingsHome({
+  onOpen,
+  settings,
+  location,
+}: {
+  onOpen: (page: SettingsPage) => void;
+  settings: AppSettings;
+  location: LocationPreset;
+}) {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const matches = q
+    ? SETTINGS_GROUPS.flatMap((group) =>
+        group.keywords
+          .filter((keyword) => keyword.toLowerCase().includes(q) || t(keyword).toLowerCase().includes(q))
+          .map((keyword) => ({ group, keyword }))
+      )
+    : [];
+  const summary: Partial<Record<SettingsPage, string>> = {
+    location: t(location.label),
+    prayer: t(calculationMethods[settings.prayerMethod].label),
+    alerts: settings.notifications.enabled ? t("Prayer alerts on") : t("Prayer alerts off"),
+    appearance: settings.language === "ar" ? "العربية" : "English",
+  };
+
+  return (
+    <div className="grid gap-4">
+      <label className="flex h-11 items-center gap-2 rounded-2xl border border-o-line bg-o-surface px-3">
+        <Search className="h-4 w-4 shrink-0 text-o-faint" />
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t("Search settings")}
+          aria-label={t("Search settings")}
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-o-faint"
+        />
+      </label>
+
+      {q ? (
+        <Panel className="divide-y divide-o-line overflow-hidden">
+          {matches.length === 0 ? (
+            <p className="px-4 py-3.5 text-sm text-o-muted">{t("No settings match.")}</p>
+          ) : (
+            matches.map(({ group, keyword }) => (
+              <button
+                key={`${group.key}-${keyword}`}
+                type="button"
+                onClick={() => onOpen(group.key)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start transition active:bg-o-surface-2"
+              >
+                <span className="text-sm font-medium">{t(keyword)}</span>
+                <span className="text-xs text-o-muted">{t(group.title)}</span>
+              </button>
+            ))
+          )}
+        </Panel>
+      ) : (
+        <Panel className="divide-y divide-o-line overflow-hidden">
+          {SETTINGS_GROUPS.map(({ key, title, hint, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onOpen(key)}
+              className="flex w-full items-center gap-3 px-4 py-3.5 text-start transition active:bg-o-surface-2"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-o-accent-soft text-o-accent">
+                <Icon className="h-[1.125rem] w-[1.125rem]" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[0.9375rem] font-medium">{t(title)}</span>
+                <span className="block truncate text-xs text-o-muted">{summary[key] ?? t(hint)}</span>
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-o-faint" />
+            </button>
+          ))}
+        </Panel>
+      )}
+    </div>
+  );
+}
+
 export function SettingsView({
   settings,
   location,
@@ -270,17 +272,15 @@ export function SettingsView({
   locationStatusMessage,
   locationErrorMessage,
 }: SettingsViewProps) {
-  const [query, setQuery] = useState("");
-  const [isApplying, setIsApplying] = useState(false);
-  const { results, isSearching, error: searchError, setError: setSearchError } = useCitySearch(query);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [page, setPageState] = useState<SettingsPage | null>(null);
+  const setPage = (next: SettingsPage | null) => {
+    setPageState(next);
+    window.scrollTo({ top: 0 });
+  };
+  useBackHandler(page ? () => setPage(null) : null);
   const [notificationError, setNotificationError] = useState("");
   const notifications = settings.notifications;
-  const recents = settings.recentLocations.filter(
-    (recent) =>
-      recent.label !== location.label ||
-      recent.latitude.toFixed(3) !== location.latitude.toFixed(3)
-  );
 
   const toggleNotifications = async (enabled: boolean) => {
     setNotificationError("");
@@ -305,25 +305,6 @@ export function SettingsView({
     [settings.prayerMethod]
   );
 
-  const selectResult = async (result: SearchResult) => {
-    try {
-      setIsApplying(true);
-      setSearchError("");
-      const timeZone = await resolveTimeZone(result.latitude, result.longitude);
-      onCoordsChange({
-        label: result.label,
-        latitude: result.latitude,
-        longitude: result.longitude,
-        timeZone,
-      });
-      setQuery("");
-    } catch {
-      setSearchError("Could not resolve the time zone for that place.");
-    } finally {
-      setIsApplying(false);
-    }
-  };
-
   const toggleCustomAngles = (enabled: boolean) => {
     if (!enabled) {
       onUpdate({ prayerAdjustments: { enabled: false } });
@@ -343,163 +324,46 @@ export function SettingsView({
     });
   };
 
-  const presets = Object.entries(locationPresets) as [PresetKey, LocationPreset][];
-  const errorMessage = locationErrorMessage || searchError;
-
   return (
     <div className="orbit-fade grid grid-cols-1 gap-6">
-      <header className="pt-1">
-        <h1 className="text-[22px] leading-tight font-semibold tracking-tight">{t("Settings")}</h1>
+      <header className="flex items-center gap-2 pt-1">
+        {page ? (
+          <button
+            type="button"
+            onClick={() => setPage(null)}
+            aria-label={t("Back")}
+            className="-ms-2 grid h-10 w-10 place-items-center rounded-full text-o-muted transition active:bg-o-surface-2"
+          >
+            <ChevronLeft className="h-5 w-5 rtl:rotate-180" />
+          </button>
+        ) : null}
+        <h1 className="text-[1.375rem] leading-tight font-semibold tracking-tight">
+          {page ? t(SETTINGS_GROUPS.find((group) => group.key === page)!.title) : t("Settings")}
+        </h1>
       </header>
 
-      <div>
-        <SectionLabel>{t("Location")}</SectionLabel>
-        <Panel className="divide-y divide-o-line">
-          <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <div className="min-w-0">
-              <div className="truncate text-[15px] font-medium">{t(location.label)}</div>
-              <div className="mt-0.5 truncate text-xs text-o-faint">
-                {formatTimeZoneLabel(location.timeZone)} ·{" "}
-                {formatCoordinate(location.latitude, "lat")},{" "}
-                {formatCoordinate(location.longitude, "lng")}
-              </div>
-              {location.label === "Current location" && settings.lastCurrentLocationAt ? (
-                <div className="mt-0.5 text-xs text-o-faint">
-                  {formatLocationUpdatedAt(settings.lastCurrentLocationAt)}
-                </div>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              onClick={onLocateMe}
-              disabled={isLocating}
-              className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-o-accent px-3.5 text-sm font-medium text-o-on-accent transition active:scale-[0.98] disabled:opacity-70"
-            >
-              {isLocating ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
-              ) : (
-                <LocateFixed className="h-4 w-4" />
-              )}
-              {t("Locate")}
-            </button>
-          </div>
+      {page === null ? <SettingsHome onOpen={setPage} settings={settings} location={location} /> : null}
 
-          <div className="grid gap-3 p-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-o-faint" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("Search a city")}
-                aria-label={t("Search a city")}
-                enterKeyHint="search"
-                className={cn(inputClass, "ps-10", query && "pe-10")}
-              />
-              {query ? (
-                <button
-                  type="button"
-                  aria-label={t("Clear search")}
-                  onClick={() => setQuery("")}
-                  className="absolute top-1/2 end-2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-o-faint"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              ) : null}
-            </div>
+      {page === "location" ? (
+        <>
+      <LocationSettings
+        settings={settings}
+        location={location}
+        onUpdate={onUpdate}
+        onPresetChange={onPresetChange}
+        onCoordsChange={onCoordsChange}
+        onLocateMe={onLocateMe}
+        isLocating={isLocating}
+        locationStatusMessage={locationStatusMessage}
+        locationErrorMessage={locationErrorMessage}
+      />
 
-            {query.trim().length >= 2 ? (
-              <div className="overflow-hidden rounded-xl border border-o-line">
-                {isSearching || isApplying ? (
-                  <div className="flex items-center gap-2 px-3.5 py-3 text-sm text-o-muted">
-                    <LoaderCircle className="h-4 w-4 animate-spin" />
-                    {isApplying ? t("Applying…") : t("Searching…")}
-                  </div>
-                ) : results.length === 0 ? (
-                  <div className="px-3.5 py-3 text-sm text-o-muted">{t("No places found.")}</div>
-                ) : (
-                  <ul className="divide-y divide-o-line">
-                    {results.map((result) => (
-                      <li key={result.id}>
-                        <button
-                          type="button"
-                          onClick={() => void selectResult(result)}
-                          className="w-full px-3.5 py-2.5 text-start transition hover:bg-o-surface-2"
-                        >
-                          <div className="text-sm font-medium">{result.label}</div>
-                          {result.subtitle ? (
-                            <div className="mt-0.5 truncate text-xs text-o-faint">
-                              {result.subtitle}
-                            </div>
-                          ) : null}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ) : (
-              <div className="grid gap-2.5">
-                {recents.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {recents.map((recent) => (
-                      <button
-                        key={`${recent.label}-${recent.latitude}`}
-                        type="button"
-                        onClick={() => onCoordsChange(recent)}
-                        className="flex h-8 max-w-full items-center gap-1.5 rounded-full border border-o-line px-3 text-xs font-medium text-o-text transition hover:bg-o-surface-2"
-                      >
-                        <History className="h-3 w-3 shrink-0 text-o-faint" />
-                        <span className="truncate">{recent.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              <div className="flex flex-wrap gap-2">
-                {presets.map(([key, preset]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => onPresetChange(key)}
-                    className={cn(
-                      "h-8 rounded-full px-3 text-xs font-medium transition",
-                      settings.selectedLocation === key
-                        ? "bg-o-text text-o-bg"
-                        : "bg-o-surface-2 text-o-muted hover:text-o-text"
-                    )}
-                  >
-                    {t(preset.label)}
-                  </button>
-                ))}
-              </div>
-              </div>
-            )}
+      <TravelSettingsPanel settings={settings} onUpdate={onUpdate} current={location} />
+        </>
+      ) : null}
 
-            {locationStatusMessage ? (
-              <div className="text-xs text-o-muted">{locationStatusMessage}</div>
-            ) : null}
-            {errorMessage ? <div className="text-xs text-o-danger">{errorMessage}</div> : null}
-          </div>
-
-          <Row label={t("Locate on startup")} hint={t("Refresh your position each time the app opens.")}>
-            <Switch
-              label={t("Locate on startup")}
-              checked={settings.automaticLocation}
-              onChange={(automaticLocation) => onUpdate({ automaticLocation })}
-            />
-          </Row>
-
-          <Disclosure title={t("Enter coordinates")}>
-            <ManualCoordinates
-              key={`${location.latitude}:${location.longitude}`}
-              location={location}
-              onApply={onCoordsChange}
-              onError={setSearchError}
-            />
-          </Disclosure>
-        </Panel>
-      </div>
-
+      {page === "prayer" ? (
+        <>
       <div>
         <SectionLabel>{t("Prayer times")}</SectionLabel>
         <Panel className="divide-y divide-o-line">
@@ -567,7 +431,7 @@ export function SettingsView({
               <span className="flex items-center gap-2">
                 {t("Fine-tune minutes")}
                 {Object.values(settings.timeOffsets).some((value) => value !== 0) ? (
-                  <span className="rounded-full bg-o-accent-soft px-2 py-0.5 text-[11px] font-semibold text-o-accent">
+                  <span className="rounded-full bg-o-accent-soft px-2 py-0.5 text-[0.6875rem] font-semibold text-o-accent">
                     {t("On")}
                   </span>
                 ) : null}
@@ -718,6 +582,50 @@ export function SettingsView({
       </div>
 
       <div>
+        <SectionLabel>{t("Hijri date")}</SectionLabel>
+        <Panel className="divide-y divide-o-line">
+          <Row
+            label={t("Calendar")}
+            hint={settings.hijriMethod === "local" ? t("Date changes at Maghrib.") : undefined}
+          >
+            <NativeSelect
+              label={t("Hijri calendar")}
+              value={settings.hijriMethod}
+              onChange={(hijriMethod) => onUpdate({ hijriMethod })}
+              options={hijriOptions}
+            />
+          </Row>
+          <Row label={t("Adjustment")} hint={t("Shift if your community's date differs.")}>
+            <div className="flex items-center gap-1 rounded-xl bg-o-surface-2 p-1">
+              <button
+                type="button"
+                aria-label={t("One day earlier")}
+                onClick={() => onUpdate({ hijriAdjustment: Math.max(-2, settings.hijriAdjustment - 1) })}
+                className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface"
+              >
+                −
+              </button>
+              <span className="w-8 text-center text-sm font-medium tabular-nums">
+                {settings.hijriAdjustment > 0 ? `+${settings.hijriAdjustment}` : settings.hijriAdjustment}
+              </span>
+              <button
+                type="button"
+                aria-label={t("One day later")}
+                onClick={() => onUpdate({ hijriAdjustment: Math.min(2, settings.hijriAdjustment + 1) })}
+                className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface"
+              >
+                +
+              </button>
+            </div>
+          </Row>
+        </Panel>
+      </div>
+        </>
+      ) : null}
+
+      {page === "alerts" ? (
+        <>
+      <div>
         <SectionLabel>{t("Reminders & tracker")}</SectionLabel>
         <Panel className="divide-y divide-o-line">
           <Row
@@ -746,7 +654,7 @@ export function SettingsView({
                     aria-pressed={notifications[key]}
                     onClick={() => onUpdate({ notifications: { [key]: !notifications[key] } })}
                     className={cn(
-                      "h-9 rounded-xl text-[13px] font-medium transition",
+                      "h-9 rounded-xl text-[0.8125rem] font-medium transition",
                       notifications[key]
                         ? "bg-o-accent-soft text-o-accent ring-1 ring-o-accent/40 ring-inset"
                         : "bg-o-surface-2 text-o-faint line-through"
@@ -822,55 +730,27 @@ export function SettingsView({
       </div>
 
       <QuietSettings settings={settings} onUpdate={onUpdate} />
+        </>
+      ) : null}
 
+      {page === "seasons" ? (
+        <>
       <RamadanSettingsPanel settings={settings} onUpdate={onUpdate} />
 
       <JumuahSettingsPanel settings={settings} onUpdate={onUpdate} />
+        </>
+      ) : null}
 
-      <TravelSettingsPanel settings={settings} onUpdate={onUpdate} current={location} />
-
+      {page === "mosque" ? (
+        <>
       <MosqueSettings settings={settings} onUpdate={onUpdate} />
 
-      <div>
-        <SectionLabel>{t("Hijri date")}</SectionLabel>
-        <Panel className="divide-y divide-o-line">
-          <Row
-            label={t("Calendar")}
-            hint={settings.hijriMethod === "local" ? t("Date changes at Maghrib.") : undefined}
-          >
-            <NativeSelect
-              label={t("Hijri calendar")}
-              value={settings.hijriMethod}
-              onChange={(hijriMethod) => onUpdate({ hijriMethod })}
-              options={hijriOptions}
-            />
-          </Row>
-          <Row label={t("Adjustment")} hint={t("Shift if your community's date differs.")}>
-            <div className="flex items-center gap-1 rounded-xl bg-o-surface-2 p-1">
-              <button
-                type="button"
-                aria-label={t("One day earlier")}
-                onClick={() => onUpdate({ hijriAdjustment: Math.max(-2, settings.hijriAdjustment - 1) })}
-                className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface"
-              >
-                −
-              </button>
-              <span className="w-8 text-center text-sm font-medium tabular-nums">
-                {settings.hijriAdjustment > 0 ? `+${settings.hijriAdjustment}` : settings.hijriAdjustment}
-              </span>
-              <button
-                type="button"
-                aria-label={t("One day later")}
-                onClick={() => onUpdate({ hijriAdjustment: Math.min(2, settings.hijriAdjustment + 1) })}
-                className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface"
-              >
-                +
-              </button>
-            </div>
-          </Row>
-        </Panel>
-      </div>
+      <TimetableSettings settings={settings} onUpdate={onUpdate} />
+        </>
+      ) : null}
 
+      {page === "appearance" ? (
+        <>
       <div>
         <SectionLabel>{t("Appearance")}</SectionLabel>
         <Panel className="divide-y divide-o-line">
@@ -882,6 +762,18 @@ export function SettingsView({
                 { value: "system", label: t("Auto") },
                 { value: "light", label: t("Light") },
                 { value: "dark", label: t("Dark") },
+              ]}
+              className="w-56"
+            />
+          </Row>
+          <Row label={t("Text size")}>
+            <Segmented
+              value={settings.textSize}
+              onChange={(textSize) => onUpdate({ textSize })}
+              options={[
+                { value: "standard", label: "A" },
+                { value: "large", label: "A+" },
+                { value: "larger", label: "A++" },
               ]}
               className="w-56"
             />
@@ -900,7 +792,15 @@ export function SettingsView({
         </Panel>
       </div>
 
+          <TodayScreenSettings settings={settings} onUpdate={onUpdate} />
+        </>
+      ) : null}
+
+      {page === "data" ? (
+        <>
       <BackupSettings />
+
+      <FeedbackSettings settings={settings} timeZone={location.timeZone} />
 
       <button
         type="button"
@@ -920,12 +820,18 @@ export function SettingsView({
       >
         {confirmReset ? t("Tap again to reset everything") : t("Reset settings")}
       </button>
+        </>
+      ) : null}
 
+      {page === null ? (
+        <>
       <footer className="flex flex-col items-center gap-2 pt-2 pb-4 text-center">
         <img src="/favicon.svg" alt="" className="h-12 w-12 rounded-[14px]" />
         <div className="text-sm font-semibold">{t("Orbit")}</div>
         <div className="text-xs text-o-faint">{t("Prayer times, Qibla & Hijri calendar")}</div>
       </footer>
+        </>
+      ) : null}
     </div>
   );
 }

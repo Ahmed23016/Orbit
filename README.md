@@ -22,11 +22,22 @@ Android and iPhone through Capacitor, and to the web through Vercel.
 - **Tracker stats**: streaks, a 30-day summary per prayer and a 12-week heatmap.
 - **Travel and Jumuʿah**: a traveller's card (qaṣr and jamʿ windows) when far from home, a prompt when
   you seem to have moved, and a Friday card with the sunnahs of Jumuʿah and an optional al-Kahf reminder.
-- **Arabic**: full right-to-left Arabic interface (Settings → Appearance → Language).
+- **Arabic**: full right-to-left Arabic interface (Settings → Appearance → Language), with proper
+  Arabic plural forms. Arabic text uses Noto Naskh Arabic (Qurʾān, ḥadīth, duʿāʾ) and Noto Sans Arabic
+  (interface), both bundled for offline use.
+- **Tracker extras**: on time / late / in congregation, sunnah prayers (rawātib, witr, ḍuḥā), the full
+  history kept, an Undo after marking, and "Prayed ✓" / "Remind in 10 min" buttons on each alert.
+- **Places and timetables**: saved places (Home, Work, Mosque) to switch with one tap; import a mosque's
+  CSV timetable to use its exact times; export prayer times and events to your calendar (.ics).
+- **Accessibility**: three text sizes.
 - **Android widgets**: next prayer, sky, and ring.
 
 Alerts are scheduled three weeks ahead on Android and one week ahead on iPhone (iOS allows 64
-pending notifications). A reminder near the end asks you to open the app so they keep going.
+pending notifications). A background task (Capacitor Background Runner,
+`public/runners/background.js`) then tops them up from a precomputed plan for about two more months,
+so alerts keep coming even if the app isn't opened. On iPhone this uses the Background Modes
+capability (fetch, processing), already declared in `Info.plist`; enable it in Xcode's Signing &
+Capabilities too. A reminder near the end asks you to open the app so they keep going.
 On Android 12+, allow "Alarms & reminders" (Settings shows a prompt) so alerts fire on the minute.
 
 ## What Is In This Repo
@@ -425,3 +436,16 @@ Make sure the four `ORBIT_UPLOAD_*` variables are set in your shell before runni
 ### Build is large
 
 The current Vite build may still show a large-chunk warning. That does not block deployment, but code-splitting is a good next optimization target.
+
+## Privacy
+
+Everything stays on the phone: prayer log, settings, places, backups (which you save yourself).
+- **Time zone** for a location is worked out offline from a bundled map.
+- **Place names** for "Use my location" come from OpenStreetMap Nominatim (the coordinates are sent
+  to look up the town's name); city search uses the same service. Prayer times do not depend on it.
+- **Send feedback** (Settings → About) builds a report you choose to share; it never includes your
+  location.
+
+## Roadmap
+
+The 1.2 plan and how each item was approached: [docs/PLAN-1.2.md](docs/PLAN-1.2.md).

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Moon, MoonStar, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Moon, MoonStar, Sparkles, CalendarPlus } from "lucide-react";
 
 import { Panel, Segmented } from "@/components/orbit/primitives";
 import { PrayerTimesList } from "@/components/orbit/PrayerTimesList";
@@ -31,7 +31,10 @@ import type { RamadanSettings } from "@/lib/orbit/settings";
 import { getCrescentWatch } from "@/lib/orbit/sighting";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
-import { getLanguage, t } from "@/lib/i18n";
+import { getLanguage, t, tn } from "@/lib/i18n";
+import { buildCalendar } from "@/lib/orbit/ics";
+import { shareTextFile } from "@/services/backup";
+import { logError } from "@/services/errorLog";
 
 type MonthViewProps = {
   calc: PrayerCalculator;
@@ -42,6 +45,7 @@ type MonthViewProps = {
   latitude: number;
   longitude: number;
   ramadan: RamadanSettings;
+  locationLabel: string;
 };
 
 type Mode = "calendar" | "list" | "ramadan";
@@ -104,7 +108,7 @@ function RamadanTimetable({
           <MoonStar className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <div className="text-[15px] font-semibold">
+          <div className="text-[0.9375rem] font-semibold">
             {t("Ramadan")}{" "}{ramadan.year} ·{" "}
             {ongoing ? t("in progress") : daysUntil === 1 ? t("starts tomorrow") : t("starts in {n} days", { n: daysUntil })}
           </div>
@@ -117,9 +121,9 @@ function RamadanTimetable({
       </Panel>
 
       <Panel className="overflow-clip">
-        <table ref={listRef} className="w-full table-fixed text-center text-[13px] tabular-nums">
+        <table ref={listRef} className="w-full table-fixed text-center text-[0.8125rem] tabular-nums">
           <thead className="sticky top-0 bg-o-surface">
-            <tr className="border-b border-o-line text-[11px] text-o-faint">
+            <tr className="border-b border-o-line text-[0.6875rem] text-o-faint">
               <th className="w-[26%] py-2.5 ps-3 text-start font-medium">{t("Day")}</th>
               {imsakMinutes > 0 ? <th className="py-2.5 font-medium">{t("Imsak")}</th> : null}
               <th className="py-2.5 font-medium">{t("Fajr")}</th>
@@ -148,7 +152,7 @@ function RamadanTimetable({
                         <Sparkles className="h-3 w-3 text-o-accent" aria-label={t("Odd night of the last ten")} />
                       ) : null}
                     </div>
-                    <div className="text-[10px] font-normal text-o-faint">
+                    <div className="text-[0.625rem] font-normal text-o-faint">
                       {formatDay(entry.day, { weekday: "short", day: "numeric", month: "short" })}
                     </div>
                   </td>
@@ -172,6 +176,15 @@ function RamadanTimetable({
   );
 }
 
+/** Calendar dots by kind of day. */
+const EVENT_DOT = {
+  eid: "bg-emerald-400",
+  fast: "bg-sky-400",
+  season: "bg-o-accent",
+  white: "bg-o-faint",
+} as const;
+const EVENT_LABELS = { eid: "Eid", fast: "Fasting day", season: "Sacred time", white: "White days" } as const;
+
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WEEKDAYS_AR = ["إث", "ثل", "أر", "خم", "جم", "سب", "أح"];
 
@@ -188,7 +201,24 @@ export function MonthView({
   latitude,
   longitude,
   ramadan,
+  locationLabel,
 }: MonthViewProps) {
+  const [exporting, setExporting] = useState(false);
+  const nextEvent = useMemo(
+    () => getUpcomingEvents(getDateInTimeZone(new Date(), timeZone), hijriMethod, hijriAdjustment, 1)[0],
+    [timeZone, hijriMethod, hijriAdjustment]
+  );
+  const exportCalendar = async () => {
+    setExporting(true);
+    try {
+      const content = buildCalendar({ calc, from: today, days: 30, locationLabel, hijriMethod, hijriAdjustment });
+      await shareTextFile("orbit-prayer-times.ics", content, "text/calendar", t("Add to calendar"));
+    } catch (error) {
+      logError("calendar export", error);
+    } finally {
+      setExporting(false);
+    }
+  };
   const now = useNow(60000);
   const today = getDateInTimeZone(now, timeZone);
   const [monthStart, setMonthStart] = useState(() => monthStartOf(today));
@@ -274,10 +304,20 @@ export function MonthView({
         </button>
 
         <div className="min-w-0 text-center">
-          <h1 className="text-[20px] leading-tight font-semibold tracking-tight">
+          <h1 className="text-[1.25rem] leading-tight font-semibold tracking-tight">
             {formatDay(monthStart, { month: "long", year: "numeric" })}
           </h1>
           <p className="mt-0.5 truncate text-xs text-o-muted">{hijriRange}{" "}{t("AH")}</p>
+          {nextEvent ? (
+            <p className="mt-0.5 truncate text-xs font-medium text-o-accent">
+              {t("Next: {name}", { name: t(nextEvent.name) })} ·{" "}
+              {nextEvent.daysAway === 0
+                ? t("Today")
+                : nextEvent.daysAway === 1
+                  ? t("Tomorrow")
+                  : tn("in {n} day", "in {n} days", nextEvent.daysAway)}
+            </p>
+          ) : null}
         </div>
 
         <button
@@ -301,15 +341,29 @@ export function MonthView({
           ]}
           className="flex-1"
         />
+        {isCurrentMonth && isSameDay(selected, today) ? null : (
+          <button
+            type="button"
+            onClick={goToToday}
+            className="orbit-fade h-10 rounded-xl border border-o-line bg-o-surface px-4 text-sm font-medium text-o-accent transition active:scale-95"
+          >
+            {t("Today")}
+          </button>
+        )}
+      </div>
+
+      {mode === "list" ? (
         <button
           type="button"
-          onClick={goToToday}
-          disabled={isCurrentMonth && isSameDay(selected, today)}
-          className="h-10 rounded-xl border border-o-line bg-o-surface px-4 text-sm font-medium text-o-accent transition disabled:text-o-faint disabled:opacity-60"
+          disabled={exporting}
+          onClick={() => void exportCalendar()}
+          className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-o-accent-soft text-sm font-medium text-o-accent transition active:scale-[0.98] disabled:opacity-60"
         >
-          {t("Today")}
+          <CalendarPlus className="h-4 w-4" />
+          {t("Add to calendar")}
+          <span className="font-normal text-o-muted">· {t("next 30 days and this year's events")}</span>
         </button>
-      </div>
+      ) : null}
 
       {mode === "ramadan" && ramadan.enabled ? (
         <RamadanTimetable
@@ -340,7 +394,7 @@ export function MonthView({
                   <div
                     key={label}
                     className={cn(
-                      "py-1.5 text-center text-[11px] font-medium",
+                      "py-1.5 text-center text-[0.6875rem] font-medium",
                       label === "Fri" ? "text-o-accent" : "text-o-faint"
                     )}
                   >
@@ -377,12 +431,12 @@ export function MonthView({
                               : "hover:bg-o-surface-2"
                       )}
                     >
-                      <span className="text-[15px] leading-none font-medium tabular-nums">
+                      <span className="text-[0.9375rem] leading-none font-medium tabular-nums">
                         {date.getDate()}
                       </span>
                       <span
                         className={cn(
-                          "mt-1 text-[10px] leading-none tabular-nums",
+                          "mt-1 text-[0.625rem] leading-none tabular-nums",
                           isSelected ? "text-o-on-accent/75" : "text-o-faint",
                           hijri.day === 1 && !isSelected && "font-semibold text-o-accent"
                         )}
@@ -392,12 +446,8 @@ export function MonthView({
                       {events.length > 0 || isWhiteDay(hijri) ? (
                         <span
                           className={cn(
-                            "absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full",
-                            isSelected
-                              ? "bg-o-on-accent"
-                              : events.length > 0
-                                ? "bg-o-accent"
-                                : "bg-o-faint"
+                            "absolute top-1.5 end-1.5 h-2 w-2 rounded-full",
+                            isSelected ? "bg-o-on-accent" : EVENT_DOT[events[0]?.kind ?? "white"]
                           )}
                         />
                       ) : null}
@@ -405,12 +455,21 @@ export function MonthView({
                   );
                 })}
               </div>
+              {/* What the dots mean: colour plus a word, so it never relies on colour alone. */}
+              <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[0.6875rem] text-o-muted">
+                {(["eid", "fast", "season", "white"] as const).map((kind) => (
+                  <span key={kind} className="flex items-center gap-1.5">
+                    <span className={cn("h-2 w-2 rounded-full", EVENT_DOT[kind])} />
+                    {t(EVENT_LABELS[kind])}
+                  </span>
+                ))}
+              </div>
             </div>
           </Panel>
 
           <Panel className="overflow-hidden">
             <div className="px-5 pt-4 pb-2">
-              <div className="text-[15px] font-semibold">
+              <div className="text-[0.9375rem] font-semibold">
                 {formatDay(selectedEntry.date, { weekday: "long", day: "numeric", month: "long" })}
               </div>
               <div className="mt-0.5 text-xs text-o-muted">{formatHijri(selectedEntry.hijri)}</div>
@@ -485,16 +544,16 @@ export function MonthView({
                       >
                         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-o-surface-2 text-center leading-none">
                           <span>
-                            <span className="block text-[15px] font-semibold tabular-nums">
+                            <span className="block text-[0.9375rem] font-semibold tabular-nums">
                               {event.date.getDate()}
                             </span>
-                            <span className="mt-0.5 block text-[10px] text-o-faint uppercase">
+                            <span className="mt-0.5 block text-[0.625rem] text-o-faint uppercase">
                               {formatDay(event.date, { month: "short" })}
                             </span>
                           </span>
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[15px] font-medium">{t(event.name)}</span>
+                          <span className="block text-[0.9375rem] font-medium">{t(event.name)}</span>
                           <span className="block truncate text-xs text-o-faint">
                             {event.hijri.day} {event.hijri.monthName}
                           </span>
@@ -517,9 +576,9 @@ export function MonthView({
         </>
       ) : (
         <Panel className="overflow-clip">
-          <table ref={tableRef} className="w-full table-fixed text-center text-[13px] tabular-nums">
+          <table ref={tableRef} className="w-full table-fixed text-center text-[0.8125rem] tabular-nums">
             <thead className="sticky top-0 bg-o-surface">
-              <tr className="border-b border-o-line text-[11px] text-o-faint">
+              <tr className="border-b border-o-line text-[0.6875rem] text-o-faint">
                 <th className="w-[15%] py-2.5 ps-2 text-start font-medium">{t("Day")}</th>
                 {PRAYER_KEYS.map((key) => (
                   <th key={key} className="py-2.5 font-medium">
@@ -545,11 +604,11 @@ export function MonthView({
                     <td className="py-2 ps-2 text-start leading-tight">
                       <div className={cn(isFriday && !isToday && "text-o-accent")}>
                         {date.getDate()}{" "}
-                        <span className="text-[10px] font-normal text-o-faint">
+                        <span className="text-[0.625rem] font-normal text-o-faint">
                           {formatDay(date, { weekday: "narrow" })}
                         </span>
                       </div>
-                      <div className="text-[10px] font-normal text-o-faint">{hijri.day}</div>
+                      <div className="text-[0.625rem] font-normal text-o-faint">{hijri.day}</div>
                     </td>
                     {PRAYER_KEYS.map((key) => (
                       <td

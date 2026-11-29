@@ -7,7 +7,7 @@ import { formatDaysAway, type UpcomingEvent } from "@/lib/orbit/events";
 import { getDayLength, getMoonInsights, getSunnahTimes } from "@/lib/orbit/insights";
 import { getNightTimes, shiftDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import { formatClock, formatDay, formatDuration, minuteDiff } from "@/lib/orbit/time";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 
 type InsightTab = "prayers" | "sun" | "night" | "moon";
 
@@ -116,8 +116,8 @@ export function DayInsights({
               <div className="mt-2 grid grid-cols-3 gap-1.5">
                 {sunnah.forbidden.map((range) => (
                   <div key={range.label} className="rounded-xl bg-o-danger/10 px-2 py-2 text-center">
-                    <div className="text-[11px] font-medium text-o-danger">{range.label}</div>
-                    <div className="mt-0.5 text-[12px] font-medium tabular-nums">
+                    <div className="text-[0.6875rem] font-medium text-o-danger">{range.label}</div>
+                    <div className="mt-0.5 text-[0.75rem] font-medium tabular-nums">
                       {clock(range.start)}–{clock(range.end)}
                     </div>
                   </div>
@@ -144,7 +144,7 @@ export function DayInsights({
                     ) : (
                       <TrendingDown className="h-3 w-3" />
                     )}
-                    {Math.abs(dayLength.change)}{" "}{t("min")}{" "}{dayLength.change > 0 ? t("longer") : t("shorter")}{" "}{t("than yesterday")}
+                    {t(dayLength.change > 0 ? "{n} min longer than yesterday" : "{n} min shorter than yesterday", { n: Math.abs(dayLength.change) })}
                   </span>
                 )
               }
@@ -180,9 +180,9 @@ export function DayInsights({
             <div className="flex items-center gap-4 py-3">
               <MoonGlyph phase={moon.phase} />
               <div>
-                <div className="text-[15px] font-semibold">{moon.phaseName}</div>
+                <div className="text-[0.9375rem] font-semibold">{moon.phaseName}</div>
                 <div className="mt-0.5 text-sm text-o-muted">
-                  {moon.illumination}{t("% lit ·")}{" "}{moon.age}{" "}{t("days old")}
+                  {moon.illumination}{t("% lit ·")}{" "}{tn("{n} day old", "{n} days old", moon.age)}
                 </div>
               </div>
             </div>

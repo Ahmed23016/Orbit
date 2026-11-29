@@ -169,7 +169,7 @@ export function TasbihCounter() {
           <span className="relative flex flex-col items-center px-6 text-center">
             {afterDone ? (
               <>
-                <span className="font-arabic text-[26px] leading-snug" dir="rtl" lang="ar">
+                <span className="font-arabic text-[1.625rem] leading-snug" dir="rtl" lang="ar">
                   لَا إِلَهَ إِلَّا اللَّهُ
                 </span>
                 <span className="mt-2 text-sm font-semibold text-o-accent">{t("Complete · 100")}</span>
@@ -177,10 +177,10 @@ export function TasbihCounter() {
               </>
             ) : (
               <>
-                <span className="font-arabic text-[28px] leading-snug" dir="rtl" lang="ar">
+                <span className="font-arabic text-[1.75rem] leading-snug" dir="rtl" lang="ar">
                   {current.phrase.arabic}
                 </span>
-                <span className="mt-1 text-[44px] leading-none font-semibold tracking-tight tabular-nums">
+                <span className="mt-1 text-[2.75rem] leading-none font-semibold tracking-tight tabular-nums">
                   {shownCount}
                 </span>
                 <span className="mt-1 text-xs text-o-muted tabular-nums">
@@ -192,7 +192,7 @@ export function TasbihCounter() {
         </button>
 
         <div className="mt-4 text-center">
-          <div className="text-[15px] font-semibold">{afterDone ? t("Lā ilāha illā Allāh") : current.phrase.latin}</div>
+          <div className="text-[0.9375rem] font-semibold">{afterDone ? t("Lā ilāha illā Allāh") : current.phrase.latin}</div>
           <div className="mt-0.5 text-sm text-o-muted">
             {afterDone ? t("End with the tahlīl to complete one hundred.") : t(current.phrase.meaning)}
           </div>

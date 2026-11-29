@@ -1,0 +1,213 @@
+/**
+ * App-level side effects, kept out of App.tsx: finding the user's location, keeping alerts,
+ * widgets and auto-silent in sync, and noticing when the phone has moved somewhere else.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { t } from "@/lib/i18n";
+import { distanceKm } from "@/lib/orbit/astronomy";
+import {
+  getCurrentPosition,
+  getDeviceTimeZone,
+  getLocationErrorMessage,
+  getPositionIfAllowed,
+  resolveTimeZone,
+  reverseGeocode,
+} from "@/lib/orbit/location";
+import type { PrayerCalculator } from "@/lib/orbit/schedule";
+import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
+import { getDateInTimeZone } from "@/lib/orbit/time";
+import type { LocationPreset } from "@/lib/orbit/types";
+import { logError } from "@/services/errorLog";
+import { syncAutoSilent, syncWidget } from "@/services/nativeBridge";
+import { syncPrayerNotifications } from "@/services/prayerNotifications";
+
+/** Runs `sync` now and every time the app comes back to the foreground. */
+function useForegroundSync(enabled: boolean, sync: () => void) {
+  useEffect(() => {
+    if (!enabled) return;
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") sync();
+    };
+    sync();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [enabled, sync]);
+}
+
+/** "Use my location": GPS, then the time zone (offline) and a place name (best effort). */
+export function useLocator({
+  isReady,
+  automaticLocation,
+  updateSettings,
+}: {
+  isReady: boolean;
+  automaticLocation: boolean;
+  updateSettings: (patch: SettingsPatch) => unknown;
+}) {
+  const [isLocating, setIsLocating] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const locatingRef = useRef(false);
+
+  const apply = useCallback(
+    (location: LocationPreset, recordedAt: string) => {
+      void updateSettings({ selectedLocation: "custom", customCoords: location, lastCurrentLocationAt: recordedAt });
+    },
+    [updateSettings]
+  );
+
+  const locateMe = useCallback(async () => {
+    if (locatingRef.current) return;
+    locatingRef.current = true;
+    setErrorMessage("");
+    setStatusMessage(t("Finding your location…"));
+    setIsLocating(true);
+
+    try {
+      const position = await getCurrentPosition();
+      const recordedAt = new Date(position.timestamp || Date.now()).toISOString();
+      const timeZone = await resolveTimeZone(position.latitude, position.longitude).catch((error) => {
+        logError("time zone lookup", error);
+        return getDeviceTimeZone();
+      });
+      const location: LocationPreset = {
+        latitude: position.latitude,
+        longitude: position.longitude,
+        label: t("Current location"),
+        timeZone,
+      };
+      apply(location, recordedAt);
+
+      // The place name needs the network; the times are already right without it.
+      const label = await reverseGeocode(position.latitude, position.longitude).catch(() => null);
+      if (label) apply({ ...location, label }, recordedAt);
+
+      setStatusMessage(t("Location updated."));
+      window.setTimeout(() => setStatusMessage(""), 2400);
+    } catch (error) {
+      logError("locate", error);
+      setErrorMessage(getLocationErrorMessage(error));
+      setStatusMessage("");
+    } finally {
+      locatingRef.current = false;
+      setIsLocating(false);
+    }
+  }, [apply]);
+
+  useEffect(() => {
+    if (!isReady || !automaticLocation) return;
+    const timeoutId = window.setTimeout(() => void locateMe(), 0);
+    return () => window.clearTimeout(timeoutId);
+  }, [isReady, automaticLocation, locateMe]);
+
+  const clearMessages = useCallback(() => {
+    setErrorMessage("");
+    setStatusMessage("");
+  }, []);
+
+  return { locateMe, isLocating, statusMessage, errorMessage, clearMessages };
+}
+
+/** Keeps alerts (weeks ahead), the widget and auto-silent scheduled; refreshes on every resume. */
+export function useAlertSync({
+  isReady,
+  calc,
+  coords,
+  hour12,
+  settings,
+}: {
+  isReady: boolean;
+  calc: PrayerCalculator;
+  coords: LocationPreset;
+  hour12: boolean;
+  settings: AppSettings;
+}) {
+  const { timeZone, label } = coords;
+  const {
+    notifications,
+    jamaah,
+    adhkarReminders,
+    ramadan,
+    hijriMethod,
+    hijriAdjustment,
+    jumuah,
+    language,
+    autoSilent,
+  } = settings;
+
+  const syncAlerts = useCallback(
+    () =>
+      void syncPrayerNotifications({
+        calc,
+        today: getDateInTimeZone(new Date(), timeZone),
+        settings: notifications,
+        timeZone,
+        hour12,
+        locationLabel: label,
+        jamaah,
+        adhkarReminders: adhkarReminders.enabled,
+        ramadan,
+        hijriMethod,
+        hijriAdjustment,
+        kahfReminder: jumuah.kahfReminder,
+      }),
+    // `language` changes the alert texts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, language]
+  );
+  useForegroundSync(isReady, syncAlerts);
+
+  const syncAndroid = useCallback(() => {
+    const input = { calc, today: getDateInTimeZone(new Date(), timeZone), timeZone, hour12, locationLabel: label, jamaah };
+    void syncWidget(input);
+    void syncAutoSilent({ ...input, settings: autoSilent });
+  }, [calc, timeZone, hour12, label, jamaah, autoSilent]);
+  useForegroundSync(isReady, syncAndroid);
+
+  return syncAlerts;
+}
+
+/**
+ * Notices travel: when location access is already allowed and the phone is 50 km or more from the
+ * place the times are for. Checked on launch and on resume, at most every 30 minutes.
+ */
+export function useMovedPrompt({
+  enabled,
+  latitude,
+  longitude,
+}: {
+  enabled: boolean;
+  latitude: number;
+  longitude: number;
+}) {
+  const [moved, setMoved] = useState<number | null>(null);
+  const dismissed = useRef(false);
+  const lastCheck = useRef(0);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const check = async () => {
+      if (dismissed.current || Date.now() - lastCheck.current < 30 * 60000) return;
+      lastCheck.current = Date.now();
+      const position = await getPositionIfAllowed();
+      if (!position) return;
+      const km = distanceKm(position.latitude, position.longitude, latitude, longitude);
+      setMoved(km >= 50 ? km : null);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    void check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [enabled, latitude, longitude]);
+
+  const dismiss = useCallback(() => {
+    dismissed.current = true;
+    setMoved(null);
+  }, []);
+  const clear = useCallback(() => setMoved(null), []);
+
+  return { moved, dismiss, clear };
+}

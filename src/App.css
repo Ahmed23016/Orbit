@@ -48,6 +48,80 @@
   }
 }
 
+/* Tab changes: slide in from the side you're moving towards (mirrored in Arabic). */
+.orbit-slide-next {
+  animation: orbitSlideNext 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.orbit-slide-prev {
+  animation: orbitSlidePrev 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes orbitSlideNext {
+  from {
+    opacity: 0.3;
+    transform: translateX(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes orbitSlidePrev {
+  from {
+    opacity: 0.3;
+    transform: translateX(-18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[dir="rtl"] .orbit-slide-next {
+  animation-name: orbitSlidePrev;
+}
+
+[dir="rtl"] .orbit-slide-prev {
+  animation-name: orbitSlideNext;
+}
+
+/* Marking a prayer: the tick pops. */
+.orbit-pop {
+  animation: orbitPop 0.32s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes orbitPop {
+  from {
+    transform: scale(0.3);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+/* A number easing in when it changes (countdowns). */
+.orbit-tick {
+  display: inline-block;
+  animation: orbitTick 0.35s ease-out;
+}
+
+@keyframes orbitTick {
+  from {
+    opacity: 0.2;
+    transform: translateY(-3px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Bottom sheets slide up from the edge. */
 .orbit-sheet {
   animation: orbitSheet 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
@@ -99,6 +173,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .orbit-fade,
+  .orbit-tick,
+  .orbit-pop,
+  .orbit-slide-next,
+  .orbit-slide-prev,
   .orbit-sheet,
   .orbit-sway > g,
   .orbit-twinkle {

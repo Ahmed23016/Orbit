@@ -1,22 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { Preferences } from "@capacitor/preferences";
 
+import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { dayKey, type FardKey } from "@/lib/orbit/schedule";
+import type { PrayerQuality, SunnahKey, TrackerDetail } from "@/lib/orbit/trackerStats";
 
 const STORAGE_KEY = "orbit:tracker";
-const KEEP_DAYS = 120;
 
 export type TrackerLog = Record<string, FardKey[]>;
 
-function prune(log: TrackerLog) {
-  const cutoff = Date.now() - KEEP_DAYS * 86400000;
-
-  return Object.fromEntries(
-    Object.entries(log).filter(([key, prayers]) => {
-      const [year, month, day] = key.split("-").map(Number);
-      return prayers.length > 0 && new Date(year, month - 1, day).getTime() >= cutoff;
-    })
-  );
+/**
+ * Drops days with nothing logged. Every logged day is kept: a year is about 10 KB, and streaks,
+ * stats and backups need the full history. (Before 1.2 days older than 120 days were deleted.)
+ */
+export function prune(log: TrackerLog): TrackerLog {
+  return Object.fromEntries(Object.entries(log).filter(([, prayers]) => Array.isArray(prayers) && prayers.length > 0));
 }
 
 export function usePrayerTracker() {
@@ -66,5 +64,54 @@ export function usePrayerTracker() {
 
   const getDone = useCallback((day: Date) => log[dayKey(day)] ?? [], [log]);
 
-  return { getDone, toggle };
+  // How each prayer was prayed, and the sunnah prayers, kept beside the log (added in 1.2) so the
+  // log's format and older backups stay as they were.
+  const [detail, setDetail] = useStoredState<TrackerDetail>("orbit:tracker-detail", {});
+
+  const getQuality = useCallback(
+    (day: Date, prayer: FardKey): PrayerQuality => detail[dayKey(day)]?.q?.[prayer] ?? "ontime",
+    [detail]
+  );
+
+  const setQuality = useCallback(
+    (day: Date, prayer: FardKey, quality: PrayerQuality) => {
+      const key = dayKey(day);
+      setDetail((current) => {
+        const entry = current[key] ?? {};
+        const q = { ...entry.q };
+        if (quality === "ontime") delete q[prayer];
+        else q[prayer] = quality;
+        return { ...current, [key]: { ...entry, q } };
+      });
+    },
+    [setDetail]
+  );
+
+  const getSunnah = useCallback((day: Date): SunnahKey[] => detail[dayKey(day)]?.s ?? [], [detail]);
+
+  const toggleSunnah = useCallback(
+    (day: Date, sunnah: SunnahKey) => {
+      const key = dayKey(day);
+      setDetail((current) => {
+        const entry = current[key] ?? {};
+        const list = entry.s ?? [];
+        return {
+          ...current,
+          [key]: { ...entry, s: list.includes(sunnah) ? list.filter((item) => item !== sunnah) : [...list, sunnah] },
+        };
+      });
+    },
+    [setDetail]
+  );
+
+  /** Marks a prayer as prayed (never un-marks); used by the alert's "Prayed" button. */
+  const mark = useCallback((day: Date, prayer: FardKey) => {
+    const key = dayKey(day);
+    setLog((current) => {
+      const done = current[key] ?? [];
+      return done.includes(prayer) ? current : { ...current, [key]: [...done, prayer] };
+    });
+  }, []);
+
+  return { getDone, toggle, mark, getQuality, setQuality, getSunnah, toggleSunnah };
 }

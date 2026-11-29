@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
-import { MapPin, Smartphone, X } from "lucide-react";
+import { MapPin, Smartphone, X, MapPinned } from "lucide-react";
 
-import { Panel } from "@/components/orbit/primitives";
+import { Panel, EmptyState } from "@/components/orbit/primitives";
 import { QiblaGuide } from "@/components/orbit/QiblaGuide";
 import { SkyWindow } from "@/components/orbit/SkyWindow";
 import { useDeviceHeading } from "@/hooks/orbit/useDeviceHeading";
@@ -18,7 +18,7 @@ import { moonPosition, sunPosition } from "@/lib/orbit/celestial";
 import { normalizeDegrees, shortestAngleDelta } from "@/lib/orbit/math";
 import { magneticDeclination } from "@/lib/orbit/qiblaGuide";
 import { cn } from "@/lib/utils";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 
 const QiblaGlobe = lazy(() =>
   import("@/components/orbit/QiblaGlobe").then((module) => ({ default: module.QiblaGlobe }))
@@ -72,9 +72,29 @@ export function QiblaView({
   const wasAligned = useRef(false);
 
   useEffect(() => {
-    if (aligned && !wasAligned.current) vibrate(30);
+    // A firmer, two-beat buzz when you land on the Qibla.
+    if (aligned && !wasAligned.current) vibrate([30, 40, 30]);
     wasAligned.current = aligned;
   }, [aligned]);
+
+  // iOS asks for motion access once; after that, try to start the compass without the button.
+  useEffect(() => {
+    if (permissionState === "granted") {
+      try {
+        localStorage.setItem("orbit:compass-granted", "1");
+      } catch {
+        // Storage unavailable.
+      }
+    } else if (permissionState === "idle") {
+      let granted = false;
+      try {
+        granted = localStorage.getItem("orbit:compass-granted") === "1";
+      } catch {
+        granted = false;
+      }
+      if (granted) void requestPermission();
+    }
+  }, [permissionState, requestPermission]);
 
   const sun = sunPosition(now, latitude, longitude);
   const moon = moonPosition(now, latitude, longitude);
@@ -104,14 +124,19 @@ export function QiblaView({
   return (
     <div className="orbit-fade grid grid-cols-1 gap-4">
       <header className="pt-1">
-        <h1 className="text-[26px] leading-tight font-semibold tracking-tight">{t("Qibla")}</h1>
+        <h1 className="text-[1.625rem] leading-tight font-semibold tracking-tight">{t("Qibla")}</h1>
         <p className="mt-0.5 text-sm text-o-muted">
           {locationLabel} · {distance.toLocaleString("en-GB")}{" "}{t("km to Makkah")}
         </p>
       </header>
 
       <Panel className="flex flex-col items-center px-5 pt-6 pb-5">
-        <div className="relative w-full max-w-[300px]">
+        <div
+          className={cn(
+            "relative w-full max-w-[300px] rounded-full transition-[filter] duration-500",
+            aligned && "drop-shadow-[0_0_24px_rgba(52,211,153,0.55)]"
+          )}
+        >
           <svg viewBox="0 0 300 300" className="w-full" aria-hidden="true">
             {/* Fixed marker: where the top of the phone points. */}
             <path d="M150 6 L158 22 L142 22 Z" className={cn(aligned ? "fill-o-accent" : "fill-o-text")} />
@@ -153,7 +178,7 @@ export function QiblaView({
                   y="64"
                   transform={`rotate(${angle} 150 150)`}
                   textAnchor="middle"
-                  className={cn("text-[15px] font-semibold", label === "N" ? "fill-o-text" : "fill-o-faint")}
+                  className={cn("text-[0.9375rem] font-semibold", label === "N" ? "fill-o-text" : "fill-o-faint")}
                 >
                   {label}
                 </text>
@@ -210,9 +235,26 @@ export function QiblaView({
             </p>
           ) : null}
           {source === "ios-compass" && accuracy !== null && accuracy > 15 ? (
-            <p className="mt-1 text-xs text-o-danger">
-              {t("Low accuracy (±")}{Math.round(accuracy)}{t("°). Move your phone in a figure-eight, away from metal.")}
-            </p>
+            <div className="mt-2 flex items-center justify-center gap-2 text-xs text-o-danger">
+              {/* Animated figure-eight: how to calibrate the compass. */}
+              <svg viewBox="0 0 48 24" className="h-6 w-12 shrink-0" aria-hidden="true">
+                <path
+                  d="M24 12 C 16 2, 4 2, 4 12 C 4 22, 16 22, 24 12 C 32 2, 44 2, 44 12 C 44 22, 32 22, 24 12 Z"
+                  className="fill-none stroke-current opacity-30"
+                  strokeWidth="2"
+                />
+                <circle r="3" className="fill-current">
+                  <animateMotion
+                    dur="2.4s"
+                    repeatCount="indefinite"
+                    path="M24 12 C 16 2, 4 2, 4 12 C 4 22, 16 22, 24 12 C 32 2, 44 2, 44 12 C 44 22, 32 22, 24 12 Z"
+                  />
+                </circle>
+              </svg>
+              <span>
+                {t("Low accuracy (±")}{Math.round(accuracy)}{t("°). Move your phone in a figure-eight, away from metal.")}
+              </span>
+            </div>
           ) : null}
         </div>
 
@@ -260,7 +302,7 @@ export function QiblaView({
           <span className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Places you've prayed")}</span>
           {places.length > 0 ? (
             <span className="text-xs text-o-faint tabular-nums">
-              {places.length} {places.length === 1 ? t("place") : t("places")} ·{" "}
+              {tn("{n} place", "{n} places", places.length)} ·{" "}
               {(() => {
                 const total = places.reduce((sum, place) => sum + place.prayers, 0);
                 return `${total} ${total === 1 ? "prayer" : "prayers"}`;
@@ -270,9 +312,11 @@ export function QiblaView({
         </div>
         <Panel className="overflow-hidden">
           {places.length === 0 ? (
-            <p className="px-4 py-4 text-sm text-o-muted">
-              {t("Each time you mark a prayer as prayed, the place is saved here and appears as a dot on the globe: a diary of where you have faced the Kaaba from.")}
-            </p>
+            <EmptyState
+              icon={MapPinned}
+              title={t("No places yet")}
+              body={t("Each time you mark a prayer as prayed, the place is saved here and appears as a dot on the globe: a diary of where you have faced the Kaaba from.")}
+            />
           ) : (
             <ul className="divide-y divide-o-line">
               {places.map((place) => (
@@ -281,13 +325,12 @@ export function QiblaView({
                     <MapPin className="h-4 w-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-medium">{place.label}</span>
+                    <span className="block truncate text-[0.9375rem] font-medium">{place.label}</span>
                     <span className="block text-xs text-o-faint tabular-nums">
                       {t("Qibla")}{" "}{place.qibla.toFixed(1)}° {bearingToCompassPoint(place.qibla)} ·{" "}
-                      {place.distanceKm.toLocaleString("en-GB")}{" "}{t("km ·")}{" "}{place.prayers}{" "}
-                      {place.prayers === 1 ? t("prayer") : t("prayers")}
+                      {place.distanceKm.toLocaleString("en-GB")}{" "}{t("km ·")}{" "}{tn("{n} prayer", "{n} prayers", place.prayers)}
                     </span>
-                    <span className="block text-[11px] text-o-faint">
+                    <span className="block text-[0.6875rem] text-o-faint">
                       {new Date(place.firstAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                       {place.firstAt.slice(0, 10) !== place.lastAt.slice(0, 10)
                         ? ` – ${new Date(place.lastAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`

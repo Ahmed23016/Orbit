@@ -44,7 +44,7 @@ export function QadaCounter() {
     <div className="grid grid-cols-1 gap-4">
       <Panel className="p-5 text-center">
         <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Prayers to make up")}</div>
-        <div className="mt-1 text-[52px] leading-none font-semibold tracking-tight tabular-nums">{totalOwed}</div>
+        <div className="mt-1 text-[3.25rem] leading-none font-semibold tracking-tight tabular-nums">{totalOwed}</div>
         <div className="mt-2 text-sm text-o-muted">
           {store.madeUp > 0
             ? t("{n} made up so far. May Allah accept them.", { n: store.madeUp })
@@ -58,7 +58,7 @@ export function QadaCounter() {
           return (
             <div key={key} className="flex items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
-                <div className="text-[15px] font-medium">{PRAYER_LABELS[key]}</div>
+                <div className="text-[0.9375rem] font-medium">{PRAYER_LABELS[key]}</div>
                 <div className="text-xs text-o-faint tabular-nums">{owed}{" "}{t("remaining")}</div>
               </div>
               <button

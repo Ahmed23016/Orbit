@@ -120,7 +120,7 @@ export function SkyView({
       <div className="orbit-main mx-auto grid w-full max-w-xl grid-cols-1 gap-4 !pb-10">
         <header className="flex items-start justify-between gap-3 pt-1">
           <div>
-            <h1 className="text-[26px] leading-tight font-semibold tracking-tight">{t("The sky now")}</h1>
+            <h1 className="text-[1.625rem] leading-tight font-semibold tracking-tight">{t("The sky now")}</h1>
             <p className="mt-0.5 text-sm text-o-muted">
               {locationLabel} · {clock(now)}
             </p>
@@ -170,7 +170,7 @@ export function SkyView({
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="text-[15px] font-semibold">{stage.name}</div>
+              <div className="text-[0.9375rem] font-semibold">{stage.name}</div>
               <div className="mt-0.5 text-sm text-o-muted">{stage.hint}</div>
               <div className="mt-3 text-2xl font-semibold tabular-nums">
                 {sun.altitude >= 0
@@ -240,7 +240,7 @@ export function SkyView({
             <div className="flex items-center gap-4 p-4">
               <MoonGlyph phase={moonPhase} size={56} />
               <div>
-                <div className="text-[15px] font-semibold">
+                <div className="text-[0.9375rem] font-semibold">
                   {Math.round(moon.illumination * 100)}{t("% lit ·")}{" "}{moon.waxing ? t("waxing") : t("waning")}
                 </div>
                 <div className="mt-0.5 text-sm text-o-muted">
@@ -281,7 +281,7 @@ export function SkyView({
                 </li>
               ))}
             </ul>
-            <p className="border-t border-o-line px-4 py-3 text-[11px] text-o-faint">
+            <p className="border-t border-o-line px-4 py-3 text-[0.6875rem] text-o-faint">
               {t("Estimates use the Odeh visibility criterion. Follow your local moon-sighting committee for the start of the month.")}
             </p>
           </Panel>

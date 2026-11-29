@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { ChevronRight, LoaderCircle, MapPin, Sparkles } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { ChevronRight, LoaderCircle, MapPin, RefreshCw, Sparkles } from "lucide-react";
 
 import { DayBanners } from "@/components/orbit/DayBanners";
 import { DayInsights } from "@/components/orbit/DayInsights";
@@ -7,7 +7,6 @@ import { Panel } from "@/components/orbit/primitives";
 import { PrayerTimesList } from "@/components/orbit/PrayerTimesList";
 import { PrayerTracker } from "@/components/orbit/PrayerTracker";
 import { SkyHero } from "@/components/orbit/SkyHero";
-import { DailyReminderCard, PrayerSheet } from "@/components/orbit/Knowledge";
 import { useNextOccasion } from "@/hooks/orbit/useNextOccasion";
 import { useNow } from "@/hooks/orbit/useNow";
 import { getPrayerWindows, getTravelInfo } from "@/lib/orbit/insights";
@@ -28,6 +27,13 @@ import { getSkyArc, getSkyPhase } from "@/lib/orbit/sky";
 import { formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey, MadhabKey } from "@/lib/orbit/types";
 import { t } from "@/lib/i18n";
+import type { PrayerQuality, SunnahKey } from "@/lib/orbit/trackerStats";
+import { vibrate } from "@/hooks/orbit/useStoredState";
+import { Tip } from "@/components/orbit/Tip";
+
+// Knowledge content (ḥadīth, prayer guide) is a separate chunk.
+const DailyReminderCard = lazy(() => import("@/components/orbit/Knowledge").then((m) => ({ default: m.DailyReminderCard })));
+const PrayerSheet = lazy(() => import("@/components/orbit/Knowledge").then((m) => ({ default: m.PrayerSheet })));
 
 const SkyView = lazy(() =>
   import("@/components/orbit/SkyView").then((module) => ({ default: module.SkyView }))
@@ -61,12 +67,24 @@ type TodayViewProps = {
   hour12: boolean;
   isLocating: boolean;
   onOpenLocation: () => void;
+  /** Hold the location button to switch to the next saved place (Home, Work, Mosque…). */
+  onNextPlace?: () => string | null;
+  /** Which optional cards to show (Settings → Appearance → Today screen). */
+  cards: { reminder: boolean; insights: boolean };
+  /** Pull down at the top of Today: re-locate or refresh times and alerts. */
+  onRefresh?: () => void;
   tracker: {
     enabled: boolean;
     getDone: (day: Date) => FardKey[];
     toggle: (day: Date, prayer: FardKey) => void;
+    getQuality: (day: Date, prayer: FardKey) => PrayerQuality;
+    setQuality: (day: Date, prayer: FardKey, quality: PrayerQuality) => void;
+    getSunnah: (day: Date) => SunnahKey[];
+    toggleSunnah: (day: Date, sunnah: SunnahKey) => void;
   };
 };
+
+const PULL_TRIGGER = 64;
 
 const MADHAB_LABELS: Record<MadhabKey, string> = { shafi: "Standard", hanafi: "Hanafi" };
 
@@ -90,6 +108,9 @@ export function TodayView({
   hour12,
   isLocating,
   onOpenLocation,
+  onNextPlace,
+  cards,
+  onRefresh,
   tracker,
 }: TodayViewProps) {
   const now = useNow(1000);
@@ -112,6 +133,10 @@ export function TodayView({
   const currentIsFard = current.key !== "sunrise";
   const doneToday = tracker.getDone(prayerDay);
   const [skyOpen, setSkyOpen] = useState(false);
+  const [pull, setPull] = useState(0);
+  const pullStart = useRef<number | null>(null);
+  const holdTimer = useRef<number | undefined>(undefined);
+  const heldRef = useRef(false);
   const travelInfo = travel.enabled ? getTravelInfo(travel.home, { latitude, longitude }, travel.thresholdKm) : null;
   const travelCard =
     travelInfo?.traveling && travel.home ? { info: travelInfo, homeLabel: travel.home.label } : null;
@@ -133,14 +158,58 @@ export function TodayView({
   const nextEvent = useNextOccasion(dayKey(today), hijriMethod, hijriAdjustment);
 
   return (
-    <div className="orbit-fade grid grid-cols-1 gap-4">
+    <div
+      className="orbit-fade grid grid-cols-1 gap-4"
+      onTouchStart={(event) => {
+        pullStart.current = window.scrollY <= 0 && onRefresh ? event.touches[0].clientY : null;
+      }}
+      onTouchMove={(event) => {
+        if (pullStart.current === null) return;
+        const distance = event.touches[0].clientY - pullStart.current;
+        setPull(distance > 0 ? Math.min(distance * 0.5, 96) : 0);
+      }}
+      onTouchEnd={() => {
+        if (pull >= PULL_TRIGGER) {
+          vibrate(12);
+          onRefresh?.();
+        }
+        setPull(0);
+        pullStart.current = null;
+      }}
+    >
+      {pull > 0 ? (
+        <div className="-mb-4 flex items-end justify-center overflow-hidden" style={{ height: pull }} aria-hidden="true">
+          <RefreshCw
+            className={pull >= PULL_TRIGGER ? "h-5 w-5 text-o-accent" : "h-5 w-5 text-o-faint"}
+            style={{ transform: `rotate(${pull * 4}deg)` }}
+          />
+        </div>
+      ) : null}
       <header className="pt-1">
         <div className="flex items-center justify-between gap-3">
           <p className="min-w-0 truncate text-sm font-medium text-o-accent">{formatHijri(hijri)}</p>
           <button
             type="button"
-            onClick={onOpenLocation}
-            className="flex h-8 max-w-[50%] shrink-0 items-center gap-1.5 rounded-full border border-o-line bg-o-surface/80 pe-2 ps-2.5 text-[13px] text-o-text backdrop-blur transition active:scale-[0.97]"
+            onClick={() => {
+              if (heldRef.current) {
+                heldRef.current = false;
+                return;
+              }
+              onOpenLocation();
+            }}
+            onPointerDown={() => {
+              if (!onNextPlace) return;
+              holdTimer.current = window.setTimeout(() => {
+                heldRef.current = true;
+                const name = onNextPlace();
+                if (name) vibrate(12);
+              }, 550);
+            }}
+            onPointerUp={() => window.clearTimeout(holdTimer.current)}
+            onPointerLeave={() => window.clearTimeout(holdTimer.current)}
+            onContextMenu={(event) => onNextPlace && event.preventDefault()}
+            title={onNextPlace ? t("Hold to switch saved place") : undefined}
+            className="flex h-8 max-w-[50%] shrink-0 items-center gap-1.5 rounded-full border border-o-line bg-o-surface/80 pe-2 ps-2.5 text-[0.8125rem] text-o-text backdrop-blur transition active:scale-[0.97]"
           >
             {isLocating ? (
               <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-o-accent" />
@@ -151,7 +220,7 @@ export function TodayView({
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-o-faint" />
           </button>
         </div>
-        <h1 className="mt-1 text-[28px] leading-tight font-semibold tracking-tight">
+        <h1 className="mt-1 text-[1.75rem] leading-tight font-semibold tracking-tight">
           {formatDay(today, { weekday: "long", day: "numeric", month: "long" })}
         </h1>
       </header>
@@ -197,7 +266,7 @@ export function TodayView({
             <Sparkles className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold">{t("Start the after-prayer tasbīḥ")}</span>
+            <span className="block text-[0.9375rem] font-semibold">{t("Start the after-prayer tasbīḥ")}</span>
             <span className="block text-sm text-o-muted">{t("SubḥānAllāh, Alḥamdulillāh, Allāhu akbar")}</span>
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-o-accent" />
@@ -241,7 +310,13 @@ export function TodayView({
         />
       </Panel>
 
+      <Tip id="prayer-details" text={t("Tap a prayer to see its rakʿahs, its time and its virtue.")} />
+      {onNextPlace ? (
+        <Tip id="hold-location" text={t("Hold the place name at the top to switch between your saved places.")} />
+      ) : null}
+
       {sheet ? (
+        <Suspense fallback={null}>
         <PrayerSheet
           prayer={sheet}
           day={day}
@@ -251,6 +326,7 @@ export function TodayView({
           hour12={hour12}
           onClose={() => setSheet(null)}
         />
+        </Suspense>
       ) : null}
 
       {tracker.enabled ? (
@@ -264,21 +340,31 @@ export function TodayView({
           hour12={hour12}
           getDone={tracker.getDone}
           toggle={tracker.toggle}
+          getQuality={tracker.getQuality}
+          setQuality={tracker.setQuality}
+          getSunnah={tracker.getSunnah}
+          toggleSunnah={tracker.toggleSunnah}
         />
       ) : null}
 
-      <DailyReminderCard day={today} onOpenNames={onOpenNames} />
+      {cards.reminder ? (
+        <Suspense fallback={null}>
+          <DailyReminderCard day={today} onOpenNames={onOpenNames} />
+        </Suspense>
+      ) : null}
 
-      <DayInsights
-        day={day}
-        calc={calc}
-        altAsrCalc={altAsrCalc}
-        madhabLabel={MADHAB_LABELS[madhab]}
-        altMadhabLabel={MADHAB_LABELS[madhab === "hanafi" ? "shafi" : "hanafi"]}
-        timeZone={timeZone}
-        hour12={hour12}
-        nextEvent={nextEvent ? { ...nextEvent, daysAway: nextEvent.daysAway + 1 } : undefined}
-      />
+      {cards.insights ? (
+        <DayInsights
+          day={day}
+          calc={calc}
+          altAsrCalc={altAsrCalc}
+          madhabLabel={MADHAB_LABELS[madhab]}
+          altMadhabLabel={MADHAB_LABELS[madhab === "hanafi" ? "shafi" : "hanafi"]}
+          timeZone={timeZone}
+          hour12={hour12}
+          nextEvent={nextEvent ? { ...nextEvent, daysAway: nextEvent.daysAway + 1 } : undefined}
+        />
+      ) : null}
 
       {skyOpen ? (
         <Suspense fallback={null}>

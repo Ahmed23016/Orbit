@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
+import { logError } from "@/services/errorLog";
 
 /** Everything worth keeping. The daily adhkār progress resets anyway, so it is left out. */
 const BACKUP_KEYS = [
@@ -10,6 +11,7 @@ const BACKUP_KEYS = [
   "orbit:tasbih",
   "orbit:fasts",
   "orbit:names-learned",
+  "orbit:tracker-detail",
 ] as const;
 
 type BackupKey = (typeof BACKUP_KEYS)[number];
@@ -29,7 +31,7 @@ export type BackupSummary = {
 };
 
 type SharePlugin = {
-  shareFile(options: { name: string; content: string; mimeType: string }): Promise<void>;
+  shareFile(options: { name: string; content: string; mimeType: string; title?: string }): Promise<void>;
 };
 
 const OrbitNative = registerPlugin<SharePlugin>("OrbitNative");
@@ -40,8 +42,9 @@ export async function createBackup(): Promise<Backup> {
     try {
       const { value } = await Preferences.get({ key });
       if (value) data[key] = JSON.parse(value);
-    } catch {
+    } catch (error) {
       // Skip anything unreadable rather than failing the whole backup.
+      logError(`backup read ${key}`, error);
     }
   }
   return { app: "orbit", version: 1, createdAt: new Date().toISOString(), data };
@@ -53,25 +56,25 @@ export function backupFileName(date = new Date()) {
 }
 
 /** Android: the share sheet (save to Files, Drive, send to yourself…). Elsewhere: share or download. */
-export async function exportBackup() {
-  const backup = await createBackup();
-  const content = JSON.stringify(backup, null, 2);
-  const name = backupFileName();
-
+/**
+ * Hands a text file to the user: the share sheet on Android (save to Files/Drive, send to someone),
+ * the system share sheet on iOS, a download on the web. Used by backups, feedback and calendar export.
+ */
+export async function shareTextFile(name: string, content: string, mimeType: string, title = name) {
   if (Capacitor.getPlatform() === "android") {
-    await OrbitNative.shareFile({ name, content, mimeType: "application/json" });
+    await OrbitNative.shareFile({ name, content, mimeType, title });
     return;
   }
 
   if (Capacitor.isNativePlatform() && typeof navigator.share === "function") {
-    const file = new File([content], name, { type: "application/json" });
+    const file = new File([content], name, { type: mimeType });
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: "Orbit backup" });
+      await navigator.share({ files: [file], title });
       return;
     }
   }
 
-  const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+  const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -79,6 +82,11 @@ export async function exportBackup() {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function exportBackup() {
+  const backup = await createBackup();
+  await shareTextFile(backupFileName(), JSON.stringify(backup, null, 2), "application/json", "Save Orbit backup");
 }
 
 /** Validates a backup file's text. Throws with a readable message when it isn't one. */

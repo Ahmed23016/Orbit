@@ -11,6 +11,16 @@ const config: CapacitorConfig = {
     androidScheme: "https",
   },
   plugins: {
+    // Tops up prayer alerts about twice a day so they keep coming even if the app isn't opened
+    // (see public/runners/background.js and saveBackgroundPlan in prayerNotifications.ts).
+    BackgroundRunner: {
+      label: "com.orbit.prayertimes.background",
+      src: "runners/background.js",
+      event: "topUp",
+      repeat: true,
+      interval: 720,
+      autoStart: true,
+    },
     SplashScreen: {
       // Hidden from JS once settings have loaded (see hideSplash); main.tsx has a fallback timer.
       launchAutoHide: false,

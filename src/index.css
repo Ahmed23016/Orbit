@@ -3,21 +3,31 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 
-/* Amiri for Arabic text: woff2 only (every supported WebView reads it), so the .woff copies never ship. */
+/*
+ * Arabic fonts (variable woff2, Arabic subset only; downloaded only when Arabic text is shown).
+ * - Noto Naskh Arabic: Qurʾān, ḥadīth, duʿāʾ and the Names. A screen-friendly Naskh with open
+ *   letters and harakāt placed clear of the letters (replaces Amiri, whose stacked ligatures were
+ *   hard to read at phone sizes).
+ * - Noto Sans Arabic: the Arabic interface, a clean sans that sits well next to Geist.
+ */
 @font-face {
-  font-family: "Amiri";
+  font-family: "Orbit Naskh";
   font-style: normal;
   font-display: swap;
-  font-weight: 400;
-  src: url("../node_modules/@fontsource/amiri/files/amiri-arabic-400-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  src: url("../node_modules/@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
 }
 
 @font-face {
-  font-family: "Amiri";
+  font-family: "Orbit Arabic UI";
   font-style: normal;
   font-display: swap;
-  font-weight: 700;
-  src: url("../node_modules/@fontsource/amiri/files/amiri-arabic-700-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  src: url("../node_modules/@fontsource-variable/noto-sans-arabic/files/noto-sans-arabic-arabic-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
 }
 
 @custom-variant dark (&:is(.dark *));
@@ -73,7 +83,8 @@
   --o-line: rgba(24, 24, 32, 0.08);
   --o-text: #17181c;
   --o-muted: #5f6570;
-  --o-faint: #9a9fa8;
+  /* 4.6:1 on white (was 2.7:1) so hints and small labels stay readable. */
+  --o-faint: #6f7580;
   --o-accent: #9a6b14;
   --o-accent-soft: rgba(176, 124, 28, 0.11);
   --o-on-accent: #ffffff;
@@ -87,7 +98,8 @@
   --o-line: rgba(255, 255, 255, 0.07);
   --o-text: #eef0f3;
   --o-muted: #9aa1ad;
-  --o-faint: #636a78;
+  /* 4.8:1 on the dark panels (was 3.3:1). */
+  --o-faint: #7d8492;
   --o-accent: #e3bd72;
   --o-accent-soft: rgba(227, 189, 114, 0.12);
   --o-on-accent: #17130a;
@@ -149,9 +161,10 @@
   --color-o-on-accent: var(--o-on-accent);
   --color-o-danger: var(--o-danger);
 
-  --font-arabic: "Amiri", "Noto Naskh Arabic", "Geeza Pro", serif;
+  --font-arabic: "Orbit Naskh", "Noto Naskh Arabic", "Geeza Pro", serif;
   --font-heading: var(--font-sans);
-  --font-sans: "Geist Variable", sans-serif;
+  /* Geist has no Arabic glyphs, so Arabic interface text falls through to Noto Sans Arabic. */
+  --font-sans: "Geist Variable", "Orbit Arabic UI", sans-serif;
 
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -236,4 +249,9 @@ svg {
 [dir="rtl"] .lucide-arrow-right,
 [dir="rtl"] .lucide-arrow-left {
   transform: scaleX(-1);
+}
+
+/* Arabic body text reads better with a touch more line height. */
+:root[lang="ar"] body {
+  line-height: 1.6;
 }

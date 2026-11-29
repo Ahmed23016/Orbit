@@ -11,6 +11,7 @@ import {
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
 import type { AutoSilentSettings, JamaahSettings } from "@/lib/orbit/settings";
+import { logError } from "@/services/errorLog";
 
 /** Implemented natively in android/app/src/main/java/com/orbit/prayertimes/OrbitNativePlugin.java */
 type OrbitNativePlugin = {
@@ -64,8 +65,9 @@ export async function syncWidget({ calc, today, timeZone, hour12, locationLabel,
     await OrbitNative.updateWidget({
       data: JSON.stringify({ location: locationLabel, timeZone, hour12, prayers }),
     });
-  } catch {
+  } catch (error) {
     // The widget is optional.
+    logError("widget sync", error);
   }
 }
 
@@ -97,8 +99,9 @@ export async function syncAutoSilent({
     }
 
     await OrbitNative.scheduleSilent({ windows, mode: settings.mode });
-  } catch {
+  } catch (error) {
     // Without permission the native side simply does nothing.
+    logError("auto-silent sync", error);
   }
 }
 

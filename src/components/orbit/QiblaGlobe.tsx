@@ -100,8 +100,8 @@ export function QiblaGlobe({ latitude, longitude, locationLabel, places = [] }: 
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-[11px] font-medium tracking-[0.14em] text-white/60 uppercase">{t("Path to the Kaaba")}</div>
-          <div className="mt-0.5 text-[15px] font-semibold">
+          <div className="text-[0.6875rem] font-medium tracking-[0.14em] text-white/60 uppercase">{t("Path to the Kaaba")}</div>
+          <div className="mt-0.5 text-[0.9375rem] font-semibold">
             {distanceKm.toLocaleString("en-GB")}{" "}{t("km along the Earth")}
           </div>
         </div>
@@ -189,7 +189,7 @@ export function QiblaGlobe({ latitude, longitude, locationLabel, places = [] }: 
         ) : null}
       </svg>
 
-      <p className="mt-2 text-center text-[11px] leading-relaxed text-white/55">
+      <p className="mt-2 text-center text-[0.6875rem] leading-relaxed text-white/55">
         {t("The Qibla follows the shortest path over the globe, which is why it can look curved on a flat map. Drag to spin.")}
       </p>
     </div>

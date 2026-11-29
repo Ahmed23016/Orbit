@@ -96,7 +96,7 @@ public class OrbitNativePlugin extends Plugin {
             send.putExtra(Intent.EXTRA_STREAM, uri);
             send.putExtra(Intent.EXTRA_SUBJECT, name);
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            Intent chooser = Intent.createChooser(send, "Save Orbit backup");
+            Intent chooser = Intent.createChooser(send, call.getString("title", "Save Orbit backup"));
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             context.startActivity(chooser);
             call.resolve();

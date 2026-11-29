@@ -5,7 +5,7 @@ import { Panel, Segmented } from "@/components/orbit/primitives";
 import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
 import { cn } from "@/lib/utils";
-import { t } from "@/lib/i18n";
+import { showEnglishMeanings, t } from "@/lib/i18n";
 
 type AdhkarStore = { day: string; counts: Record<string, number> };
 
@@ -96,11 +96,11 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
 
               {!done ? (
                 <>
-                  <p className="mt-3 font-arabic text-[22px] leading-[1.9] text-o-text" dir="rtl" lang="ar">
+                  <p className="mt-3 font-arabic text-[1.375rem] leading-[1.9] text-o-text" dir="rtl" lang="ar">
                     {item.arabic}
                   </p>
-                  <p className="mt-2 text-sm leading-relaxed text-o-muted">{item.meaning}</p>
-                  <p className="mt-2 text-[11px] text-o-faint">{item.source}</p>
+                  {showEnglishMeanings() ? (<p className="mt-2 text-sm leading-relaxed text-o-muted" dir="auto">{item.meaning}</p>) : null}
+                  <p className="mt-2 text-[0.6875rem] text-o-faint">{item.source}</p>
                   {item.repeat > 1 ? (
                     <div className="mt-3 h-1 overflow-hidden rounded-full bg-o-surface-2">
                       <div

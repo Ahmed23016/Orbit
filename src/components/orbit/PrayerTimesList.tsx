@@ -1,4 +1,5 @@
 import {
+  ChevronRight,
   CloudSun,
   Moon,
   MoonStar,
@@ -96,7 +97,7 @@ export function PrayerTimesList({
             <span className="min-w-0 flex-1">
               <span
                 className={cn(
-                  "block text-[15px]",
+                  "block text-[0.9375rem]",
                   isSunrise ? "text-o-muted" : "font-medium text-o-text",
                   isHighlighted && "font-semibold text-o-accent",
                   isPast && "text-o-muted"
@@ -105,7 +106,7 @@ export function PrayerTimesList({
                 {prayerLabel(key, day)}
               </span>
               {windows ? (
-                <span className="block text-[11px] text-o-faint tabular-nums">
+                <span className="block text-[0.6875rem] text-o-faint tabular-nums">
                   {isSunrise
                     ? t("Duha from {time}", { time: formatClock(windows.sunrise, timeZone, hour12) })
                     : t("until {time}", { time: formatClock(windows[key], timeZone, hour12) })}
@@ -116,7 +117,7 @@ export function PrayerTimesList({
             <span className="text-end">
               <span
                 className={cn(
-                  "block text-[15px] tabular-nums",
+                  "block text-[0.9375rem] tabular-nums",
                   isSunrise ? "text-o-muted" : "font-medium text-o-text",
                   isHighlighted && "font-semibold text-o-accent",
                   isPast && "text-o-muted"
@@ -125,11 +126,12 @@ export function PrayerTimesList({
                 {formatClock(times[key], timeZone, hour12)}
               </span>
               {jamaah?.[key] ? (
-                <span className="block text-[11px] text-o-faint tabular-nums">
+                <span className="block text-[0.6875rem] text-o-faint tabular-nums">
                   {t("Jamāʿah")}{" "}{formatClock(jamaah[key]!, timeZone, hour12)}
                 </span>
               ) : null}
             </span>
+            {onSelect ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-o-faint" aria-hidden="true" /> : null}
           </li>
         );
       })}

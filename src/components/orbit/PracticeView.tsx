@@ -1,10 +1,14 @@
 import { AdhkarList } from "@/components/orbit/AdhkarList";
-import { DuaList, NamesList } from "@/components/orbit/Knowledge";
 import { Segmented } from "@/components/orbit/primitives";
 import { QadaCounter } from "@/components/orbit/QadaCounter";
 import { TasbihCounter } from "@/components/orbit/TasbihCounter";
 import type { AdhkarSession } from "@/lib/orbit/adhkar";
 import { t } from "@/lib/i18n";
+import { appToday } from "@/lib/orbit/time";
+import { lazy, Suspense } from "react";
+
+const DuaList = lazy(() => import("@/components/orbit/Knowledge").then((m) => ({ default: m.DuaList })));
+const NamesList = lazy(() => import("@/components/orbit/Knowledge").then((m) => ({ default: m.NamesList })));
 
 export type PracticeSection = "tasbih" | "adhkar" | "duas" | "names" | "qada";
 
@@ -28,7 +32,7 @@ export function PracticeView({
   return (
     <div className="orbit-fade grid grid-cols-1 gap-4">
       <header className="pt-1">
-        <h1 className="text-[26px] leading-tight font-semibold tracking-tight">{t("Practice")}</h1>
+        <h1 className="text-[1.625rem] leading-tight font-semibold tracking-tight">{t("Worship")}</h1>
         <p className="mt-0.5 text-sm text-o-muted">{t(INTROS[section])}</p>
       </header>
 
@@ -46,8 +50,10 @@ export function PracticeView({
 
       {section === "tasbih" ? <TasbihCounter /> : null}
       {section === "adhkar" ? <AdhkarList key={adhkarSession} initialSession={adhkarSession} /> : null}
-      {section === "duas" ? <DuaList /> : null}
-      {section === "names" ? <NamesList today={new Date()} /> : null}
+      <Suspense fallback={null}>
+        {section === "duas" ? <DuaList /> : null}
+        {section === "names" ? <NamesList today={appToday()} /> : null}
+      </Suspense>
       {section === "qada" ? <QadaCounter /> : null}
     </div>
   );

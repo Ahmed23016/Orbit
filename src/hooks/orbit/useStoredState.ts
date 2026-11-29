@@ -1,6 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Preferences } from "@capacitor/preferences";
 import { haptic } from "@/services/native";
+import { appToday } from "@/lib/orbit/time";
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -60,7 +61,9 @@ export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStat
   return [value, setValue, loaded];
 }
 
-export function todayStamp(date = new Date()) {
+/** A day key for daily counters, by the selected place's calendar (not the phone's). */
+export function todayStamp(now = new Date()) {
+  const date = appToday(now);
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 }
 

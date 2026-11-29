@@ -135,6 +135,9 @@ export function SkyHero({
   const isNight = phase === "night" || phase === "dusk" || phase === "dawn";
   const body = arc ? arcPoint(arc.t) : null;
   const nextName = prayerLabel(next.key, nextDay);
+  const windowSpan = next.time.getTime() - current.time.getTime();
+  const windowProgress =
+    windowSpan > 0 ? Math.min(1, Math.max(0, (now.getTime() - current.time.getTime()) / windowSpan)) : 0;
 
   return (
     <section
@@ -154,7 +157,7 @@ export function SkyHero({
       style={{ background: SKY_GRADIENTS[phase].background }}
       aria-label={`Next prayer ${nextName} at ${formatClock(next.time, timeZone, hour12)}${onOpenSky ? ". Open the sky view" : ""}`}
     >
-      <div className="flex items-center justify-between text-[11px] font-medium tracking-[0.14em] text-white/70 uppercase">
+      <div className="flex items-center justify-between text-[0.6875rem] font-medium tracking-[0.14em] text-white/70 uppercase">
         <span>
           {next.key === "sunrise" ? t("Fajr ends") : t("Next prayer")}
           {rolledOver ? t(" · tomorrow") : ""}
@@ -166,15 +169,19 @@ export function SkyHero({
       </div>
 
       <div className="mt-1 flex items-baseline justify-between gap-3">
-        <h2 className="text-[40px] leading-none font-semibold tracking-tight">{nextName}</h2>
-        <div className="text-[40px] leading-none font-semibold tracking-tight tabular-nums">
+        <h2 className="text-[2.5rem] leading-none font-semibold tracking-tight">{nextName}</h2>
+        <div className="text-[2.5rem] leading-none font-semibold tracking-tight tabular-nums">
           {formatClock(next.time, timeZone, hour12)}
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <div className="inline-flex h-7 items-center rounded-full bg-white/15 px-3 text-sm font-medium tabular-nums backdrop-blur-sm">
-          {t("in")}{" "}{formatCountdown(next.time, now)}
+          {t("in")}{" "}
+          {/* Re-keyed each minute so the number eases in when it changes. */}
+          <span key={Math.floor((next.time.getTime() - now.getTime()) / 60000)} className="orbit-tick ms-1">
+            {formatCountdown(next.time, now)}
+          </span>
         </div>
         {jamaah ? (
           <div className="inline-flex h-7 items-center rounded-full bg-white/10 px-3 text-xs font-medium tabular-nums text-white/85">
@@ -273,10 +280,48 @@ export function SkyHero({
         <div className="h-4" />
       )}
 
+      {/* How much of the current window has passed. */}
+      <div
+        className="mt-1 h-1 overflow-hidden rounded-full bg-white/15"
+        role="progressbar"
+        aria-label={t("Time until {prayer}", { prayer: nextName })}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(windowProgress * 100)}
+      >
+        <div
+          className="h-full rounded-full bg-white/70 transition-[width] duration-1000"
+          style={{ width: `${windowProgress * 100}%` }}
+        />
+      </div>
+
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-white/15 pt-3">
         <div className="min-w-0 text-sm text-white/80">
-          <span className="font-medium text-white">{prayerLabel(current.key, currentDay)}</span>{" "}
-          {t("since")}{" "}{formatClock(current.time, timeZone, hour12)}
+          {current.key === "sunrise" ? (
+            // Sunrise isn't a prayer: say what the time is for instead.
+            now.getTime() < current.time.getTime() + 15 * 60000 ? (
+              <>
+                <span className="font-medium text-white">{t("Sunrise")}</span>{" "}
+                {t("· no prayer until {time}", { time: formatClock(new Date(current.time.getTime() + 15 * 60000), timeZone, hour12) })}
+              </>
+            ) : now.getTime() < next.time.getTime() - 10 * 60000 ? (
+              <>
+                <span className="font-medium text-white">{t("Ḍuḥā time")}</span>{" "}
+                {t("· until {time}", { time: formatClock(new Date(next.time.getTime() - 10 * 60000), timeZone, hour12) })}
+              </>
+            ) : (
+              // The few minutes at the zenith, just before Dhuhr.
+              <>
+                <span className="font-medium text-white">{t("Zenith")}</span>{" "}
+                {t("· no prayer until {time}", { time: formatClock(next.time, timeZone, hour12) })}
+              </>
+            )
+          ) : (
+            <>
+              <span className="font-medium text-white">{prayerLabel(current.key, currentDay)}</span>{" "}
+              {t("since")}{" "}{formatClock(current.time, timeZone, hour12)}
+            </>
+          )}
         </div>
 
         {prayed ? (

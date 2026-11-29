@@ -13,7 +13,7 @@ import { getCrescentWatch } from "@/lib/orbit/sighting";
 import { formatClock, formatCountdown, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 
 type DayBannersProps = {
   now: Date;
@@ -100,7 +100,7 @@ function RamadanCard({
         </span>
         {ramadanDay !== null ? (
           <span className="shrink-0 tracking-normal normal-case tabular-nums">
-            {keptThisYear} {keptThisYear === 1 ? t("fast") : t("fasts")}{" "}{t("kept")}
+            {tn("{n} fast kept", "{n} fasts kept", keptThisYear)}
           </span>
         ) : null}
       </div>
@@ -119,7 +119,7 @@ function RamadanCard({
               {headline}{" "}{t("at")}{" "}
               <span className="font-medium text-o-text tabular-nums">{formatClock(target, timeZone, hour12)}</span>
             </div>
-            <div className="mt-1 text-[34px] leading-none font-semibold tracking-tight tabular-nums">
+            <div className="mt-1 text-[2.125rem] leading-none font-semibold tracking-tight tabular-nums">
               {formatCountdown(target, now)}
             </div>
           </div>
@@ -220,7 +220,7 @@ function CrescentBanner({
         <Moon className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold">{t("Crescent watch tonight ·")}{" "}{t(tonight.forecast.title)}</span>
+        <span className="block text-[0.9375rem] font-semibold">{t("Crescent watch tonight ·")}{" "}{t(tonight.forecast.title)}</span>
         <span className="mt-0.5 block text-sm text-o-muted">
           {t("Look low in the west after Maghrib (")}{formatClock(tonight.sunset, timeZone, hour12)}).
         </span>
@@ -301,7 +301,7 @@ export function DayBanners(props: DayBannersProps) {
             <Icon className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[15px] font-semibold">{title}</div>
+            <div className="text-[0.9375rem] font-semibold">{title}</div>
             <div className="mt-0.5 text-sm text-o-muted">{body}</div>
           </div>
         </Panel>
@@ -329,7 +329,7 @@ function TravelCard({
           <Luggage className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <div className="text-[15px] font-semibold">{t("You're travelling")}</div>
+          <div className="text-[0.9375rem] font-semibold">{t("You're travelling")}</div>
           <div className="mt-0.5 text-sm text-o-muted">
             {Math.round(travel.info.distanceKm)}{" "}{t("km from")}{" "}{travel.homeLabel}
           </div>
@@ -339,7 +339,7 @@ function TravelCard({
         {(["Dhuhr", "Asr", "Isha"] as const).map((name) => (
           <div key={name} className="rounded-2xl bg-o-surface-2/70 py-2">
             <div className="text-lg font-semibold tabular-nums">2</div>
-            <div className="text-[11px] text-o-muted">{name}{" "}{t("rakʿahs")}</div>
+            <div className="text-[0.6875rem] text-o-muted">{name}{" "}{t("rakʿahs")}</div>
           </div>
         ))}
       </div>
@@ -398,7 +398,7 @@ function JumuahCard({ now, today, calc, timeZone, hour12, jumuahTime }: DayBanne
           <BookOpen className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[15px] font-semibold">{t("Jumuʿah Mubarak")}</div>
+          <div className="text-[0.9375rem] font-semibold">{t("Jumuʿah Mubarak")}</div>
           <div className="mt-0.5 text-sm text-o-muted">
             {jumuahTime ? t("Jumuʿah at {time} · ", { time: clock(jumuahTime) }) : ""}
             {done.length}/{JUMUAH_SUNNAHS.length}{" "}{t("sunnahs")}

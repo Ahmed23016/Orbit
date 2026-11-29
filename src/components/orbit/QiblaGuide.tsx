@@ -121,9 +121,9 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
                     : "bg-o-surface-2/50 text-o-faint"
               )}
             >
-              <span className="text-[13px] leading-tight font-semibold">{t(option.label)}</span>
+              <span className="text-[0.8125rem] leading-tight font-semibold">{t(option.label)}</span>
               {!option.available ? (
-                <span className="mt-0.5 text-[10px] leading-tight">{option.unavailable}</span>
+                <span className="mt-0.5 text-[0.625rem] leading-tight">{option.unavailable}</span>
               ) : null}
             </button>
           );
@@ -139,7 +139,7 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
               1
             </span>
             <span className="min-w-0">
-              <span className="block text-[15px] font-semibold">{selected.face}.</span>
+              <span className="block text-[0.9375rem] font-semibold">{selected.face}.</span>
               <span className="mt-0.5 block text-sm text-o-muted">{selected.detail}</span>
             </span>
           </li>
@@ -149,10 +149,10 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
             </span>
             <span className="min-w-0">
               {abs < 3 ? (
-                <span className="block text-[15px] font-semibold">{t("That's the Qibla — no need to turn.")}</span>
+                <span className="block text-[0.9375rem] font-semibold">{t("That's the Qibla — no need to turn.")}</span>
               ) : (
                 <>
-                  <span className="block text-[15px] font-semibold">
+                  <span className="block text-[0.9375rem] font-semibold">
                     {t("Turn")}{" "}{abs}{t("° to your")}{" "}{side}
                   </span>
                   <span className="mt-0.5 block text-sm text-o-muted">

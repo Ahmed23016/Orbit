@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
@@ -169,6 +169,38 @@ export function NativeSelect<T extends string>({
         ))}
       </select>
       <ChevronDown className="pointer-events-none absolute top-1/2 end-2.5 h-4 w-4 -translate-y-1/2 text-o-faint" />
+    </div>
+  );
+}
+
+/** A friendly empty state: an icon, one sentence and (optionally) one action. */
+export function EmptyState({
+  icon: Icon,
+  title,
+  body,
+  action,
+}: {
+  icon: LucideIcon;
+  title: string;
+  body?: string;
+  action?: { label: string; onClick: () => void };
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-6 py-6 text-center">
+      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-o-accent-soft text-o-accent">
+        <Icon className="h-6 w-6" />
+      </span>
+      <div className="text-sm font-semibold">{title}</div>
+      {body ? <p className="max-w-xs text-xs leading-relaxed text-o-muted">{body}</p> : null}
+      {action ? (
+        <button
+          type="button"
+          onClick={action.onClick}
+          className="mt-1 h-9 rounded-full bg-o-accent px-4 text-sm font-medium text-o-on-accent transition active:scale-95"
+        >
+          {action.label}
+        </button>
+      ) : null}
     </div>
   );
 }

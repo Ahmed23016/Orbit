@@ -5,6 +5,7 @@ import type {
   MadhabKey,
   MethodKey,
 } from "./types";
+import type { Timetable } from "./timetable";
 
 export type ThemePreference = "light" | "dark" | "system";
 
@@ -100,6 +101,15 @@ export type JumuahSettings = {
 
 export type LanguageKey = "en" | "ar";
 
+/** Scales all text (and the spacing around it) for easier reading. */
+export type TextSize = "standard" | "large" | "larger";
+
+/** Optional cards on Today (the tracker has its own `showTracker`). */
+export type TodayCards = { reminder: boolean; insights: boolean };
+
+/** A named place to switch to with one tap (Home, Work, Mosque…). */
+export type SavedPlace = { name: string; location: LocationPreset };
+
 export type AppSettings = {
   selectedLocation: LocationSelectionKey;
   customCoords: LocationPreset | null;
@@ -125,6 +135,13 @@ export type AppSettings = {
   travel: TravelSettings;
   jumuah: JumuahSettings;
   language: LanguageKey;
+  savedPlaces: SavedPlace[];
+  textSize: TextSize;
+  todayCards: TodayCards;
+  /** In Arabic mode, show the English meaning under āyāt, ḥadīth, duʿāʾs and the Names. */
+  showMeanings: boolean;
+  /** A mosque's imported timetable; its times replace the calculation on the days it covers. */
+  timetable: Timetable | null;
   /** False only on a fresh install, until the welcome screens are finished. */
   onboarded: boolean;
 };
@@ -192,6 +209,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   travel: { enabled: false, home: null, thresholdKm: 80 },
   jumuah: { enabled: true, kahfReminder: false },
   language: "en",
+  savedPlaces: [],
+  textSize: "standard",
+  todayCards: { reminder: true, insights: true },
+  showMeanings: true,
+  timetable: null,
   onboarded: false,
 };
 
@@ -204,7 +226,8 @@ type NestedKeys =
   | "timeOffsets"
   | "ramadan"
   | "travel"
-  | "jumuah";
+  | "jumuah"
+  | "todayCards";
 
 export type SettingsPatch = Omit<Partial<AppSettings>, NestedKeys> & {
   notifications?: Partial<NotificationSettings>;
@@ -218,6 +241,7 @@ export type SettingsPatch = Omit<Partial<AppSettings>, NestedKeys> & {
   ramadan?: Partial<RamadanSettings>;
   travel?: Partial<TravelSettings>;
   jumuah?: Partial<JumuahSettings>;
+  todayCards?: Partial<TodayCards>;
 };
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
@@ -243,6 +267,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     ramadan: { ...base.ramadan, ...patch.ramadan },
     travel: { ...base.travel, ...patch.travel },
     jumuah: { ...base.jumuah, ...patch.jumuah },
+    todayCards: { ...base.todayCards, ...patch.todayCards },
   };
 }
 

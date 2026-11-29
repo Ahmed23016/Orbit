@@ -1,12 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, MapPin, X } from "lucide-react";
-import { LocalNotifications } from "@capacitor/local-notifications";
+import { LocalNotifications, type ActionPerformed } from "@capacitor/local-notifications";
+import { resetAlertActions, snoozePrayerAlert } from "@/services/prayerNotifications";
 
 import "./App.css";
 
 import { Onboarding } from "@/components/orbit/Onboarding";
 import type { PracticeSection } from "@/components/orbit/PracticeView";
 import { TabBar, type TabKey } from "@/components/orbit/TabBar";
+import { showToast, ToastHost } from "@/components/orbit/Toast";
+import { getPrayerWindows } from "@/lib/orbit/insights";
 import { TodayView } from "@/components/orbit/TodayView";
 
 import { useNow } from "@/hooks/orbit/useNow";
@@ -17,29 +20,21 @@ import { useSettings } from "@/hooks/useSettings";
 import { defaultAdhkarSession, type AdhkarSession } from "@/lib/orbit/adhkar";
 import { calculationMethods, getMethodDetails, locationPresets } from "@/lib/orbit/constants";
 import {
-  getCurrentPosition,
-  getLocationErrorMessage,
-  getDeviceTimeZone,
-  resolveTimeZone,
-  reverseGeocode,
-  getPositionIfAllowed,
-} from "@/lib/orbit/location";
-import {
   createPrayerCalculator,
   dayKey,
   getPrayerDay,
   getPrayerTimeline,
   prayerLabel,
+  type FardKey,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
-import { distanceKm } from "@/lib/orbit/astronomy";
 import { SKY_GRADIENTS, getSkyPhase } from "@/lib/orbit/sky";
-import { formatCountdown, getDateInTimeZone } from "@/lib/orbit/time";
+import { formatCountdown, getDateInTimeZone, setAppTimeZone } from "@/lib/orbit/time";
 import type { LocationPreset, PresetKey } from "@/lib/orbit/types";
 import { applyNativeTheme, hideSplash, installBackButton } from "@/services/native";
-import { syncAutoSilent, syncWidget } from "@/services/nativeBridge";
-import { syncPrayerNotifications } from "@/services/prayerNotifications";
-import { setLanguage, t } from "@/lib/i18n";
+import { useAlertSync, useLocator, useMovedPrompt } from "@/hooks/orbit/useAppServices";
+import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, t } from "@/lib/i18n";
+import { withTimetable } from "@/lib/orbit/timetable";
 
 const MAX_RECENT_LOCATIONS = 4;
 
@@ -103,18 +98,24 @@ function usePrefersDark() {
   return prefersDark;
 }
 
+const TAB_ORDER: TabKey[] = ["today", "calendar", "practice", "qibla", "settings"];
+
 export default function App() {
   const { settings, updateSettings, resetSettings, isReady } = useSettings();
-  // Module-level language for t(); set before any child renders.
+  // Module-level language for t(); set before any child renders. Arabic loads on demand.
   setLanguage(settings.language);
+  setShowMeanings(settings.showMeanings);
+  const [, setLanguageLoads] = useState(0);
+  useEffect(() => {
+    if (!isLanguageLoaded(settings.language)) {
+      void ensureLanguage(settings.language).then(() => setLanguageLoads((n) => n + 1));
+    }
+  }, [settings.language]);
+  const languageReady = isLanguageLoaded(settings.language);
   const prefersDark = usePrefersDark();
   const [tab, setTab] = useState<TabKey>("today");
   const [practiceSection, setPracticeSection] = useState<PracticeSection>("tasbih");
   const [adhkarSession, setAdhkarSession] = useState<AdhkarSession | null>(null);
-  const [isLocating, setIsLocating] = useState(false);
-  const [locationStatusMessage, setLocationStatusMessage] = useState("");
-  const [locationErrorMessage, setLocationErrorMessage] = useState("");
-  const locatingRef = useRef(false);
   const tracker = usePrayerTracker();
   const prayedPlaces = usePrayedPlaces();
 
@@ -129,8 +130,10 @@ export default function App() {
         : locationPresets[settings.selectedLocation],
     [settings.selectedLocation, settings.customCoords]
   );
+  // Daily counters (adhkār, tasbīḥ, Name of the day) follow the selected place's calendar.
+  setAppTimeZone(coords.timeZone);
 
-  const calc = useMemo(
+  const calculated = useMemo(
     () =>
       createPrayerCalculator(
         coords.latitude,
@@ -150,6 +153,12 @@ export default function App() {
       settings.highLatitude,
       settings.timeOffsets,
     ]
+  );
+
+  // A mosque's imported timetable overrides the calculation on the days it covers.
+  const calc = useMemo(
+    () => withTimetable(calculated, settings.timetable, coords.timeZone),
+    [calculated, settings.timetable, coords.timeZone]
   );
 
   const altAsrCalc = useMemo(
@@ -184,28 +193,18 @@ export default function App() {
     applyNativeTheme(resolvedTheme);
   }, [resolvedTheme]);
 
-  // Noticing travel: if location access is already allowed and the phone is far from the place
-  // the times are for, offer to switch. Checked on launch and on resume, at most every 30 minutes.
-  const [moved, setMoved] = useState<number | null>(null);
-  const movedDismissed = useRef(false);
-  const lastMoveCheck = useRef(0);
+  // Text size: everything is sized in rem, so the root font size scales the whole interface.
   useEffect(() => {
-    if (!isReady || !settings.onboarded || settings.automaticLocation) return;
-    const check = async () => {
-      if (movedDismissed.current || Date.now() - lastMoveCheck.current < 30 * 60000) return;
-      lastMoveCheck.current = Date.now();
-      const position = await getPositionIfAllowed();
-      if (!position) return;
-      const km = distanceKm(position.latitude, position.longitude, coords.latitude, coords.longitude);
-      setMoved(km >= 50 ? km : null);
-    };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void check();
-    };
-    void check();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [isReady, settings.onboarded, settings.automaticLocation, coords.latitude, coords.longitude]);
+    const scale = { standard: "100%", large: "112.5%", larger: "125%" }[settings.textSize] ?? "100%";
+    document.documentElement.style.fontSize = scale;
+  }, [settings.textSize]);
+
+  const movedPrompt = useMovedPrompt({
+    enabled: isReady && settings.onboarded && !settings.automaticLocation,
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+  });
+  const moved = movedPrompt.moved;
 
   // Launch screen stays up until settings have loaded, so there's no flash of defaults.
   useEffect(() => {
@@ -228,87 +227,15 @@ export default function App() {
     []
   );
 
-  // Keep a week of prayer alerts scheduled; refresh when anything relevant changes or the app resumes.
-  useEffect(() => {
-    if (!isReady) {
-      return;
-    }
-
-    const sync = () =>
-      void syncPrayerNotifications({
-        calc,
-        today: getDateInTimeZone(new Date(), coords.timeZone),
-        settings: settings.notifications,
-        timeZone: coords.timeZone,
-        hour12,
-        locationLabel: coords.label,
-        jamaah: settings.jamaah,
-        adhkarReminders: settings.adhkarReminders.enabled,
-        ramadan: settings.ramadan,
-        hijriMethod: settings.hijriMethod,
-        hijriAdjustment: settings.hijriAdjustment,
-        kahfReminder: settings.jumuah.kahfReminder,
-      });
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") sync();
-    };
-
-    sync();
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [
-    isReady,
-    calc,
-    coords.timeZone,
-    coords.label,
-    settings.notifications,
-    settings.jamaah,
-    settings.adhkarReminders.enabled,
-    settings.ramadan,
-    settings.hijriMethod,
-    settings.hijriAdjustment,
-    settings.jumuah.kahfReminder,
-    settings.language,
-    hour12,
-  ]);
-
-  // Android extras: the home-screen widget and auto-silent read a week of times.
-  useEffect(() => {
-    if (!isReady) {
-      return;
-    }
-
-    const sync = () => {
-      const input = {
-        calc,
-        today: getDateInTimeZone(new Date(), coords.timeZone),
-        timeZone: coords.timeZone,
-        hour12,
-        locationLabel: coords.label,
-        jamaah: settings.jamaah,
-      };
-      void syncWidget(input);
-      void syncAutoSilent({ ...input, settings: settings.autoSilent });
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") sync();
-    };
-
-    sync();
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [isReady, calc, coords.timeZone, coords.label, hour12, settings.jamaah, settings.autoSilent]);
+  const syncAlerts = useAlertSync({ isReady, calc, coords, hour12, settings });
 
   // Tapping an adhkār reminder opens the right list.
+  // Taps on alerts and their buttons; see the handler set below.
+  const alertActionRef = useRef<((event: ActionPerformed) => void) | null>(null);
   useEffect(() => {
-    const listener = LocalNotifications.addListener("localNotificationActionPerformed", (event) => {
-      const extra = event.notification.extra as { open?: string; session?: AdhkarSession } | undefined;
-      if (extra?.open === "adhkar") {
-        setPracticeSection("adhkar");
-        setAdhkarSession(extra.session ?? null);
-        setTab("practice");
-      }
-    });
+    const listener = LocalNotifications.addListener("localNotificationActionPerformed", (event) =>
+      alertActionRef.current?.(event)
+    );
     return () => {
       void listener.then((handle) => handle.remove()).catch(() => {});
     };
@@ -326,92 +253,92 @@ export default function App() {
     };
   }, [settings.prayerMethod, settings.prayerAdjustments]);
 
+  /**
+   * Marks or un-marks a prayer. A prayer marked on its own day after its time has ended counts as
+   * late; the place is remembered for the Qibla history; and a toast offers Undo.
+   */
+  const togglePrayer = (day: Date, prayer: FardKey) => {
+    const wasDone = tracker.getDone(day).includes(prayer);
+    tracker.toggle(day, prayer);
+    if (wasDone) {
+      tracker.setQuality(day, prayer, "ontime");
+      return;
+    }
+    const now = new Date();
+    const prayerDay = getPrayerDay(now, getDateInTimeZone(now, coords.timeZone), calc);
+    if (dayKey(day) === dayKey(prayerDay)) {
+      // Only today's prayers are recorded where you are: ticking off past days doesn't mean you
+      // prayed them here.
+      prayedPlaces.record(coords, `${dayKey(day)}:${prayer}`);
+      if (now > getPrayerWindows(day, calc)[prayer]) tracker.setQuality(day, prayer, "late");
+    }
+    showToast({
+      text: t("{prayer} marked as prayed", { prayer: prayerLabel(prayer, day) }),
+      actionLabel: t("Undo"),
+      onAction: () => {
+        tracker.toggle(day, prayer);
+        tracker.setQuality(day, prayer, "ontime");
+      },
+    });
+  };
+
+  // Taps on alerts and their buttons ("Prayed ✓", "Remind in 10 min"). The listener is registered
+  // once, so it calls through a ref that always sees the current tracker.
+  useEffect(() => {
+    alertActionRef.current = (event) => {
+      const extra = event.notification.extra as
+        | { open?: string; session?: AdhkarSession; prayer?: FardKey; day?: string }
+        | undefined;
+      if (extra?.open === "adhkar") {
+        setPracticeSection("adhkar");
+        setAdhkarSession(extra.session ?? null);
+        setTab("practice");
+        return;
+      }
+      if (!extra?.prayer || !extra.day) return;
+      const [year, month, date] = extra.day.split("-").map(Number);
+      const day = new Date(year, month - 1, date, 12);
+      if (event.actionId === "prayed") {
+        if (!tracker.getDone(day).includes(extra.prayer)) {
+          tracker.mark(day, extra.prayer);
+          if (new Date() > getPrayerWindows(day, calc)[extra.prayer]) tracker.setQuality(day, extra.prayer, "late");
+          showToast({ text: t("{prayer} marked as prayed", { prayer: prayerLabel(extra.prayer, day) }) });
+        }
+      } else if (event.actionId === "snooze") {
+        void snoozePrayerAlert(event.notification.title ?? "", event.notification.body ?? "");
+      } else {
+        setTab("today");
+      }
+    };
+  });
+
+  // Alert button titles follow the language.
+  useEffect(() => {
+    resetAlertActions();
+  }, [settings.language]);
+
+  // Tabs slide in from the side you're moving towards (mirrored in Arabic).
+  const [slide, setSlide] = useState<"next" | "prev" | null>(null);
   const changeTab = useCallback((next: TabKey) => {
-    setTab(next);
+    setTab((current) => {
+      if (current !== next) setSlide(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(current) ? "next" : "prev");
+      return next;
+    });
     window.scrollTo({ top: 0 });
   }, []);
 
-  const applyCurrentLocation = useCallback(
-    (location: LocationPreset, recordedAt: string) => {
-      void updateSettings({
-        selectedLocation: "custom",
-        customCoords: location,
-        lastCurrentLocationAt: recordedAt,
-      });
-    },
-    [updateSettings]
-  );
-
-  const locateMe = useCallback(async () => {
-    if (locatingRef.current) {
-      return;
-    }
-
-    locatingRef.current = true;
-    setLocationErrorMessage("");
-    setLocationStatusMessage("Finding your location…");
-    setIsLocating(true);
-
-    try {
-      const position = await getCurrentPosition();
-      const fallbackTimeZone = getDeviceTimeZone();
-      const recordedAt = new Date(position.timestamp || Date.now()).toISOString();
-      const immediateLocation: LocationPreset = {
-        latitude: position.latitude,
-        longitude: position.longitude,
-        label: t("Current location"),
-        timeZone: fallbackTimeZone,
-      };
-
-      applyCurrentLocation(immediateLocation, recordedAt);
-      setLocationStatusMessage("Checking time zone…");
-
-      const [timeZoneResult, placeResult] = await Promise.allSettled([
-        resolveTimeZone(position.latitude, position.longitude),
-        reverseGeocode(position.latitude, position.longitude),
-      ]);
-      const timeZone =
-        timeZoneResult.status === "fulfilled" ? timeZoneResult.value : fallbackTimeZone;
-      const label = placeResult.status === "fulfilled" ? placeResult.value : immediateLocation.label;
-
-      if (timeZone !== fallbackTimeZone || label !== immediateLocation.label) {
-        applyCurrentLocation({ ...immediateLocation, timeZone, label }, recordedAt);
-      }
-
-      setLocationStatusMessage(
-        timeZoneResult.status === "fulfilled"
-          ? "Location updated."
-          : "Location updated using your device time zone."
-      );
-
-      window.setTimeout(() => setLocationStatusMessage(""), 2400);
-    } catch (error) {
-      setLocationErrorMessage(getLocationErrorMessage(error));
-      setLocationStatusMessage("");
-    } finally {
-      locatingRef.current = false;
-      setIsLocating(false);
-    }
-  }, [applyCurrentLocation]);
-
-  useEffect(() => {
-    if (!isReady || !settings.automaticLocation) {
-      return;
-    }
-
-    const timeoutId = window.setTimeout(() => void locateMe(), 0);
-    return () => window.clearTimeout(timeoutId);
-  }, [isReady, settings.automaticLocation, locateMe]);
+  const locator = useLocator({ isReady, automaticLocation: settings.automaticLocation, updateSettings });
+  const { locateMe, isLocating } = locator;
+  const locationStatusMessage = locator.statusMessage;
+  const locationErrorMessage = locator.errorMessage;
 
   const handlePresetChange = (key: PresetKey) => {
-    setLocationErrorMessage("");
-    setLocationStatusMessage("");
+    locator.clearMessages();
     void updateSettings({ selectedLocation: key, customCoords: null });
   };
 
   const handleCoordsChange = (location: LocationPreset) => {
-    setLocationErrorMessage("");
-    setLocationStatusMessage("");
+    locator.clearMessages();
     const recentLocations = [
       location,
       ...settings.recentLocations.filter(
@@ -423,7 +350,7 @@ export default function App() {
     void updateSettings({ selectedLocation: "custom", customCoords: location, recentLocations });
   };
 
-  if (!isReady) {
+  if (!isReady || !languageReady) {
     return (
       <div className="orbit-app grid place-items-center">
         <div className="flex flex-col items-center gap-4">
@@ -445,18 +372,19 @@ export default function App() {
             </div>
           }
         >
+        <div key={tab} className={slide ? `orbit-slide-${slide}` : undefined}>
         {tab === "today" && moved !== null ? (
           <div className="orbit-fade mb-4 flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4">
             <MapPin className="h-5 w-5 shrink-0 text-o-accent" />
             <button
               type="button"
               onClick={() => {
-                setMoved(null);
+                movedPrompt.clear();
                 void locateMe();
               }}
               className="min-w-0 flex-1 text-start"
             >
-              <span className="block text-[15px] font-semibold">{t("You seem to be somewhere else")}</span>
+              <span className="block text-[0.9375rem] font-semibold">{t("You seem to be somewhere else")}</span>
               <span className="block text-sm text-o-muted">
                 {t("About")}{" "}{Math.round(moved)}{" "}{t("km from")}{" "}{coords.label}{t(". Tap to use your current location.")}
               </span>
@@ -464,10 +392,7 @@ export default function App() {
             <button
               type="button"
               aria-label={t("Dismiss")}
-              onClick={() => {
-                movedDismissed.current = true;
-                setMoved(null);
-              }}
+              onClick={movedPrompt.dismiss}
               className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-o-muted"
             >
               <X className="h-4 w-4" />
@@ -501,20 +426,40 @@ export default function App() {
             hour12={hour12}
             isLocating={isLocating}
             onOpenLocation={() => changeTab("settings")}
+            cards={settings.todayCards}
+            onRefresh={() => {
+              // A place from GPS is refreshed from GPS; a chosen city just gets its times re-synced.
+              if (settings.automaticLocation || (settings.selectedLocation === "custom" && settings.lastCurrentLocationAt)) {
+                void locateMe();
+              } else {
+                syncAlerts();
+                showToast({ text: t("Times and alerts are up to date") });
+              }
+            }}
+            onNextPlace={
+              settings.savedPlaces.length > 0
+                ? () => {
+                    const places = settings.savedPlaces;
+                    const at = places.findIndex(
+                      (place) =>
+                        Math.abs(place.location.latitude - coords.latitude) < 0.005 &&
+                        Math.abs(place.location.longitude - coords.longitude) < 0.005
+                    );
+                    const next = places[(at + 1) % places.length];
+                    handleCoordsChange(next.location);
+                    showToast({ text: t("Switched to {place}", { place: t(next.name) }) });
+                    return next.name;
+                  }
+                : undefined
+            }
             tracker={{
               enabled: settings.showTracker,
               getDone: tracker.getDone,
-              toggle: (day, prayer) => {
-                const wasDone = tracker.getDone(day).includes(prayer);
-                tracker.toggle(day, prayer);
-                // Remember where you prayed, for the Qibla history — but only for the current
-                // prayer day: ticking off past days doesn't mean you prayed them here.
-                const now = new Date();
-                const prayerDay = getPrayerDay(now, getDateInTimeZone(now, coords.timeZone), calc);
-                if (!wasDone && dayKey(day) === dayKey(prayerDay)) {
-                  prayedPlaces.record(coords, `${dayKey(day)}:${prayer}`);
-                }
-              },
+              toggle: togglePrayer,
+              getQuality: tracker.getQuality,
+              setQuality: tracker.setQuality,
+              getSunnah: tracker.getSunnah,
+              toggleSunnah: tracker.toggleSunnah,
             }}
           />
         ) : tab === "calendar" ? (
@@ -528,6 +473,7 @@ export default function App() {
             latitude={coords.latitude}
             longitude={coords.longitude}
             ramadan={settings.ramadan}
+            locationLabel={t(coords.label)}
           />
         ) : tab === "practice" ? (
           <PracticeView
@@ -565,10 +511,12 @@ export default function App() {
             locationErrorMessage={locationErrorMessage}
           />
         )}
+        </div>
         </Suspense>
       </main>
 
       <TabBar value={tab} onChange={changeTab} />
+      <ToastHost />
 
       {!settings.onboarded ? (
         <Onboarding

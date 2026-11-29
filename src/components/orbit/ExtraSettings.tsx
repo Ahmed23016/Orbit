@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlarmClock, BellOff, BookOpen, BookOpenText, Building2, Download, Luggage, MoonStar, Upload } from "lucide-react";
+import { AlarmClock, BellOff, BookOpen, BookOpenText, Building2, Download, Luggage, MessageSquare, MoonStar, Upload } from "lucide-react";
 
 import { Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
 import { JAMAAH_LABELS } from "@/lib/orbit/jamaah";
@@ -11,14 +11,18 @@ import {
   requestNotificationPermission,
   type ExactAlarmState,
 } from "@/services/prayerNotifications";
+import { buildFeedbackReport, clearErrors, getErrors, logError } from "@/services/errorLog";
 import {
   exportBackup,
+  shareTextFile,
   parseBackup,
   restoreBackup,
   summarizeBackup,
   type Backup,
 } from "@/services/backup";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
+import { parseTimetable, type ParsedTimetable } from "@/lib/orbit/timetable";
+import { formatDay } from "@/lib/orbit/time";
 
 const JAMAAH_KEYS: JamaahKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah"];
 
@@ -446,8 +450,8 @@ export function BackupSettings() {
               <span className="font-medium">
                 {pending.summary.createdAt.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
               </span>
-              : {pending.summary.prayersLogged}{" "}{t("prayers logged,")}{" "}{pending.summary.places}{" "}
-              {pending.summary.places === 1 ? t("place") : t("places")}
+              : {tn("{n} prayer logged", "{n} prayers logged", pending.summary.prayersLogged)},{" "}
+              {tn("{n} place", "{n} places", pending.summary.places)}
               {pending.summary.hasSettings ? t(", settings") : ""}.
             </div>
             <p className="text-xs text-o-muted">{t("Restoring replaces what is on this device now.")}</p>
@@ -574,6 +578,239 @@ export function JumuahSettingsPanel({
         </Row>
         <Row label={t("al-Kahf reminder")} hint={hint || t("A notification on Friday morning, two hours after sunrise.")}>
           <Switch label={t("al-Kahf reminder")} checked={jumuah.kahfReminder} onChange={(enabled) => void toggleKahf(enabled)} />
+        </Row>
+      </Panel>
+    </div>
+  );
+}
+
+export function FeedbackSettings({ settings, timeZone }: { settings: AppSettings; timeZone: string }) {
+  const [count, setCount] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void getErrors().then((errors) => setCount(errors.length));
+  }, []);
+
+  const send = async () => {
+    setBusy(true);
+    try {
+      const report = buildFeedbackReport(await getErrors(), {
+        version: __APP_VERSION__,
+        language: settings.language,
+        method: settings.prayerMethod,
+        madhab: settings.madhab,
+        timeZone,
+      });
+      await shareTextFile(`orbit-feedback-${new Date().toISOString().slice(0, 10)}.txt`, report, "text/plain", t("Send feedback"));
+    } catch (error) {
+      logError("feedback", error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <SectionLabel>{t("About")}</SectionLabel>
+      <Panel className="divide-y divide-o-line">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void send()}
+          className="flex w-full items-center gap-3 px-4 py-3.5 text-start transition active:bg-o-surface-2 disabled:opacity-60"
+        >
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-o-accent-soft text-o-accent">
+            <MessageSquare className="h-4 w-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">{t("Send feedback")}</span>
+            <span className="block text-xs text-o-muted">
+              {t("Opens a report you can email or message. It includes recent errors, never your location.")}
+            </span>
+          </span>
+        </button>
+        <div className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-o-muted">
+          <span>
+            Orbit {__APP_VERSION__}
+            {count ? ` · ${t("{n} errors logged", { n: count })}` : ""}
+          </span>
+          {count ? (
+            <button
+              type="button"
+              onClick={() => void clearErrors().then(() => setCount(0))}
+              className="font-medium text-o-accent"
+            >
+              {t("Clear log")}
+            </button>
+          ) : null}
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+export function TimetableSettings({
+  settings,
+  onUpdate,
+}: {
+  settings: AppSettings;
+  onUpdate: (patch: SettingsPatch) => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<{ name: string; parsed: ParsedTimetable } | null>(null);
+  const [message, setMessage] = useState("");
+  const timetable = settings.timetable;
+  const range = (rows: Record<string, unknown>) => {
+    const days = Object.keys(rows)
+      .map((key) => {
+        const [y, m, d] = key.split("-").map(Number);
+        return new Date(y, m - 1, d, 12);
+      })
+      .sort((a, b) => a.getTime() - b.getTime());
+    if (!days.length) return "";
+    const fmt = (date: Date) => formatDay(date, { day: "numeric", month: "short", year: "numeric" });
+    return `${fmt(days[0])} – ${fmt(days[days.length - 1])}`;
+  };
+
+  const onFile = async (file: File | undefined) => {
+    setMessage("");
+    setPreview(null);
+    if (!file) return;
+    try {
+      const parsed = parseTimetable(await file.text());
+      if (parsed.days === 0) {
+        setMessage(t("No days found. Each row needs a date and the five prayer times."));
+        return;
+      }
+      setPreview({ name: file.name.replace(/\.[^.]+$/, ""), parsed });
+    } catch (error) {
+      logError("timetable import", error);
+      setMessage(t("Couldn't read that file."));
+    }
+  };
+
+  return (
+    <div>
+      <SectionLabel>{t("Mosque timetable")}</SectionLabel>
+      <Panel className="divide-y divide-o-line">
+        {timetable ? (
+          <Row
+            label={timetable.name || t("Imported timetable")}
+            hint={t("{n} days · {range}", { n: Object.keys(timetable.rows).length, range: range(timetable.rows) })}
+          >
+            <Switch
+              label={t("Use the mosque's times")}
+              checked={timetable.enabled}
+              onChange={(enabled) => onUpdate({ timetable: { ...timetable, enabled } })}
+            />
+          </Row>
+        ) : null}
+
+        {preview ? (
+          <div className="grid gap-3 px-4 py-4 text-sm">
+            <p>
+              {t("{n} days · {range}", { n: preview.parsed.days, range: range(preview.parsed.rows) })}
+              {preview.parsed.errors.length ? (
+                <span className="block text-xs text-o-muted">
+                  {t("{n} lines skipped", { n: preview.parsed.errors.length })}: {preview.parsed.errors.slice(0, 3).join("; ")}
+                </span>
+              ) : null}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setPreview(null)} className="h-10 rounded-xl bg-o-surface-2 text-sm font-medium">
+                {t("Cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdate({ timetable: { name: preview.name, enabled: true, rows: preview.parsed.rows } });
+                  setPreview(null);
+                }}
+                className="h-10 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent"
+              >
+                {t("Use these times")}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-2 px-4 py-3.5">
+            <p className="text-xs leading-relaxed text-o-muted">
+              {t(
+                "Import your mosque's monthly or yearly timetable as a CSV file (date, Fajr, sunrise, Dhuhr, Asr, Maghrib, Isha). Its times then replace the calculation on those days, for the list, alerts and widgets."
+              )}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-o-accent-soft text-sm font-medium text-o-accent"
+              >
+                <Download className="h-4 w-4" />
+                {timetable ? t("Replace") : t("Import CSV")}
+              </button>
+              {timetable ? (
+                <button
+                  type="button"
+                  onClick={() => onUpdate({ timetable: null })}
+                  className="h-10 rounded-xl bg-o-surface-2 px-4 text-sm font-medium text-o-muted"
+                >
+                  {t("Remove")}
+                </button>
+              ) : null}
+            </div>
+            {message ? <p className="text-xs text-o-danger">{message}</p> : null}
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,.tsv,.txt,text/csv,text/plain"
+              className="hidden"
+              onChange={(event) => {
+                void onFile(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+export function TodayScreenSettings({
+  settings,
+  onUpdate,
+}: {
+  settings: AppSettings;
+  onUpdate: (patch: SettingsPatch) => void;
+}) {
+  return (
+    <div>
+      <SectionLabel>{t("Today screen")}</SectionLabel>
+      <Panel className="divide-y divide-o-line">
+        <Row label={t("Daily āyah or ḥadīth")} hint={t("With the Name of the day.")}>
+          <Switch
+            label={t("Daily āyah or ḥadīth")}
+            checked={settings.todayCards.reminder}
+            onChange={(reminder) => onUpdate({ todayCards: { reminder } })}
+          />
+        </Row>
+        <Row label={t("Prayer tracker")} hint={t("Tick off prayers and see your week.")}>
+          <Switch label={t("Prayer tracker")} checked={settings.showTracker} onChange={(showTracker) => onUpdate({ showTracker })} />
+        </Row>
+        <Row label={t("Day insights")} hint={t("Ḍuḥā, tahajjud, the sun and the moon.")}>
+          <Switch
+            label={t("Day insights")}
+            checked={settings.todayCards.insights}
+            onChange={(insights) => onUpdate({ todayCards: { insights } })}
+          />
+        </Row>
+        <Row label={t("English meanings")} hint={t("Under āyāt, ḥadīth, duʿāʾs and the Names when the app is in Arabic.")}>
+          <Switch
+            label={t("English meanings")}
+            checked={settings.showMeanings}
+            onChange={(showMeanings) => onUpdate({ showMeanings })}
+          />
         </Row>
       </Panel>
     </div>

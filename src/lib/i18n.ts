@@ -3,11 +3,23 @@
  * The language is module state set once per render by App (`setLanguage`), which keeps `t()` usable
  * from components and from plain library code alike.
  */
-import { AR } from "@/lib/i18n-ar";
 
 export type Language = "en" | "ar";
 
 let current: Language = "en";
+let arabic: Record<string, string> | null = null;
+let arabicPlurals: Record<string, Partial<Record<Intl.LDMLPluralRule, string>>> | null = null;
+
+/** Loads a language's strings (Arabic is a separate chunk, fetched only when chosen). */
+export async function ensureLanguage(language: Language) {
+  if (language === "ar" && !arabic) {
+    const module = await import("@/lib/i18n-ar");
+    arabicPlurals = module.AR_PLURALS;
+    arabic = module.AR;
+  }
+}
+
+export const isLanguageLoaded = (language: Language) => language === "en" || arabic !== null;
 
 export function setLanguage(language: Language) {
   current = language;
@@ -23,6 +35,16 @@ export function getLanguage(): Language {
 
 export const isRtl = () => current === "ar";
 
+let meanings = true;
+
+/** In Arabic mode, whether to show the English meaning under Arabic texts (Settings). */
+export function setShowMeanings(show: boolean) {
+  meanings = show;
+}
+
+/** True unless the app is in Arabic and the user hid the English meanings. */
+export const showEnglishMeanings = () => current !== "ar" || meanings;
+
 /** Locale for Intl formatting; Arabic keeps Western digits to match the clock and countdowns. */
 export function intlLocale(): string | undefined {
   return current === "ar" ? "ar-u-nu-latn" : undefined;
@@ -33,9 +55,26 @@ export function intlLocale(): string | undefined {
  * translation can reorder them.
  */
 export function t(text: string, vars?: Record<string, string | number>): string {
-  let out = current === "ar" ? (AR[text] ?? text) : text;
+  let out = current === "ar" && arabic ? (arabic[text] ?? text) : text;
   if (vars) {
     for (const [key, value] of Object.entries(vars)) out = out.split(`{${key}}`).join(String(value));
   }
   return out;
+}
+
+const arabicRules = typeof Intl !== "undefined" ? new Intl.PluralRules("ar") : null;
+
+/**
+ * A counted phrase as a whole sentence: `tn("{n} place", "{n} places", count)`. English picks
+ * singular or plural; Arabic picks among its six forms (zero, one, two, few, many, other), so
+ * agreement is right ("مكانان", "3 أماكن", "11 مكانًا").
+ */
+export function tn(one: string, other: string, n: number, vars?: Record<string, string | number>): string {
+  const all = { n, ...vars };
+  if (current === "ar" && arabicPlurals?.[other] && arabicRules) {
+    const forms = arabicPlurals[other]!;
+    const form = forms[arabicRules.select(n)] ?? forms.other;
+    if (form) return t(form, all);
+  }
+  return t(n === 1 ? one : other, all);
 }

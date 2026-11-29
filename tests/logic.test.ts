@@ -14,9 +14,17 @@ import { normalizeSettings } from "../src/lib/orbit/settings";
 import { parseBackup, summarizeBackup } from "../src/services/backup";
 import { AHADITH, AYAT, DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor } from "../src/lib/orbit/knowledge";
 import { mergeStored } from "../src/hooks/orbit/useStoredState";
+import { prune } from "../src/hooks/orbit/usePrayerTracker";
+import { appToday, setAppTimeZone } from "../src/lib/orbit/time";
+import { parseTimetable, withTimetable } from "../src/lib/orbit/timetable";
+import { buildCalendar, icsEscape } from "../src/lib/orbit/ics";
+import { resolveTimeZone } from "../src/lib/orbit/location";
+import { setShowMeanings, showEnglishMeanings, tn } from "../src/lib/i18n";
+import { AR_PLURALS } from "../src/lib/i18n-ar";
+
 import { readFileSync, readdirSync } from "node:fs";
 import { AR } from "../src/lib/i18n-ar";
-import { setLanguage, t as translate } from "../src/lib/i18n";
+import { ensureLanguage, setLanguage, t as translate } from "../src/lib/i18n";
 import { getTrackerStats } from "../src/lib/orbit/trackerStats";
 import { recommendMethod } from "../src/lib/orbit/constants";
 import { getCombinedWindows, getTravelInfo } from "../src/lib/orbit/insights";
@@ -338,11 +346,107 @@ for (const [name, lat, lng, bearing, km] of [
   }
   check("arabic: every t() string has a translation", missing.size === 0, [...missing].slice(0, 5).join(" | "));
   check("arabic: placeholders survive", Object.entries(AR).every(([en, ar]) => (en.match(/\{\w+\}/g) ?? []).every((p) => ar.includes(p))));
+  await ensureLanguage("ar");
   setLanguage("ar");
   check("arabic: t() translates and fills", translate("{prayer} in {time}", { prayer: "الفجر", time: "5د" }) === "الفجر بعد 5د");
   check("arabic: unknown text falls back to English", translate("Something new") === "Something new");
   setLanguage("en");
   check("english: t() is identity", translate("Prayer tracker") === "Prayer tracker");
+}
+
+// ---------- 1.2: history, places, timetable, calendar, plurals ----------
+{
+  // A1: old history survives saving; only empty days go.
+  const log = { "2024-1-5": ["fajr"], "2026-11-28": ["fajr", "isha"], "2026-11-27": [] } as never;
+  const kept = prune(log);
+  check("history: old days are kept", "2024-1-5" in kept && "2026-11-28" in kept && !("2026-11-27" in kept));
+
+  // A2: daily counters follow the selected place's calendar.
+  const instant = new Date(Date.UTC(2026, 10, 29, 12, 0)); // noon UTC, already 30 Nov in Kiribati
+  setAppTimeZone("Pacific/Kiritimati");
+  check("app day: follows the selected place", appToday(instant).getDate() === 30, String(appToday(instant)));
+  setAppTimeZone("America/Los_Angeles");
+  check("app day: behind UTC too", appToday(instant).getDate() === 29);
+  setAppTimeZone(undefined);
+
+  // B5: offline time zones.
+  check("time zone: Amsterdam", (await resolveTimeZone(52.37, 4.9)) === "Europe/Amsterdam");
+  check("time zone: Makkah", (await resolveTimeZone(21.42, 39.83)) === "Asia/Riyadh");
+  check("time zone: New York", (await resolveTimeZone(40.71, -74.0)) === "America/New_York");
+
+  // B9: mosque timetable.
+  const csv = [
+    "Date,Fajr,Shuruq,Dhuhr,Asr,Maghrib,Isha",
+    "2026-12-01,06:30,08:30,12:35,14:10,16:30,18:15",
+    "02/12/2026;06:31;08:31;12:35;14:10;16:29;18:15",
+    "not a row",
+    "2026-12-03,06:32,,12:36,14:10,16:29,18:14",
+  ].join("\n");
+  const parsed = parseTimetable(csv);
+  check("timetable: both date formats", parsed.days === 3 && "2026-12-1" in parsed.rows && "2026-12-2" in parsed.rows, String(parsed.days));
+  check("timetable: bad lines reported", parsed.errors.length === 1, parsed.errors.join("|"));
+  check("timetable: missing cell skipped, row kept", parsed.rows["2026-12-3"].sunrise === undefined && parsed.rows["2026-12-3"].fajr === "06:32");
+  const base = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const mosque = withTimetable(base, { name: "Test", enabled: true, rows: parsed.rows }, "Europe/Amsterdam");
+  const dec1 = new Date(2026, 11, 1, 12);
+  const fajr = mosque(dec1).fajr;
+  check("timetable: overrides on covered days", formatClock(fajr, "Europe/Amsterdam") === "06:30", formatClock(fajr, "Europe/Amsterdam"));
+  check("timetable: keeps calculated times elsewhere", +mosque(new Date(2026, 11, 10, 12)).fajr === +base(new Date(2026, 11, 10, 12)).fajr);
+  check("timetable: off means calculated", withTimetable(base, { name: "x", enabled: false, rows: parsed.rows }, "Europe/Amsterdam") === base);
+
+  // B8: calendar export.
+  const ics = buildCalendar({ calc: base, from: dec1, days: 3, locationLabel: "Amsterdam, NL", hijriMethod: "ummalqura", hijriAdjustment: 0, now: dec1 });
+  const icsLines = ics.split("\r\n");
+  check("ics: calendar wrapper and CRLF", icsLines[0] === "BEGIN:VCALENDAR" && ics.endsWith("END:VCALENDAR\r\n"));
+  check("ics: 15 prayer events for 3 days", (ics.match(/BEGIN:VEVENT/g) ?? []).length >= 15 && (ics.match(/UID:orbit-2026/g) ?? []).length === 15);
+  check("ics: lines at most 75 octets", icsLines.every((line) => new TextEncoder().encode(line).length <= 75));
+  check("ics: UTC times", /DTSTART:\d{8}T\d{6}Z/.test(ics));
+  check("ics: escapes text", icsEscape("a,b;c\\d") === "a\\,b\\;c\\\\d" && ics.includes("Amsterdam\\, NL"));
+
+  // B1: richer stats.
+  const today = new Date(2026, 10, 29, 12);
+  const k = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  const full = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+  const history: Record<string, string[]> = { [k(today)]: full, [k(shiftDay(today, -1))]: full };
+  const rich = getTrackerStats((d) => (history[k(d)] ?? []) as never, today, {
+    getQuality: (d, p) => (p === "fajr" ? "jamaah" : p === "asr" && k(d) === k(today) ? "late" : "ontime"),
+    getSunnah: (d) => (k(d) === k(today) ? ["witr", "duha"] : ["fajr2"]),
+  });
+  check("stats: on-time rate", Math.abs(rich.onTimeRate - 9 / 10) < 1e-9, String(rich.onTimeRate));
+  check("stats: jamāʿah count", rich.jamaah === 2, String(rich.jamaah));
+  check("stats: sunnah this week", rich.sunnahWeek === 8, String(rich.sunnahWeek));
+
+  // C1: Arabic plurals.
+  check("plural: English", tn("{n} place", "{n} places", 1) === "1 place" && tn("{n} place", "{n} places", 3) === "3 places");
+  await ensureLanguage("ar");
+  setLanguage("ar");
+  const forms = [0, 1, 2, 3, 11, 100].map((n) => tn("{n} place", "{n} places", n));
+  check("plural: Arabic six forms", forms.join("|") === "لا أماكن|مكان واحد|مكانان|3 أماكن|11 مكانًا|100 مكان", forms.join("|"));
+  setLanguage("en");
+  const missingPlurals = new Set<string>();
+  for (const dir of ["src/components/orbit", "src/lib/orbit", "src"]) {
+    for (const file of readdirSync(dir).filter((f) => /\.tsx?$/.test(f))) {
+      for (const match of readFileSync(`${dir}/${file}`, "utf8").matchAll(/\btn\("(?:[^"\\]|\\.)*",\s*"((?:[^"\\]|\\.)*)"/g)) {
+        if (!(JSON.parse(`"${match[1]}"`) in AR_PLURALS)) missingPlurals.add(match[1]);
+      }
+    }
+  }
+  check("plural: every tn() has Arabic forms", missingPlurals.size === 0, [...missingPlurals].join(" | "));
+}
+
+// ---------- 1.3 UX settings ----------
+{
+  const fresh = normalizeSettings({ prayerMethod: "mwl" });
+  check("ux: Today cards on by default", fresh.todayCards.reminder && fresh.todayCards.insights && fresh.showMeanings);
+  check("ux: partial Today-cards patch keeps the rest", normalizeSettings({ todayCards: { insights: false } as never }).todayCards.reminder === true);
+  setShowMeanings(false);
+  check("ux: meanings always shown in English", showEnglishMeanings() === true);
+  await ensureLanguage("ar");
+  setLanguage("ar");
+  check("ux: meanings can be hidden in Arabic", showEnglishMeanings() === false);
+  setShowMeanings(true);
+  check("ux: and shown again", showEnglishMeanings() === true);
+  setLanguage("en");
 }
 
 // ---------- Stored state ----------

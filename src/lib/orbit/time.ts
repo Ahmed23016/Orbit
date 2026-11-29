@@ -88,6 +88,18 @@ export function getTimeZoneParts(date: Date, timeZone?: string) {
   };
 }
 
+let appTimeZone: string | undefined;
+
+/** The time zone of the place prayer times are shown for; App sets it from the location. */
+export function setAppTimeZone(timeZone: string | undefined) {
+  appTimeZone = timeZone;
+}
+
+/** Today's calendar day (local noon) at the selected place, or on the phone if none is set. */
+export function appToday(now = new Date()) {
+  return appTimeZone ? getDateInTimeZone(now, appTimeZone) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+}
+
 export function getDateInTimeZone(date: Date, timeZone: string) {
   const parts = getTimeZoneParts(date, timeZone);
   return new Date(parts.year, parts.month - 1, parts.day, 12, 0, 0);

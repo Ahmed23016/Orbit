@@ -77,7 +77,7 @@ export function Onboarding({
               <MoonStar className="h-8 w-8" />
             </span>
             <h1 className="mt-6 text-3xl font-semibold tracking-tight">{t("Assalāmu ʿalaykum")}</h1>
-            <p className="mt-3 text-[15px] leading-relaxed text-o-muted">
+            <p className="mt-3 text-[0.9375rem] leading-relaxed text-o-muted">
               {t("Orbit gives you accurate prayer times, the Qibla and the Hijri calendar, with a live sky that shows where the day is. Three quick questions and you're set.")}
             </p>
             <Segmented
@@ -108,14 +108,14 @@ export function Onboarding({
           <>
             <MapPin className="h-8 w-8 text-o-accent" />
             <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("Where are you?")}</h1>
-            <p className="mt-2 text-[15px] leading-relaxed text-o-muted">
+            <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted">
               {t("Prayer times depend on your exact location. It stays on your phone.")}
             </p>
             <button
               type="button"
               onClick={onLocate}
               disabled={isLocating}
-              className="mt-6 flex h-12 items-center justify-center gap-2 rounded-2xl bg-o-accent text-[15px] font-medium text-o-on-accent transition active:scale-[0.98] disabled:opacity-70"
+              className="mt-6 flex h-12 items-center justify-center gap-2 rounded-2xl bg-o-accent text-[0.9375rem] font-medium text-o-on-accent transition active:scale-[0.98] disabled:opacity-70"
             >
               {isLocating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Compass className="h-4 w-4" />}
               {t("Use my location")}
@@ -149,7 +149,7 @@ export function Onboarding({
           <>
             <Compass className="h-8 w-8 text-o-accent" />
             <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("How should times be calculated?")}</h1>
-            <p className="mt-2 text-[15px] leading-relaxed text-o-muted">
+            <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted">
               {t("Methods differ mainly in the sun angles used for Fajr and Isha. Use what your local mosque follows; if unsure, the recommendation is a good start.")}
             </p>
             <div className="mt-6 grid gap-2">
@@ -195,7 +195,7 @@ export function Onboarding({
           <>
             <Bell className="h-8 w-8 text-o-accent" />
             <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("Get an alert at each prayer?")}</h1>
-            <p className="mt-2 text-[15px] leading-relaxed text-o-muted">
+            <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted">
               {t("Orbit schedules alerts on your phone, so they arrive even when the app is closed. You can choose the sound, which prayers, and a reminder before each one in Settings.")}
             </p>
             {alertsMessage ? <p className="mt-4 text-sm text-o-muted">{alertsMessage}</p> : null}
@@ -209,7 +209,7 @@ export function Onboarding({
             <button
               type="button"
               onClick={() => void enableAlerts()}
-              className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-o-accent text-[15px] font-medium text-o-on-accent transition active:scale-[0.98]"
+              className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-o-accent text-[0.9375rem] font-medium text-o-on-accent transition active:scale-[0.98]"
             >
               <Bell className="h-4 w-4" />
               {t("Turn on alerts")}
@@ -222,7 +222,7 @@ export function Onboarding({
           <button
             type="button"
             onClick={next}
-            className="flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-o-accent text-[15px] font-medium text-o-on-accent transition active:scale-[0.98]"
+            className="flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-o-accent text-[0.9375rem] font-medium text-o-on-accent transition active:scale-[0.98]"
           >
             {step === 0 ? t("Get started") : t("Continue")}
             <ChevronRight className="h-4 w-4" />
