@@ -642,6 +642,32 @@ for (const [name, lat, lng, bearing, km] of [
   check("review: totals over a period", summary.prayed === 6 && summary.fullDays === 1 && summary.jamaah === 1 && summary.sunnah === 1 && summary.loggedDays === 3, JSON.stringify(summary));
 }
 
+// ---------- Colour palettes ----------
+{
+  const { PALETTES, contrastRatio } = await import("../src/lib/orbit/palettes");
+  const blend = (rgba: string, base: string) => {
+    const [r, g, b, a] = (rgba.match(/[\d.]+/g) ?? []).map(Number);
+    const channel = (index: number) => parseInt(base.slice(1 + index * 2, 3 + index * 2), 16);
+    return `#${[r, g, b].map((c, index) => Math.round(c * a + channel(index) * (1 - a)).toString(16).padStart(2, "0")).join("")}`;
+  };
+  const failures: string[] = [];
+  for (const palette of PALETTES) {
+    for (const mode of ["light", "dark"] as const) {
+      const tokens = palette[mode];
+      for (const fg of ["text", "muted", "faint", "accent", "danger"] as const) {
+        for (const bg of ["bg", "surface", "surface2"] as const) {
+          if (contrastRatio(tokens[fg], tokens[bg]) < 4.5) failures.push(`${palette.key} ${mode} ${fg}/${bg}`);
+        }
+      }
+      if (contrastRatio(tokens.accent, blend(tokens.accentSoft, tokens.surface)) < 4.5) failures.push(`${palette.key} ${mode} accent/soft`);
+      if (contrastRatio(tokens.onAccent, tokens.accent) < 4.5) failures.push(`${palette.key} ${mode} on-accent`);
+    }
+  }
+  check("palettes: every text colour is readable (WCAG AA) on every surface", failures.length === 0, failures.join(", "));
+  check("palettes: six, each with its own key", new Set(PALETTES.map((p) => p.key)).size === 6);
+  check("palettes: existing users keep Sand", normalizeSettings({ theme: "dark" } as never).palette === "sand");
+}
+
 // ---------- Stored state ----------
 {
   check("stored: arrays stay arrays", Array.isArray(mergeStored<number[]>([], [3, 5])) && mergeStored<number[]>([], [3, 5]).length === 2);

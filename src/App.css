@@ -1,5 +1,6 @@
 .orbit-app {
   min-height: 100dvh;
+  transition: background-color 0.3s ease, color 0.3s ease;
   background: var(--o-bg);
   color: var(--o-text);
   -webkit-tap-highlight-color: transparent;

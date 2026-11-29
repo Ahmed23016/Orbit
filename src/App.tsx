@@ -33,6 +33,7 @@ import { SKY_GRADIENTS, getSkyPhase } from "@/lib/orbit/sky";
 import { formatClock, formatCountdown, getDateInTimeZone, setAppTimeZone } from "@/lib/orbit/time";
 import type { LocationPreset, PresetKey } from "@/lib/orbit/types";
 import { applyNativeTheme, hideSplash, installBackButton } from "@/services/native";
+import { applyPalette } from "@/lib/orbit/palettes";
 import { useAlertSync, useLocator, useMovedPrompt } from "@/hooks/orbit/useAppServices";
 import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, t } from "@/lib/i18n";
 import { withTimetable } from "@/lib/orbit/timetable";
@@ -211,11 +212,10 @@ export default function App() {
     const root = document.documentElement;
     root.classList.toggle("dark", resolvedTheme === "dark");
     root.style.colorScheme = resolvedTheme;
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", resolvedTheme === "dark" ? "#0b0d12" : "#f5f4f0");
-    applyNativeTheme(resolvedTheme);
-  }, [resolvedTheme]);
+    const tokens = applyPalette(settings.palette, resolvedTheme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", tokens.bg);
+    applyNativeTheme(resolvedTheme, tokens.bg);
+  }, [resolvedTheme, settings.palette]);
 
   // Text size: everything is sized in rem, so the root font size scales the whole interface.
   useEffect(() => {

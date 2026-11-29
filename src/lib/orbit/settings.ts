@@ -1,3 +1,4 @@
+import type { PaletteKey } from "./palettes";
 import type {
   HijriMethodKey,
   LocationPreset,
@@ -133,6 +134,8 @@ export type AppSettings = {
   timeOffsets: TimeOffsets;
   notifications: NotificationSettings;
   theme: ThemePreference;
+  /** Colour palette (see palettes.ts); each has a light and a dark version. */
+  palette: PaletteKey;
   timeFormat: TimeFormat;
   showTracker: boolean;
   recentLocations: LocationPreset[];
@@ -223,6 +226,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   timeOffsets: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
   notifications: DEFAULT_NOTIFICATION_SETTINGS,
   theme: "system",
+  palette: "sand",
   timeFormat: "24h",
   showTracker: true,
   recentLocations: [],

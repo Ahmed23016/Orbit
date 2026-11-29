@@ -89,12 +89,13 @@ export function haptic(pattern: number | number[]) {
 
 /* ---------- Status bar & splash ---------- */
 
-export function applyNativeTheme(theme: "dark" | "light") {
+export function applyNativeTheme(theme: "dark" | "light", background = theme === "dark" ? "#0b0d12" : "#f5f4f0") {
   if (!isNative()) return;
   // Style.Dark = light text for a dark background.
   void StatusBar.setStyle({ style: theme === "dark" ? Style.Dark : Style.Light }).catch(() => {});
   if (Capacitor.getPlatform() === "android") {
-    void StatusBar.setBackgroundColor({ color: theme === "dark" ? "#0b0d12" : "#f5f4f0" }).catch(() => {});
+    // The status bar takes the palette's background, so it blends into the app.
+    void StatusBar.setBackgroundColor({ color: background }).catch(() => {});
   }
 }
 

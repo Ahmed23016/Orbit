@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { PALETTES, type PaletteKey } from "@/lib/orbit/palettes";
 import {
   BellRing,
   Building2,
@@ -818,6 +819,11 @@ export function SettingsView({
               className="w-56"
             />
           </Row>
+          <PalettePicker
+            value={settings.palette}
+            mode={settings.theme === "system" ? (document.documentElement.classList.contains("dark") ? "dark" : "light") : settings.theme}
+            onChange={(palette) => onUpdate({ palette })}
+          />
           <Row label={t("Text size")}>
             <Segmented
               value={settings.textSize}
@@ -884,6 +890,44 @@ export function SettingsView({
       </footer>
         </>
       ) : null}
+    </div>
+  );
+}
+
+/** Colour palettes as swatches: the palette's background with its accent, shown in the current mode. */
+function PalettePicker({ value, mode, onChange }: { value: PaletteKey; mode: "light" | "dark"; onChange: (palette: PaletteKey) => void }) {
+  return (
+    <div className="px-4 py-3">
+      <div className="text-sm">{t("Colours")}</div>
+      <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label={t("Colours")}>
+        {PALETTES.map((palette) => {
+          const tokens = palette[mode];
+          const active = palette.key === value;
+          return (
+            <button
+              key={palette.key}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(palette.key)}
+              className={cn(
+                "flex items-center gap-2.5 rounded-2xl border p-2 text-start transition active:scale-[0.97]",
+                active ? "border-o-accent bg-o-accent-soft" : "border-o-line bg-o-surface-2/50"
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full ring-1 ring-black/10"
+                style={{ background: tokens.bg }}
+              >
+                <span className="absolute inset-y-0 end-0 w-1/2" style={{ background: tokens.surface2 }} />
+                <span className="relative h-3.5 w-3.5 rounded-full" style={{ background: tokens.accent }} />
+              </span>
+              <span className={cn("min-w-0 truncate text-xs font-medium", active ? "text-o-text" : "text-o-muted")}>{t(palette.name)}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

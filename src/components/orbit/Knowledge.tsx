@@ -40,6 +40,10 @@ export function PrayerSheet({
 }) {
   useBackHandler(onClose);
   const guide = guideFor(prayer, day);
+  // Swipe down to close, like a native sheet.
+  const [drag, setDrag] = useState(0);
+  const dragStart = useRef<number | null>(null);
+  const [dragging, setDragging] = useState(false);
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
 
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -58,7 +62,26 @@ export function PrayerSheet({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={prayerLabel(prayer, day)}>
       <button type="button" aria-label={t("Close")} onClick={onClose} className="orbit-fade absolute inset-0 bg-black/50" />
-      <div className="orbit-sheet relative max-h-[86vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-o-line bg-o-bg px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] shadow-2xl">
+      <div
+        className="orbit-sheet relative max-h-[86vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-o-line bg-o-bg px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] shadow-2xl"
+        style={{ transform: drag ? `translateY(${drag}px)` : undefined, transition: dragging ? "none" : "transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1)" }}
+        onTouchStart={(event) => {
+          // Only from the top of the sheet's content, so scrolling up inside it still works.
+          dragStart.current = event.currentTarget.scrollTop <= 0 ? event.touches[0].clientY : null;
+        }}
+        onTouchMove={(event) => {
+          if (dragStart.current === null) return;
+          const distance = event.touches[0].clientY - dragStart.current;
+          setDragging(distance > 0);
+          setDrag(Math.max(0, distance));
+        }}
+        onTouchEnd={() => {
+          setDragging(false);
+          dragStart.current = null;
+          if (drag > 110) onClose();
+          else setDrag(0);
+        }}
+      >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-o-line" />
         <div className="flex items-start justify-between gap-3">
           <div>

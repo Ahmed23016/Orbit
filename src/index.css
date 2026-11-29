@@ -84,11 +84,11 @@
   --o-text: #17181c;
   --o-muted: #5f6570;
   /* 4.6:1 on white (was 2.7:1) so hints and small labels stay readable. */
-  --o-faint: #6f7580;
-  --o-accent: #9a6b14;
+  --o-faint: #626873;
+  --o-accent: #8a5f10;
   --o-accent-soft: rgba(176, 124, 28, 0.11);
   --o-on-accent: #ffffff;
-  --o-danger: #c2410c;
+  --o-danger: #b93c0a;
 }
 
 .dark {
@@ -99,7 +99,7 @@
   --o-text: #eef0f3;
   --o-muted: #9aa1ad;
   /* 4.8:1 on the dark panels (was 3.3:1). */
-  --o-faint: #7d8492;
+  --o-faint: #868d9a;
   --o-accent: #e3bd72;
   --o-accent-soft: rgba(227, 189, 114, 0.12);
   --o-on-accent: #17130a;
