@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Check, ChevronRight, Luggage, Telescope, Moon, MoonStar, PartyPopper, Sparkles, UtensilsCrossed } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Luggage, SunMedium, Telescope, Moon, MoonStar, PartyPopper, Sparkles, UtensilsCrossed } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { LiveCountdown, Panel } from "@/components/orbit/primitives";
@@ -15,9 +15,10 @@ import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { t, tn } from "@/lib/i18n";
 import { getCloudCover } from "@/lib/orbit/location";
-import { skyMomentNow } from "@/lib/orbit/tools";
+import { nextKaabaTransits, qiblaSunMoments, skyMomentNow } from "@/lib/orbit/tools";
 import { moonPhaseAngle } from "@/lib/orbit/celestial";
-import { bearingToCompassPoint } from "@/lib/orbit/astronomy";
+import { bearingToCompassPoint, qiblaDirection } from "@/lib/orbit/astronomy";
+import { formatDay, getDateInTimeZone } from "@/lib/orbit/time";
 
 type DayBannersProps = {
   now: Date;
@@ -38,6 +39,8 @@ type DayBannersProps = {
   onOpenSky: () => void;
   /** Opt-in: on clear evenings, suggest looking at the moon (checks cloud cover online). */
   lookUp?: boolean;
+  /** Rasd al-Qibla card: whether its daily reminder is on, and how to switch it. */
+  qiblaSun?: { reminder: boolean; onToggle: (on: boolean) => void };
 };
 
 type Banner = { key: string; icon: LucideIcon; title: string; body: string; strong?: boolean };
@@ -288,6 +291,8 @@ export function DayBanners(props: DayBannersProps) {
     <>
       <CrescentBanner {...props} />
 
+      {props.qiblaSun ? <QiblaSunCard {...props} qiblaSun={props.qiblaSun} /> : null}
+
       {props.lookUp ? <LookUpCard now={props.now} latitude={props.latitude} longitude={props.longitude} /> : null}
 
       {props.ramadan.enabled && (isRamadan(hijri) || ramadanTomorrow) ? (
@@ -482,6 +487,88 @@ function LookUpCard({ now, latitude, longitude }: Pick<DayBannersProps, "now" | 
           {t("Clear sky ({cover}% cloud). Look {where}.", { cover: Math.round(cover), where })}
         </div>
       </div>
+    </Panel>
+  );
+}
+
+/* ---------- Rasd al-Qibla ---------- */
+
+/**
+ * The signature card: today's moment when the sun stands in the Qibla direction here (shadows lie
+ * on the Qibla line), and the yearly days when the sun is right over the Kaʿbah. It only shows
+ * when the moment is still ahead today, or a Kaʿbah day is near.
+ */
+function QiblaSunCard({
+  now,
+  today,
+  latitude,
+  longitude,
+  timeZone,
+  hour12,
+  qiblaSun,
+}: DayBannersProps & { qiblaSun: NonNullable<DayBannersProps["qiblaSun"]> }) {
+  const todayKey = dayKey(today);
+  const moments = useMemo(() => qiblaSunMoments(today, latitude, longitude), [todayKey, latitude, longitude]); // eslint-disable-line react-hooks/exhaustive-deps
+  const transit = useMemo(() => nextKaabaTransits(new Date(), 1)[0], [todayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clock = (date: Date) => formatClock(date, timeZone, hour12);
+  const qibla = qiblaDirection(latitude, longitude);
+
+  const transitDays = transit ? Math.round((transit.time.getTime() - now.getTime()) / 86400000) : null;
+  const transitNow = transit !== undefined && Math.abs(transit.time.getTime() - now.getTime()) < 10 * 60000;
+  const upcoming = moments.find((moment) => moment.time.getTime() > now.getTime() - 3 * 60000);
+  const happening = upcoming !== undefined && Math.abs(upcoming.time.getTime() - now.getTime()) < 3 * 60000;
+
+  let title: string;
+  let body: string;
+  if (transitNow) {
+    title = t("Right now the sun is over the Kaʿbah");
+    body = t("Every shadow in daylight points straight away from Makkah. Stand with your shadow in front of you, then turn around: you are facing the Qibla.");
+  } else if (transit && transitDays !== null && transitDays >= 0 && transitDays <= 14) {
+    title =
+      transitDays === 0
+        ? t("The sun is over the Kaʿbah today")
+        : tn("The sun is over the Kaʿbah in {n} day", "The sun is over the Kaʿbah in {n} days", transitDays);
+    body = t("At {time} ({date}), shadows all over the sunlit world point away from Makkah: the oldest way to find the Qibla.", {
+      time: clock(transit.time),
+      date: formatDay(getDateInTimeZone(transit.time, timeZone), { weekday: "long", day: "numeric", month: "long" }),
+    });
+  } else if (upcoming) {
+    title = happening ? t("Now: the sun points to the Qibla") : t("The sun points to the Qibla at {time}", { time: clock(upcoming.time) });
+    body =
+      upcoming.kind === "facing"
+        ? t("Face the sun and you face the Qibla ({deg}° {dir}). Any upright pole's shadow points away from Makkah.", {
+            deg: Math.round(qibla),
+            dir: bearingToCompassPoint(qibla),
+          })
+        : t("With the sun behind you, you face the Qibla ({deg}° {dir}). Any upright pole's shadow points toward Makkah.", {
+            deg: Math.round(qibla),
+            dir: bearingToCompassPoint(qibla),
+          });
+  } else {
+    return null;
+  }
+
+  return (
+    <Panel className={cn("overflow-hidden", (happening || transitNow) && "ring-2 ring-o-accent")}>
+      <div className="flex items-start gap-3.5 p-4">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-o-accent text-o-on-accent">
+          <SunMedium className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Rasd al-Qibla")}</div>
+          <div className="mt-0.5 text-[0.9375rem] font-semibold">{title}</div>
+          <p className="mt-1 text-sm leading-relaxed text-o-muted">{body}</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => qiblaSun.onToggle(!qiblaSun.reminder)}
+        aria-pressed={qiblaSun.reminder}
+        className="flex w-full items-center justify-between gap-3 border-t border-o-line px-4 py-2.5 text-start text-xs font-medium transition active:bg-o-surface-2"
+      >
+        <span className="text-o-muted">{t("Remind me each day")}</span>
+        <span className={qiblaSun.reminder ? "text-o-accent" : "text-o-faint"}>{qiblaSun.reminder ? t("On") : t("Off")}</span>
+      </button>
     </Panel>
   );
 }

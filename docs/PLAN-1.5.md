@@ -22,3 +22,14 @@ coarse-located and say so); every string goes through `t()` with Arabic; logic g
 get a render check.
 
 Order: 9 → 14 → 11 → 13 → 15 → 2 → 5 → 17 → 3 → 8 → 6.
+
+## After 1.5: one special thing, less bloat
+
+- **Rasd al-Qibla** (`qiblaSunMoments`, `nextKaabaTransits` in `lib/orbit/tools.ts`): scans the
+  day in 2-minute steps for the sun's azimuth crossing the Qibla bearing (or its opposite) while
+  it is 5–80° high. The Kaʿbah days are found by the sun's peak altitude at Makkah (≥ 89.4°).
+  Today card (`QiblaSunCard` in `DayBanners`), a line on the Qibla screen (with the next Kaʿbah day
+  when there is no daily moment, e.g. a northern winter), and an opt-in alert via `buildDayReminders`.
+- **Simple mode** (`settings.simpleMode`): default on for new installs, with the ḥadīth and insights
+  cards off; it hides Worship → More and the tracker's Stats. Saved settings from before keep the
+  full app (`normalizeSettings`).

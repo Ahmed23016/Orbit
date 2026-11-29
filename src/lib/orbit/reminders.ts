@@ -4,9 +4,10 @@
  * Pure: given a day, returns what to remind about.
  */
 import { t } from "@/lib/i18n";
-import { shiftDay, type PrayerCalculator } from "./schedule";
-import { getHijriParts, type HijriParts } from "./time";
+import { isSameDay, shiftDay, type PrayerCalculator } from "./schedule";
+import { formatClock, getDateInTimeZone, getHijriParts, type HijriParts } from "./time";
 import type { HijriMethodKey } from "./types";
+import { nextKaabaTransits, qiblaSunMoments } from "./tools";
 
 export type HijriDate = { id: string; name: string; month: number; day: number };
 export type DayReminder = { key: string; title: string; body: string; at: Date };
@@ -55,6 +56,7 @@ export function buildDayReminders({
   hijriDates,
   hawl,
   eclipseDays,
+  qiblaSun,
 }: {
   calc: PrayerCalculator;
   hijriMethod: HijriMethodKey;
@@ -64,7 +66,10 @@ export function buildDayReminders({
   hawl: { month: number; day: number } | null;
   /** Local day keys (Y-M-D) with a visible eclipse, mapped to a one-line description. */
   eclipseDays?: Map<string, string>;
+  /** Daily: when the sun points to the Qibla here; yearly: the sun over the Kaʿbah. */
+  qiblaSun?: { latitude: number; longitude: number; timeZone: string; hour12: boolean };
 }) {
+  const transits = qiblaSun ? nextKaabaTransits(new Date(), 2) : [];
   return (day: Date): DayReminder[] => {
     const out: DayReminder[] = [];
     const times = calc(day);
@@ -99,6 +104,33 @@ export function buildDayReminders({
         body: t("Check your savings against the niṣāb in Orbit → Worship → More → Zakāt."),
         at: morning,
       });
+    }
+
+    if (qiblaSun) {
+      const clock = (date: Date) => formatClock(date, qiblaSun.timeZone, qiblaSun.hour12);
+      const transit = transits.find((item) => isSameDay(getDateInTimeZone(item.time, qiblaSun.timeZone), day));
+      if (transit) {
+        out.push({
+          key: "kaaba",
+          title: t("The sun is over the Kaʿbah today"),
+          body: t("At {time} every shadow points straight away from Makkah. Look at yours to find the Qibla.", { time: clock(transit.time) }),
+          at: new Date(transit.time.getTime() - 20 * 60000),
+        });
+      } else {
+        const moments = qiblaSunMoments(day, qiblaSun.latitude, qiblaSun.longitude);
+        const moment = moments.find((item) => item.kind === "facing") ?? moments[0];
+        if (moment) {
+          out.push({
+            key: "qibla-sun",
+            title: t("The sun points to the Qibla at {time}", { time: clock(moment.time) }),
+            body:
+              moment.kind === "facing"
+                ? t("Face the sun and you face the Qibla; every shadow points away from Makkah.")
+                : t("Put the sun behind you and you face the Qibla; every shadow points toward Makkah."),
+            at: new Date(moment.time.getTime() - 5 * 60000),
+          });
+        }
+      }
     }
 
     const eclipse = eclipseDays?.get(`${tomorrow.getFullYear()}-${tomorrow.getMonth() + 1}-${tomorrow.getDate()}`);

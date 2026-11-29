@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { LoaderCircle, MapPin, X } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications, type ActionPerformed } from "@capacitor/local-notifications";
-import { resetAlertActions, snoozePrayerAlert } from "@/services/prayerNotifications";
+import { requestNotificationPermission, resetAlertActions, snoozePrayerAlert } from "@/services/prayerNotifications";
 
 import "./App.css";
 
@@ -474,6 +474,18 @@ export default function App() {
             isLocating={isLocating}
             onOpenLocation={() => changeTab("settings")}
             cards={settings.todayCards}
+            qiblaSun={{
+              reminder: settings.qiblaSunReminder,
+              onToggle: (on) => {
+                void (async () => {
+                  if (on && (await requestNotificationPermission()) !== "granted") {
+                    showToast({ text: t("Allow notifications for Orbit to get this reminder.") });
+                    return;
+                  }
+                  void updateSettings({ qiblaSunReminder: on });
+                })();
+              },
+            }}
             showWhatsNew={wasOnboardedAtLaunch === true}
             onRefresh={() => {
               // A place from GPS is refreshed from GPS; a chosen city just gets its times re-synced.
@@ -508,6 +520,7 @@ export default function App() {
               setQuality: tracker.setQuality,
               getSunnah: tracker.getSunnah,
               toggleSunnah: tracker.toggleSunnah,
+              simple: settings.simpleMode,
             }}
           />
         ) : tab === "calendar" ? (
@@ -525,6 +538,7 @@ export default function App() {
           />
         ) : tab === "practice" ? (
           <PracticeView
+            simple={settings.simpleMode}
             tools={{
               settings,
               onUpdate: (patch) => void updateSettings(patch),

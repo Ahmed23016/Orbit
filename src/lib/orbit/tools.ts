@@ -214,3 +214,75 @@ export function skyMomentNow(now: Date, latitude: number, longitude: number, pha
   if (illumination > 0.4 && moon.altitude > 10) return { kind: "moon", ...base };
   return null;
 }
+
+/* ---------- Rasd al-Qibla: the sun in the Qibla direction ---------- */
+
+export const KAABA = { latitude: 21.4225, longitude: 39.8262 };
+
+export type QiblaSunMoment = {
+  time: Date;
+  /** "facing": the sun stands in the Qibla direction (face the sun; shadows point away from Makkah).
+   *  "behind": the sun is opposite the Qibla (shadows point toward Makkah). */
+  kind: "facing" | "behind";
+  altitude: number;
+};
+
+const angleDiff = (a: number, b: number) => ((a - b + 540) % 360) - 180;
+
+/**
+ * The moments on `day` when the sun's azimuth lines up with the Qibla bearing, or its opposite,
+ * while the sun is high enough to cast a clear shadow (5°–80°). At those minutes any upright
+ * object's shadow lies exactly on the Qibla line.
+ */
+export function qiblaSunMoments(day: Date, latitude: number, longitude: number): QiblaSunMoment[] {
+  const qibla = qiblaDirection(latitude, longitude);
+  const start = new Date(day);
+  start.setHours(0, 0, 0, 0);
+  const moments: QiblaSunMoment[] = [];
+  let prev: { facing: number; behind: number; altitude: number } | null = null;
+  for (let minute = 0; minute <= 24 * 60; minute += 2) {
+    const time = new Date(start.getTime() + minute * 60000);
+    const sun = sunPosition(time, latitude, longitude);
+    const cur = { facing: angleDiff(sun.azimuth, qibla), behind: angleDiff(sun.azimuth, qibla + 180), altitude: sun.altitude };
+    if (prev && cur.altitude > 5 && cur.altitude < 80) {
+      for (const kind of ["facing", "behind"] as const) {
+        // A sign change near zero (not the ±180° wrap) is a crossing.
+        if (prev[kind] * cur[kind] <= 0 && Math.abs(prev[kind] - cur[kind]) < 20) {
+          const fraction = prev[kind] === cur[kind] ? 0 : prev[kind] / (prev[kind] - cur[kind]);
+          moments.push({ time: new Date(time.getTime() - (1 - fraction) * 120000), kind, altitude: cur.altitude });
+        }
+      }
+    }
+    prev = cur;
+  }
+  return moments;
+}
+
+/**
+ * The next times the sun passes (almost) straight over the Kaʿbah, around 27–28 May and 15–16 July.
+ * For a few minutes, every sunlit place's shadows point directly away from Makkah.
+ */
+export function nextKaabaTransits(from = new Date(), count = 2): Array<{ time: Date; altitude: number }> {
+  const found: Array<{ time: Date; altitude: number }> = [];
+  const startDay = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate());
+  for (let dayIndex = 0; dayIndex < 800 && found.length < count + 1; dayIndex += 1) {
+    const dayStart = startDay + dayIndex * 86400000;
+    const month = new Date(dayStart).getUTCMonth();
+    if (month < 4 || month > 6) continue; // only May–July can put the sun overhead at Makkah
+    // Makkah's solar noon is around 09:10–09:30 UTC.
+    let best = { time: new Date(dayStart), altitude: -90 };
+    for (let minute = 8 * 60 + 50; minute <= 9 * 60 + 50; minute += 1) {
+      const time = new Date(dayStart + minute * 60000);
+      const altitude = sunPosition(time, KAABA.latitude, KAABA.longitude).altitude;
+      if (altitude > best.altitude) best = { time, altitude };
+    }
+    if (best.altitude < 89.4) continue;
+    const last = found[found.length - 1];
+    if (last && best.time.getTime() - last.time.getTime() < 5 * 86400000) {
+      if (best.altitude > last.altitude) found[found.length - 1] = best; // keep the closest day
+    } else {
+      found.push(best);
+    }
+  }
+  return found.filter((transit) => transit.time.getTime() > from.getTime() - 15 * 60000).slice(0, count);
+}

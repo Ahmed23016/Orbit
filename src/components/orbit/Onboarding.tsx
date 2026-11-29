@@ -87,7 +87,7 @@ export function Onboarding({
             </span>
             <h1 tabIndex={-1} data-step-heading className="mt-6 text-3xl font-semibold tracking-tight outline-none">{t("Assalāmu ʿalaykum")}</h1>
             <p className="mt-3 text-[0.9375rem] leading-relaxed text-o-muted">
-              {t("Orbit gives you accurate prayer times, the Qibla and the Hijri calendar, with a live sky that shows where the day is. Three quick questions and you're set.")}
+              {t("Orbit gives you accurate prayer times, the Qibla and the Hijri calendar, with a live sky that shows where the day is. A few quick choices and you're set.")}
             </p>
             <Segmented
               className="mt-6"
@@ -98,6 +98,26 @@ export function Onboarding({
                 { value: "ar", label: "العربية" },
               ]}
             />
+            <div className="mt-4 text-xs tracking-[0.12em] text-o-faint uppercase">{t("How much do you want to see?")}</div>
+            <Segmented
+              className="mt-2"
+              value={settings.simpleMode ? "simple" : "full"}
+              onChange={(value) =>
+                onUpdate({
+                  simpleMode: value === "simple",
+                  todayCards: { reminder: value === "full", insights: value === "full" },
+                })
+              }
+              options={[
+                { value: "simple", label: t("Keep it simple") },
+                { value: "full", label: t("Show everything") },
+              ]}
+            />
+            <p className="mt-2 text-xs leading-relaxed text-o-muted">
+              {settings.simpleMode
+                ? t("Prayer times, the sky, Qibla and your tracker. More is one tap away in Settings.")
+                : t("Everything: daily ḥadīth, insights, stats and tools like zakāt and eclipses.")}
+            </p>
             <ul className="mt-8 grid gap-3 text-sm">
               {[
                 "Prayer times and alerts for where you are",
@@ -106,7 +126,7 @@ export function Onboarding({
               ].map((item) => (
                 <li key={item} className="flex items-center gap-3">
                   <Check className="h-4 w-4 shrink-0 text-o-accent" strokeWidth={3} />
-                  {item}
+                  {t(item)}
                 </li>
               ))}
             </ul>

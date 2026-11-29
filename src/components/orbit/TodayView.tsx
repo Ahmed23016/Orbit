@@ -71,6 +71,8 @@ type TodayViewProps = {
   onNextPlace?: () => string | null;
   /** Which optional cards to show (Settings → Appearance → Today screen). */
   cards: { reminder: boolean; insights: boolean; lookUp?: boolean };
+  /** Rasd al-Qibla card: its daily reminder and switch. */
+  qiblaSun?: { reminder: boolean; onToggle: (on: boolean) => void };
   /** People who used an earlier version see "What's new" once after an update. */
   showWhatsNew: boolean;
   /** Pull down at the top of Today: re-locate or refresh times and alerts. */
@@ -83,6 +85,7 @@ type TodayViewProps = {
     setQuality: (day: Date, prayer: FardKey, quality: PrayerQuality) => void;
     getSunnah: (day: Date) => SunnahKey[];
     toggleSunnah: (day: Date, sunnah: SunnahKey) => void;
+    simple?: boolean;
   };
 };
 
@@ -112,6 +115,7 @@ export function TodayView({
   onOpenLocation,
   onNextPlace,
   cards,
+  qiblaSun,
   showWhatsNew,
   onRefresh,
   tracker,
@@ -294,6 +298,7 @@ export function TodayView({
         jumuahTime={today.getDay() === 5 ? jamaahFor("dhuhr", today, todayTimes.dhuhr) : null}
         travel={travelCard}
         lookUp={cards.lookUp === true}
+        qiblaSun={qiblaSun}
         onOpenSky={() => setSkyOpen(true)}
       />
 
@@ -351,6 +356,7 @@ export function TodayView({
           setQuality={tracker.setQuality}
           getSunnah={tracker.getSunnah}
           toggleSunnah={tracker.toggleSunnah}
+          simple={tracker.simple}
         />
       ) : null}
 

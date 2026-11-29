@@ -140,6 +140,7 @@ export function useAlertSync({
     fastingReminders,
     hijriDates,
     zakatHawl,
+    qiblaSunReminder,
   } = settings;
 
   // Eclipses visible from here in the coming year: a reminder the evening before (only when prayer
@@ -179,7 +180,7 @@ export function useAlertSync({
         kahfReminder: jumuah.kahfReminder,
         quietHours,
         dayReminders:
-          fastingReminders || hijriDates.length > 0 || zakatHawl || eclipseDays.size > 0
+          fastingReminders || hijriDates.length > 0 || zakatHawl || eclipseDays.size > 0 || qiblaSunReminder
             ? buildDayReminders({
                 calc,
                 hijriMethod,
@@ -188,12 +189,15 @@ export function useAlertSync({
                 hijriDates,
                 hawl: zakatHawl,
                 eclipseDays,
+                qiblaSun: qiblaSunReminder
+                  ? { latitude: coords.latitude, longitude: coords.longitude, timeZone, hour12 }
+                  : undefined,
               })
             : undefined,
       }),
     // `language` changes the alert texts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, language, quietHours, fastingReminders, hijriDates, zakatHawl, eclipseDays]
+    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, language, quietHours, fastingReminders, hijriDates, zakatHawl, eclipseDays, qiblaSunReminder]
   );
   useForegroundSync(isReady, syncAlerts);
 

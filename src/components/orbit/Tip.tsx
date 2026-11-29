@@ -35,11 +35,11 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Settings are grouped into pages, with search.",
-  "Tap a prayer for its rakʿahs and virtue; hold the place name to switch saved places.",
-  "Pull down on Today to refresh. Quiet hours keep alerts silent when you choose.",
-  "Mosque timetables, calendar export, saved places and a full Arabic interface.",
-];
+  "Rasd al-Qibla: the minute each day the sun lines up with the Qibla, and a shadow dial on the Qibla screen.",
+  "Zakāt, Hijri birthdays, eclipses, mosques nearby and prayer in flight, under Worship → More.",
+  "Sunnah fast reminders, a qaḍāʾ planner and tasbīḥ with the volume keys.",
+  "Want a calmer app? Turn on Simple mode in Settings → Appearance → Today screen.",
+]
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */
 export function WhatsNew({ version, show }: { version: string; show: boolean }) {

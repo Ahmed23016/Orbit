@@ -4,6 +4,43 @@
  */
 export const AR: Record<string, string> = {
   // ---------- Prayers, tabs, common ----------
+  // ---------- Rasd al-Qibla, simple mode ----------
+  "Right now the sun is over the Kaʿbah": "الشمس الآن فوق الكعبة",
+  "Every shadow in daylight points straight away from Makkah. Stand with your shadow in front of you, then turn around: you are facing the Qibla.": "كل ظل تحت الشمس يشير الآن عكس مكة تمامًا. قف وظلك أمامك ثم استدر: أنت الآن تستقبل القبلة.",
+  "The sun is over the Kaʿbah today": "الشمس فوق الكعبة اليوم",
+  "At {time} ({date}), shadows all over the sunlit world point away from Makkah: the oldest way to find the Qibla.": "عند {time} ({date}) تشير الظلال في كل مكان مشمس عكس مكة: أقدم طريقة لمعرفة القبلة.",
+  "Now: the sun points to the Qibla": "الآن: الشمس في اتجاه القبلة",
+  "The sun points to the Qibla at {time}": "الشمس في اتجاه القبلة عند {time}",
+  "Face the sun and you face the Qibla ({deg}° {dir}). Any upright pole's shadow points away from Makkah.": "استقبل الشمس تستقبل القبلة ({deg}° {dir}). ظل أي عمود قائم يشير عكس مكة.",
+  "With the sun behind you, you face the Qibla ({deg}° {dir}). Any upright pole's shadow points toward Makkah.": "اجعل الشمس خلفك تستقبل القبلة ({deg}° {dir}). ظل أي عمود قائم يشير نحو مكة.",
+  "Rasd al-Qibla": "رصد القبلة",
+  "No shadow now: the sun is down. Slide to a daytime hour.": "لا ظل الآن: الشمس غائبة. حرّك المؤشر إلى ساعة من النهار.",
+  "The shadow lies on the Qibla line, pointing away from Makkah. Face the sun: you face the Qibla.": "الظل على خط القبلة، متجهًا عكس مكة. استقبل الشمس تستقبل القبلة.",
+  "The shadow lies on the Qibla line, pointing to Makkah. Face along it: you face the Qibla.": "الظل على خط القبلة، متجهًا نحو مكة. اتجه معه تستقبل القبلة.",
+  "The shadow is {deg}° off the Qibla line. At {time} it lies right on it.": "الظل منحرف {deg}° عن خط القبلة. وعند {time} ينطبق عليه تمامًا.",
+  "In this season the sun doesn't cross the Qibla line here. On {date} at {time} it stands over the Kaʿbah and lines up everywhere.": "في هذا الموسم لا تعبر الشمس خط القبلة هنا. وفي {date} عند {time} تتعامد على الكعبة فتنطبق في كل مكان.",
+  "The sun doesn't cross the Qibla line here today.": "لا تعبر الشمس خط القبلة هنا اليوم.",
+  "North is up. Any upright stick works: when its shadow lies on the gold line, it shows the Qibla.": "الشمال إلى أعلى. يكفي أي عود قائم: حين يقع ظله على الخط الذهبي يدلّك على القبلة.",
+  "The dial turns with your phone: lay it flat and it matches the ground around you.": "يدور القرص مع هاتفك: ضعه مستويًا فيطابق الأرض من حولك.",
+  "Rasd al-Qibla: the minute each day the sun lines up with the Qibla, and a shadow dial on the Qibla screen.": "رصد القبلة: الدقيقة التي تكون فيها الشمس على خط القبلة كل يوم، وقرص الظل في شاشة القبلة.",
+  "Zakāt, Hijri birthdays, eclipses, mosques nearby and prayer in flight, under Worship → More.": "الزكاة، والمواليد بالهجري، والكسوف، والمساجد القريبة، والصلاة في الطائرة، في العبادات ← المزيد.",
+  "Sunnah fast reminders, a qaḍāʾ planner and tasbīḥ with the volume keys.": "تذكير بصيام السنة، ومخطط للقضاء، والتسبيح بأزرار الصوت.",
+  "Want a calmer app? Turn on Simple mode in Settings → Appearance → Today screen.": "تريد تطبيقًا أهدأ؟ فعّل الوضع البسيط من الإعدادات ← المظهر ← شاشة اليوم.",
+  "On {date} at {time} the sun stands over the Kaʿbah: every shadow will point away from Makkah.": "في {date} عند {time} تتعامد الشمس على الكعبة: ستشير كل الظلال عكس مكة.",
+  "Remind me each day": "ذكّرني كل يوم",
+  "Simple mode": "الوضع البسيط",
+  "Hide the extra tools and stats for a calmer app. Nothing is deleted.": "يخفي الأدوات والإحصاءات الإضافية لتطبيق أهدأ. لا يُحذف شيء.",
+  "How much do you want to see?": "كم تريد أن ترى؟",
+  "Keep it simple": "اجعله بسيطًا",
+  "Show everything": "اعرض كل شيء",
+  "Prayer times, the sky, Qibla and your tracker. More is one tap away in Settings.": "أوقات الصلاة والسماء والقبلة ومتابعتك. والمزيد بلمسة واحدة في الإعدادات.",
+  "Everything: daily ḥadīth, insights, stats and tools like zakāt and eclipses.": "كل شيء: الحديث اليومي والفوائد والإحصاءات وأدوات مثل الزكاة والكسوف.",
+  "At {time} every shadow points straight away from Makkah. Look at yours to find the Qibla.": "عند {time} يشير كل ظل عكس مكة تمامًا. انظر إلى ظلك لتعرف القبلة.",
+  "Face the sun and you face the Qibla; every shadow points away from Makkah.": "استقبل الشمس تستقبل القبلة؛ كل ظل يشير عكس مكة.",
+  "Put the sun behind you and you face the Qibla; every shadow points toward Makkah.": "اجعل الشمس خلفك تستقبل القبلة؛ كل ظل يشير نحو مكة.",
+  "Allow notifications for Orbit to get this reminder.": "اسمح بإشعارات Orbit ليصلك هذا التذكير.",
+  "At {time} the sun stands in the Qibla direction: face it to face the Qibla.": "عند {time} تكون الشمس في اتجاه القبلة: استقبلها تستقبل القبلة.",
+  "At {time} the sun is opposite the Qibla: with it behind you, you face the Qibla.": "عند {time} تكون الشمس مقابل القبلة: اجعلها خلفك تستقبل القبلة.",
   // ---------- 1.5 ----------
   "{deg}° up in the {dir}": "على ارتفاع {deg}° جهة {dir}",
   "Full moon tonight": "البدر الليلة",
@@ -785,8 +822,8 @@ export const AR: Record<string, string> = {
 
   // ---------- Onboarding ----------
   "Assalāmu ʿalaykum": "السلام عليكم",
-  "Orbit gives you accurate prayer times, the Qibla and the Hijri calendar, with a live sky that shows where the day is. Three quick questions and you're set.":
-    "يمنحك Orbit مواقيت صلاة دقيقة والقبلة والتقويم الهجري، مع سماء حية تُريك أين وصل اليوم. ثلاثة أسئلة سريعة وتبدأ.",
+  "Orbit gives you accurate prayer times, the Qibla and the Hijri calendar, with a live sky that shows where the day is. A few quick choices and you're set.":
+    "يمنحك Orbit مواقيت صلاة دقيقة والقبلة والتقويم الهجري، مع سماء حية تُريك أين وصل اليوم. بضعة اختيارات سريعة وتبدأ.",
   "Prayer times and alerts for where you are": "مواقيت الصلاة وتنبيهاتها حيث تكون",
   "Qibla compass and Sky Window": "بوصلة القبلة ونافذة السماء",
   "Tracker, adhkār, duʿāʾs and the 99 Names": "متابعة الصلاة والأذكار والأدعية والأسماء الحسنى",
@@ -833,6 +870,7 @@ export const AR: Record<string, string> = {
  * zero (0), one (1), two (2), few (3–10), many (11–99), other (100+, fractions).
  */
 export const AR_PLURALS: Record<string, Partial<Record<Intl.LDMLPluralRule, string>>> = {
+  "The sun is over the Kaʿbah in {n} days": { one: "الشمس فوق الكعبة بعد يوم", two: "الشمس فوق الكعبة بعد يومين", few: "الشمس فوق الكعبة بعد {n} أيام", many: "الشمس فوق الكعبة بعد {n} يومًا", other: "الشمس فوق الكعبة بعد {n} يوم" },
   "Last {n} days": { zero: "لا أيام بعد", one: "آخر يوم", two: "آخر يومين", few: "آخر {n} أيام", many: "آخر {n} يومًا", other: "آخر {n} يوم" },
   "{n} full days": { zero: "لا أيام كاملة", one: "يوم كامل", two: "يومان كاملان", few: "{n} أيام كاملة", many: "{n} يومًا كاملًا", other: "{n} يوم كامل" },
   "{n} fasts kept": { zero: "لم يُسجَّل صيام بعد", one: "صيام يوم واحد", two: "صيام يومين", few: "صيام {n} أيام", many: "صيام {n} يومًا", other: "صيام {n} يوم" },

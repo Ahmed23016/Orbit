@@ -794,6 +794,9 @@ export function TodayScreenSettings({
     <div>
       <SectionLabel>{t("Today screen")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
+        <Row label={t("Simple mode")} hint={t("Hide the extra tools and stats for a calmer app. Nothing is deleted.")}>
+          <Switch label={t("Simple mode")} checked={settings.simpleMode} onChange={(simpleMode) => onUpdate({ simpleMode })} />
+        </Row>
         <Row label={t("Daily āyah or ḥadīth")} hint={t("With the Name of the day.")}>
           <Switch
             label={t("Daily āyah or ḥadīth")}

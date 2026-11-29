@@ -15,7 +15,7 @@ import { parseBackup, summarizeBackup } from "../src/services/backup";
 import { AHADITH, AYAT, DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor } from "../src/lib/orbit/knowledge";
 import { mergeStored } from "../src/hooks/orbit/useStoredState";
 import { nextHijriOccurrence, sunnahFastReason, buildDayReminders } from "../src/lib/orbit/reminders";
-import { flightPrayers, greatCirclePoint, skyMomentNow, upcomingEclipses, zakatDue } from "../src/lib/orbit/tools";
+import { flightPrayers, greatCirclePoint, nextKaabaTransits, qiblaSunMoments, skyMomentNow, upcomingEclipses, zakatDue } from "../src/lib/orbit/tools";
 import { qadaPlan } from "../src/lib/orbit/trackerStats";
 import { prune } from "../src/hooks/orbit/usePrayerTracker";
 import { appToday, setAppTimeZone } from "../src/lib/orbit/time";
@@ -34,6 +34,7 @@ import { getCombinedWindows, getTravelInfo } from "../src/lib/orbit/insights";
 import { DEFAULT_SETTINGS, elevationMinutes, inQuietHours } from "../src/lib/orbit/settings";
 import { matchKnownCities } from "../src/lib/orbit/location";
 import { JUMUAH_GUIDE, PRAYER_GUIDE, guideFor } from "../src/lib/orbit/prayerGuide";
+import { sunPosition } from "../src/lib/orbit/celestial";
 
 let failures = 0;
 let passes = 0;
@@ -510,6 +511,34 @@ for (const [name, lat, lng, bearing, km] of [
   check("flight: distance ≈ 5,170 km", Math.abs(flight.distanceKm - 5170) < 60, String(flight.distanceKm));
 
   check("sky moment: nothing in daylight", skyMomentNow(new Date(Date.UTC(2026, 10, 29, 12)), 52.37, 4.9, 180) === null);
+}
+
+// ---------- Rasd al-Qibla, simple mode ----------
+{
+  const transits = nextKaabaTransits(new Date(Date.UTC(2027, 0, 1)), 2);
+  const iso = transits.map((x) => x.time.toISOString());
+  check("kaʿbah: two transits in 2027", transits.length === 2, iso.join(","));
+  check("kaʿbah: late May", iso[0]?.startsWith("2027-05-27") || iso[0]?.startsWith("2027-05-28"), iso[0]);
+  check("kaʿbah: mid July", iso[1]?.startsWith("2027-07-15") || iso[1]?.startsWith("2027-07-16"), iso[1]);
+  check("kaʿbah: near Makkah noon", transits.every((x) => x.time.getUTCHours() === 9 && x.altitude > 89.4), iso.join(","));
+
+  // Amsterdam: Qibla ≈ 120° (ESE). In June the sun crosses it mid-morning; in winter it rises south of it.
+  const amsterdam = qiblaSunMoments(new Date(2027, 5, 15, 12), 52.37, 4.9);
+  const facing = amsterdam.find((m) => m.kind === "facing");
+  check("qibla sun: Amsterdam has a facing moment", facing !== undefined, JSON.stringify(amsterdam));
+  if (facing) {
+    const sun = sunPosition(facing.time, 52.37, 4.9);
+    check("qibla sun: azimuth matches the Qibla", Math.abs(sun.azimuth - qiblaDirection(52.37, 4.9)) < 1, String(sun.azimuth));
+    check("qibla sun: sun is up", facing.altitude > 5);
+    check("qibla sun: mid-morning", facing.time.getUTCHours() >= 5 && facing.time.getUTCHours() <= 10, facing.time.toISOString());
+  }
+  check("qibla sun: none in an Amsterdam winter (sun rises south of the Qibla)", qiblaSunMoments(new Date(2026, 11, 21, 12), 52.37, 4.9).every((m) => m.kind !== "facing"));
+
+  check("simple mode: fresh install is simple", DEFAULT_SETTINGS.simpleMode === true && DEFAULT_SETTINGS.todayCards.insights === false);
+  const old = normalizeSettings({ prayerMethod: "mwl" } as never);
+  check("simple mode: existing users keep everything", old.simpleMode === false && old.todayCards.insights === true && old.todayCards.reminder === true);
+  const chose = normalizeSettings({ simpleMode: true, todayCards: { reminder: false, insights: false } } as never);
+  check("simple mode: a saved choice is kept", chose.simpleMode === true && chose.todayCards.insights === false);
 }
 
 // ---------- Stored state ----------

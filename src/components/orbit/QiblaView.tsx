@@ -19,6 +19,7 @@ import { normalizeDegrees, shortestAngleDelta } from "@/lib/orbit/math";
 import { magneticDeclination } from "@/lib/orbit/qiblaGuide";
 import { cn } from "@/lib/utils";
 import { t, tn } from "@/lib/i18n";
+import { ShadowDial } from "@/components/orbit/ShadowDial";
 
 const QiblaGlobe = lazy(() =>
   import("@/components/orbit/QiblaGlobe").then((module) => ({ default: module.QiblaGlobe }))
@@ -291,6 +292,16 @@ export function QiblaView({
           </button>
         ) : null}
       </Panel>
+
+      <ShadowDial
+        latitude={latitude}
+        longitude={longitude}
+        timeZone={timeZone}
+        hour12={hour12}
+        qibla={qibla}
+        now={now}
+        heading={heading}
+      />
 
       <div>
         <div className="px-1 pb-2 text-xs font-medium tracking-[0.12em] text-o-faint uppercase">

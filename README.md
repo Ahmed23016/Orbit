@@ -15,6 +15,12 @@ Android and iPhone through Capacitor, and to the web through Vercel.
 - **Practice**: tasbīḥ counter, morning/evening adhkār, qaḍāʾ counter.
 - **Qibla**: true-north compass, a Sky Window (with camera mode) to find Qibla from the sun or moon,
   a globe and a history of places you prayed.
+- **Rasd al-Qibla**: the minute each day when the sun stands in the Qibla direction (or exactly
+  opposite), so any shadow lies on the Qibla line, plus a countdown to the two days a year
+  (~28 May, ~16 July) when the sun is right over the Kaʿbah. A Today card, a line on the Qibla
+  screen and an optional daily alert.
+- **Simple mode**: new installs start calm (no extra cards, tools or stats); onboarding asks
+  "Keep it simple / Show everything", and Settings → Appearance → Today screen switches it.
 - **Settings**: calculation method, madhab, high-latitude rule, per-prayer fine-tuning, jamāʿah times,
   alert sounds, auto-silent during prayer (Android), themes, and backup/restore to a file.
 - **Knowledge**: tap a prayer for its rakʿahs, time and virtue; a daily āyah or ḥadīth; everyday duʿāʾs

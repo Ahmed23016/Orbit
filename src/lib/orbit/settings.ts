@@ -149,6 +149,10 @@ export type AppSettings = {
   liveCountdown: boolean;
   /** Alert the evening before sunnah fasts (Mon/Thu, white days, ʿĀshūrāʾ, Arafah). */
   fastingReminders: boolean;
+  /** A daily alert a few minutes before the sun points to the Qibla (and the Kaʿbah days). */
+  qiblaSunReminder: boolean;
+  /** Keep the app calm: hide the extra tools and stats until switched off. */
+  simpleMode: boolean;
   /** Birthdays and anniversaries kept by their Hijri date. */
   hijriDates: HijriDate[];
   /** Zakāt: the Hijri date the zakāt year (ḥawl) completes, for a reminder. */
@@ -226,11 +230,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   language: "en",
   savedPlaces: [],
   textSize: "standard",
-  todayCards: { reminder: true, insights: true },
+  todayCards: { reminder: false, insights: false },
   quietHours: { enabled: false, start: "23:00", end: "05:00", keepFajr: true },
   elevation: 0,
   liveCountdown: false,
   fastingReminders: false,
+  qiblaSunReminder: false,
+  // A fresh install starts calm; onboarding asks, and existing users keep everything (see normalize).
+  simpleMode: true,
   hijriDates: [],
   zakatHawl: null,
   showMeanings: true,
@@ -299,7 +306,13 @@ export function normalizeSettings(
   value: Partial<AppSettings> | null | undefined
 ): AppSettings {
   // Settings saved before onboarding existed belong to someone already using the app.
-  return mergeSettings(DEFAULT_SETTINGS, value ? { onboarded: true, ...value } : {});
+  return mergeSettings(
+    DEFAULT_SETTINGS,
+    value
+      ? // Saved settings from before these options existed: keep the full app as it was.
+        { onboarded: true, simpleMode: false, ...value, todayCards: { reminder: true, insights: true, ...value.todayCards } }
+      : {}
+  );
 }
 
 /** True when a local "HH:MM" falls inside the quiet window (which may cross midnight). */

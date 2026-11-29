@@ -32,6 +32,8 @@ type PrayerTrackerProps = {
   setQuality: (day: Date, prayer: FardKey, quality: PrayerQuality) => void;
   getSunnah: (day: Date) => SunnahKey[];
   toggleSunnah: (day: Date, sunnah: SunnahKey) => void;
+  /** Simple mode: no Stats tab. */
+  simple?: boolean;
 };
 
 const RADIUS = 13;
@@ -70,6 +72,7 @@ export function PrayerTracker({
   setQuality,
   getSunnah,
   toggleSunnah,
+  simple = false,
 }: PrayerTrackerProps) {
   // The prayer whose details (on time / late / jamāʿah) are shown below the row.
   const [focus, setFocus] = useState<FardKey | null>(null);
@@ -115,7 +118,7 @@ export function PrayerTracker({
           options={[
             { value: "week", label: t("Week") },
             { value: "month", label: t("Month") },
-            { value: "stats", label: t("Stats") },
+            ...(simple ? [] : [{ value: "stats" as const, label: t("Stats") }]),
           ]}
           className="w-52"
         />

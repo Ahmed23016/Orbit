@@ -28,11 +28,14 @@ export function PracticeView({
   onSectionChange,
   adhkarSession,
   tools,
+  simple = false,
 }: {
   section: PracticeSection;
   onSectionChange: (section: PracticeSection) => void;
   adhkarSession: AdhkarSession;
   tools?: ToolsContext;
+  /** Simple mode hides the tools hub. */
+  simple?: boolean;
 }) {
   return (
     <div className="orbit-fade grid grid-cols-1 gap-4">
@@ -50,7 +53,7 @@ export function PracticeView({
           { value: "duas", label: t("Duʿāʾ") },
           { value: "names", label: t("Names") },
           { value: "qada", label: t("Qaḍāʾ") },
-          { value: "more", label: t("More") },
+          ...(simple ? [] : [{ value: "more" as const, label: t("More") }]),
         ]}
       />
 
