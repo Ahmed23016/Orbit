@@ -17,12 +17,15 @@ import { formatClock, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { t } from "@/lib/i18n";
 import { logError } from "@/services/errorLog";
+import type { DayReminder } from "@/lib/orbit/reminders";
 
 /** Our notification ids live in this range so we never cancel anything else. */
 const ID_BASE = 7000;
 const RAMADAN_ID_BASE = ID_BASE + 700;
 const ADHKAR_ID_BASE = ID_BASE + 850;
 const KAHF_ID_BASE = ID_BASE + 950;
+/** Fasting, Hijri dates, ḥawl and eclipse reminders: 7600–7649. */
+const PERSONAL_ID_BASE = ID_BASE + 600;
 const KEEP_GOING_ID = ID_BASE + 999;
 const SNOOZE_ID = ID_BASE + 990;
 const RUNNER_ID_BASE = ID_BASE + 1000;
@@ -257,6 +260,7 @@ export async function syncPrayerNotifications({
   hijriAdjustment = 0,
   kahfReminder = false,
   quietHours,
+  dayReminders,
 }: {
   calc: PrayerCalculator;
   today: Date;
@@ -273,6 +277,8 @@ export async function syncPrayerNotifications({
   kahfReminder?: boolean;
   /** Prayer alerts falling in this window are skipped (Fajr optionally kept). */
   quietHours?: QuietHours;
+  /** Personal reminders for a day (sunnah fasts, Hijri dates, ḥawl, eclipses). */
+  dayReminders?: (day: Date) => DayReminder[];
 }) {
   try {
     if ((await getNotificationPermission()) !== "granted") {
@@ -284,7 +290,7 @@ export async function syncPrayerNotifications({
     await registerActions();
 
     const ramadanAlerts = Boolean(ramadan?.enabled && (ramadan.suhoorReminder || ramadan.iftarAlert));
-    if (!settings.enabled && !adhkarReminders && !ramadanAlerts && !kahfReminder) {
+    if (!settings.enabled && !adhkarReminders && !ramadanAlerts && !kahfReminder && !dayReminders) {
       return;
     }
 
@@ -328,6 +334,19 @@ export async function syncPrayerNotifications({
             isExactNotification: exact,
           });
         }
+      }
+
+      // Personal reminders: at most two a day, in their own id range.
+      for (const [index, reminder] of (dayReminders?.(day) ?? []).slice(0, 2).entries()) {
+        if (reminder.at.getTime() <= now) continue;
+        notifications.push({
+          id: PERSONAL_ID_BASE + offset * 2 + index,
+          title: reminder.title,
+          body: reminder.body,
+          schedule: { at: reminder.at, allowWhileIdle: true },
+          channelId: ADHKAR_CHANNEL,
+          isExactNotification: false,
+        });
       }
 
       // Friday: a gentle reminder two hours after sunrise to read al-Kahf.

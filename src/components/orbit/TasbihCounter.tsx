@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 
 import { Panel, Segmented } from "@/components/orbit/primitives";
 import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
+import { countWithVolumeKeys } from "@/services/nativeBridge";
 
 type Phrase = { id: string; arabic: string; latin: string; meaning: string };
 
@@ -87,6 +88,21 @@ export function TasbihCounter() {
     vibrate(8);
     setCount(next);
   };
+
+  // Android: count with the volume keys too (up counts, down undoes one), e.g. with the phone in a
+  // pocket. A ref keeps the latest tap without re-registering the keys on every count.
+  const [volumeCount] = useStoredState<boolean>("orbit:tasbih-volume", true);
+  const tapRef = useRef(tap);
+  useEffect(() => {
+    tapRef.current = tap;
+  });
+  useEffect(() => {
+    if (!volumeCount) return;
+    return countWithVolumeKeys((direction) => {
+      if (direction === "up") tapRef.current();
+      else setCount((value) => Math.max(0, value - 1));
+    });
+  }, [volumeCount]);
 
   const shownCount = afterDone ? 100 : count;
 

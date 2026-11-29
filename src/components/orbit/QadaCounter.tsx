@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 
-import { Panel } from "@/components/orbit/primitives";
-import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
+import { Panel, Segmented } from "@/components/orbit/primitives";
+import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
+import { qadaPlan } from "@/lib/orbit/trackerStats";
+import { appToday, formatDay } from "@/lib/orbit/time";
 import { FARD_KEYS, PRAYER_LABELS, type FardKey } from "@/lib/orbit/schedule";
 import { cn } from "@/lib/utils";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 
 type QadaStore = { owed: Record<FardKey, number>; madeUp: number };
 
@@ -14,8 +16,13 @@ const EMPTY: QadaStore = {
   madeUp: 0,
 };
 
+type QadaPlanStore = { pace: number; day: string; done: number };
+
 export function QadaCounter() {
   const [store, setStore] = useStoredState<QadaStore>("orbit:qada", EMPTY);
+  // The plan: how many to make up a day, and how many were made up today.
+  const [plan, setPlan] = useStoredState<QadaPlanStore>("orbit:qada-plan", { pace: 5, day: "", done: 0 });
+  const doneToday = plan.day === todayStamp() ? plan.done : 0;
   const [days, setDays] = useState("");
   const totalOwed = FARD_KEYS.reduce((sum, key) => sum + (store.owed[key] ?? 0), 0);
 
@@ -28,6 +35,7 @@ export function QadaCounter() {
       owed: { ...store.owed, [key]: next },
       madeUp: store.madeUp + (delta < 0 ? 1 : 0),
     });
+    if (delta < 0) setPlan({ ...plan, day: todayStamp(), done: doneToday + 1 });
   };
 
   const addDays = () => {
@@ -51,6 +59,42 @@ export function QadaCounter() {
             : t("Track missed prayers and tick them off as you make them up.")}
         </div>
       </Panel>
+
+      {totalOwed > 0 ? (
+        <Panel className="grid gap-3 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-semibold">{t("Your plan")}</span>
+            <span className="text-xs text-o-muted tabular-nums">
+              {t("Today: {done} of {pace}", { done: doneToday, pace: plan.pace })}
+            </span>
+          </div>
+          <Segmented
+            value={String(plan.pace)}
+            onChange={(value) => setPlan({ ...plan, pace: Number(value) })}
+            options={[
+              { value: "1", label: t("1 a day") },
+              { value: "2", label: t("2 a day") },
+              { value: "5", label: t("A day's worth") },
+              { value: "10", label: t("Two days' worth") },
+            ]}
+          />
+          <div className="h-2 overflow-hidden rounded-full bg-o-surface-2">
+            <div
+              className="h-full rounded-full bg-o-accent transition-[width] duration-500"
+              style={{ width: `${Math.round((store.madeUp / (store.madeUp + totalOwed)) * 100)}%` }}
+            />
+          </div>
+          <p className="text-xs leading-relaxed text-o-muted">
+            {(() => {
+              const { days, finish } = qadaPlan(totalOwed, plan.pace, appToday());
+              return t("At this pace you finish in {days}, around {date}. Pray them alongside the day's prayers, for example after each farḍ.", {
+                days: tn("{n} day", "{n} days", days),
+                date: formatDay(finish, { day: "numeric", month: "long", year: "numeric" }),
+              });
+            })()}
+          </p>
+        </Panel>
+      ) : null}
 
       <Panel className="divide-y divide-o-line">
         {FARD_KEYS.map((key) => {

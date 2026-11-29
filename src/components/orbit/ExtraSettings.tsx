@@ -28,6 +28,7 @@ import { formatDay } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { ReplayTipsButton } from "@/components/orbit/Tip";
 import { Capacitor } from "@capacitor/core";
+import { openSkyWallpaper } from "@/services/nativeBridge";
 
 const JAMAAH_KEYS: JamaahKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah"];
 
@@ -810,6 +811,20 @@ export function TodayScreenSettings({
             onChange={(insights) => onUpdate({ todayCards: { insights } })}
           />
         </Row>
+        {Capacitor.getPlatform() === "android" ? (
+          <Row label={t("Live sky wallpaper")} hint={t("Your home screen shows the sky over your place and the next prayer.")}>
+            <button type="button" onClick={() => void openSkyWallpaper()} className="text-sm font-medium text-o-accent">
+              {t("Set")}
+            </button>
+          </Row>
+        ) : null}
+        <Row label={t("Look up")} hint={t("On clear evenings, suggest looking at the moon. Checks the cloud cover online with your approximate area.")}>
+          <Switch
+            label={t("Look up")}
+            checked={settings.todayCards.lookUp === true}
+            onChange={(lookUp) => onUpdate({ todayCards: { lookUp } })}
+          />
+        </Row>
         <Row label={t("Tips")} hint={t("Small one-time hints for taps and gestures.")}>
           <ReplayTipsButton />
         </Row>
@@ -955,5 +970,36 @@ export function LiveCountdownSettings({
         />
       </Row>
     </Panel>
+  );
+}
+
+export function FastingRemindersSettings({
+  settings,
+  onUpdate,
+}: {
+  settings: AppSettings;
+  onUpdate: (patch: SettingsPatch) => void;
+}) {
+  const [hint, setHint] = useState("");
+  const toggle = async (enabled: boolean) => {
+    setHint("");
+    if (enabled && (await requestNotificationPermission()) !== "granted") {
+      setHint(t("Allow notifications for Orbit to get fasting reminders."));
+      return;
+    }
+    onUpdate({ fastingReminders: enabled });
+  };
+  return (
+    <div>
+      <SectionLabel>{t("Sunnah fasts")}</SectionLabel>
+      <Panel>
+        <Row
+          label={t("Fasting reminders")}
+          hint={hint || t("The evening before Mondays and Thursdays, the white days, ʿĀshūrāʾ and Arafah.")}
+        >
+          <Switch label={t("Fasting reminders")} checked={settings.fastingReminders} onChange={(on) => void toggle(on)} />
+        </Row>
+      </Panel>
+    </div>
   );
 }

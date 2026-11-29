@@ -6,11 +6,13 @@ import type { AdhkarSession } from "@/lib/orbit/adhkar";
 import { t } from "@/lib/i18n";
 import { appToday } from "@/lib/orbit/time";
 import { lazy, Suspense } from "react";
+import type { ToolsContext } from "@/components/orbit/Tools";
 
 const DuaList = lazy(() => import("@/components/orbit/Knowledge").then((m) => ({ default: m.DuaList })));
+const ToolsHub = lazy(() => import("@/components/orbit/Tools").then((m) => ({ default: m.ToolsHub })));
 const NamesList = lazy(() => import("@/components/orbit/Knowledge").then((m) => ({ default: m.NamesList })));
 
-export type PracticeSection = "tasbih" | "adhkar" | "duas" | "names" | "qada";
+export type PracticeSection = "tasbih" | "adhkar" | "duas" | "names" | "qada" | "more";
 
 const INTROS: Record<PracticeSection, string> = {
   tasbih: "Tap the circle to count. Your phone vibrates at each milestone.",
@@ -18,16 +20,19 @@ const INTROS: Record<PracticeSection, string> = {
   duas: "Everyday duʿāʾs for waking, eating, travel, hardship and more.",
   names: "The ninety-nine Names of Allah, one for each day.",
   qada: "Keep track of missed prayers you are making up.",
+  more: "Zakāt, Hijri dates, eclipses, mosques nearby and prayer in flight.",
 };
 
 export function PracticeView({
   section,
   onSectionChange,
   adhkarSession,
+  tools,
 }: {
   section: PracticeSection;
   onSectionChange: (section: PracticeSection) => void;
   adhkarSession: AdhkarSession;
+  tools?: ToolsContext;
 }) {
   return (
     <div className="orbit-fade grid grid-cols-1 gap-4">
@@ -45,6 +50,7 @@ export function PracticeView({
           { value: "duas", label: t("Duʿāʾ") },
           { value: "names", label: t("Names") },
           { value: "qada", label: t("Qaḍāʾ") },
+          { value: "more", label: t("More") },
         ]}
       />
 
@@ -53,6 +59,7 @@ export function PracticeView({
       <Suspense fallback={null}>
         {section === "duas" ? <DuaList /> : null}
         {section === "names" ? <NamesList today={appToday()} /> : null}
+        {section === "more" && tools ? <ToolsHub {...tools} /> : null}
       </Suspense>
       {section === "qada" ? <QadaCounter /> : null}
     </div>

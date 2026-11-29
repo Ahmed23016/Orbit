@@ -27,6 +27,34 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "OrbitNative")
 public class OrbitNativePlugin extends Plugin {
 
+    private static OrbitNativePlugin instance;
+    private static volatile boolean volumeKeys = false;
+
+    @Override
+    public void load() {
+        instance = this;
+    }
+
+    /** While the tasbīḥ counter is open: volume keys count (up) and undo (down). */
+    @PluginMethod
+    public void setVolumeKeys(PluginCall call) {
+        volumeKeys = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        call.resolve();
+    }
+
+    static boolean volumeKeysActive() {
+        return volumeKeys && instance != null;
+    }
+
+    /** Called by MainActivity; returns true when the key was used (so the volume doesn't change). */
+    static boolean onVolumeKey(boolean up) {
+        if (!volumeKeysActive()) return false;
+        JSObject data = new JSObject();
+        data.put("direction", up ? "up" : "down");
+        instance.notifyListeners("volumeKey", data);
+        return true;
+    }
+
     private static final String COUNTDOWN_CHANNEL = "orbit_countdown";
     private static final int COUNTDOWN_ID = 71001;
 
@@ -78,6 +106,21 @@ public class OrbitNativePlugin extends Plugin {
         if (open != null) builder.setContentIntent(open);
         manager.notify(COUNTDOWN_ID, builder.build());
         call.resolve();
+    }
+
+    /** Opens the system picker with Orbit's live sky wallpaper selected. */
+    @PluginMethod
+    public void openWallpaperPicker(PluginCall call) {
+        Intent intent = new Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER);
+        intent.putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+            new android.content.ComponentName(getContext(), SkyWallpaperService.class));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Wallpaper picker unavailable", error);
+        }
     }
 
     @PluginMethod

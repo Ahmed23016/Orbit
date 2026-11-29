@@ -19,6 +19,7 @@ import {
   AlertCoverage,
   BackupSettings,
   ElevationSettings,
+  FastingRemindersSettings,
   ExactAlarmNotice,
   FeedbackSettings,
   JumuahSettingsPanel,
@@ -746,6 +747,8 @@ export function SettingsView({
       <RamadanSettingsPanel settings={settings} onUpdate={onUpdate} />
 
       <JumuahSettingsPanel settings={settings} onUpdate={onUpdate} />
+
+      <FastingRemindersSettings settings={settings} onUpdate={onUpdate} />
         </>
       ) : null}
 

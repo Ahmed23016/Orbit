@@ -321,3 +321,31 @@ export function matchKnownCities(query: string, limit = 6): KnownCity[] {
   );
   return [...starts, ...contains].slice(0, limit);
 }
+
+
+/* ---------- Cloud cover (for "look up" moments) ---------- */
+
+const cloudCache = new Map<string, { at: number; cover: number }>();
+
+/**
+ * Current cloud cover (0–100 %) from Open-Meteo (free, no account). The position is rounded to
+ * 0.1° (about 10 km) before it leaves the phone; results are cached for an hour.
+ */
+export async function getCloudCover(latitude: number, longitude: number): Promise<number | null> {
+  const lat = latitude.toFixed(1);
+  const lng = longitude.toFixed(1);
+  const key = `${lat}:${lng}`;
+  const cached = cloudCache.get(key);
+  if (cached && Date.now() - cached.at < 3600000) return cached.cover;
+  try {
+    const response = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=cloud_cover`);
+    if (!response.ok) return null;
+    const payload = (await response.json()) as { current?: { cloud_cover?: number } };
+    const cover = payload.current?.cloud_cover;
+    if (typeof cover !== "number") return null;
+    cloudCache.set(key, { at: Date.now(), cover });
+    return cover;
+  } catch {
+    return null;
+  }
+}

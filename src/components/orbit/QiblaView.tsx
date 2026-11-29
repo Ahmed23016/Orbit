@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
-import { MapPin, Smartphone, X, MapPinned } from "lucide-react";
+import { MapPin, Smartphone, X, MapPinned, Vibrate } from "lucide-react";
 
 import { Panel, EmptyState } from "@/components/orbit/primitives";
 import { QiblaGuide } from "@/components/orbit/QiblaGuide";
@@ -7,7 +7,7 @@ import { SkyWindow } from "@/components/orbit/SkyWindow";
 import { useDeviceHeading } from "@/hooks/orbit/useDeviceHeading";
 import { useNow } from "@/hooks/orbit/useNow";
 import type { PrayedPlace } from "@/hooks/orbit/usePrayedPlaces";
-import { vibrate } from "@/hooks/orbit/useStoredState";
+import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import {
   bearingToCompassPoint,
   describeBearingFromCardinal,
@@ -76,6 +76,16 @@ export function QiblaView({
     if (aligned && !wasAligned.current) vibrate([30, 40, 30]);
     wasAligned.current = aligned;
   }, [aligned]);
+
+  // Haptic guidance: within 45° of the Qibla, short ticks come faster the closer you get (useful in
+  // the dark or without looking); the long buzz above marks alignment.
+  const [hapticGuide, setHapticGuide] = useStoredState<boolean>("orbit:qibla-haptics", true);
+  const closeness = delta === null || aligned || Math.abs(delta) > 45 ? null : Math.ceil(Math.abs(delta) / 5);
+  useEffect(() => {
+    if (!hapticGuide || closeness === null) return;
+    const id = window.setInterval(() => vibrate(6), 140 + closeness * 70);
+    return () => window.clearInterval(id);
+  }, [hapticGuide, closeness]);
 
   // iOS asks for motion access once; after that, try to start the compass without the button.
   useEffect(() => {
@@ -266,6 +276,18 @@ export function QiblaView({
           >
             <Smartphone className="h-4 w-4" />
             {t("Enable compass")}
+          </button>
+        ) : null}
+
+        {heading !== null ? (
+          <button
+            type="button"
+            onClick={() => setHapticGuide(!hapticGuide)}
+            aria-pressed={hapticGuide}
+            className="mt-3 flex h-8 items-center gap-1.5 rounded-full bg-o-surface-2 px-3 text-xs font-medium text-o-muted"
+          >
+            <Vibrate className="h-3.5 w-3.5" />
+            {hapticGuide ? t("Vibration guide on") : t("Vibration guide off")}
           </button>
         ) : null}
       </Panel>

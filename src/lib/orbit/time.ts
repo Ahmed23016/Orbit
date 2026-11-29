@@ -268,3 +268,8 @@ export function formatLocationUpdatedAt(value: string | null, now = new Date()) 
 
   return t("Updated {date}", { date: formatDate(timestamp) });
 }
+
+/** A Hijri month's name (1–12) in the app's language. */
+export function hijriMonthName(month: number) {
+  return (getLanguage() === "ar" ? hijriMonthNamesAr : hijriMonthNames)[month - 1] ?? String(month);
+}

@@ -14,6 +14,7 @@ const { MonthView } = await import("../src/components/orbit/MonthView");
 const { PracticeView } = await import("../src/components/orbit/PracticeView");
 const { SettingsView } = await import("../src/components/orbit/SettingsView");
 const { PrayerTimesList } = await import("../src/components/orbit/PrayerTimesList");
+const { ToolsHub } = await import("../src/components/orbit/Tools");
 
 let failures = 0;
 let passes = 0;
@@ -108,6 +109,20 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
       isLocating: false,
       locationStatusMessage: "",
       locationErrorMessage: "",
+    }),
+  ],
+  [
+    "Tools",
+    h(ToolsHub, {
+      settings,
+      onUpdate: noop,
+      latitude: place.latitude,
+      longitude: place.longitude,
+      timeZone: place.timeZone,
+      locationLabel: place.label,
+      hour12: false,
+      fajrAngle: 18,
+      ishaAngle: 17,
     }),
   ],
   ["Prayer list", h(PrayerTimesList, { times: calc(new Date()), day: new Date(), timeZone: place.timeZone, hour12: false, onSelect: noop })],

@@ -2,7 +2,7 @@
  * App-level side effects, kept out of App.tsx: finding the user's location, keeping alerts,
  * widgets and auto-silent in sync, and noticing when the phone has moved somewhere else.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { t } from "@/lib/i18n";
 import { distanceKm } from "@/lib/orbit/astronomy";
@@ -16,11 +16,13 @@ import {
 } from "@/lib/orbit/location";
 import type { PrayerCalculator } from "@/lib/orbit/schedule";
 import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
-import { getDateInTimeZone } from "@/lib/orbit/time";
+import { formatClock, getDateInTimeZone } from "@/lib/orbit/time";
+import { upcomingEclipses } from "@/lib/orbit/tools";
 import type { LocationPreset } from "@/lib/orbit/types";
 import { logError } from "@/services/errorLog";
 import { syncAutoSilent, syncWidget } from "@/services/nativeBridge";
 import { syncPrayerNotifications } from "@/services/prayerNotifications";
+import { buildDayReminders } from "@/lib/orbit/reminders";
 
 /** Runs `sync` now and every time the app comes back to the foreground. */
 function useForegroundSync(enabled: boolean, sync: () => void) {
@@ -135,7 +137,30 @@ export function useAlertSync({
     language,
     autoSilent,
     quietHours,
+    fastingReminders,
+    hijriDates,
+    zakatHawl,
   } = settings;
+
+  // Eclipses visible from here in the coming year: a reminder the evening before (only when prayer
+  // alerts are on, so nobody gets them unasked).
+  const eclipseDays = useMemo(() => {
+    const days = new Map<string, string>();
+    if (!notifications.enabled) return days;
+    for (const eclipse of upcomingEclipses(coords.latitude, coords.longitude, new Date(), 1)) {
+      const day = getDateInTimeZone(eclipse.peak, timeZone);
+      days.set(
+        `${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`,
+        t("{kind} visible here, deepest at {time}. The eclipse prayer is sunnah.", {
+          kind: t(eclipse.kind === "solar" ? "Solar eclipse" : "Lunar eclipse"),
+          time: formatClock(eclipse.peak, timeZone, hour12),
+        })
+      );
+    }
+    return days;
+    // `language` changes the reminder text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notifications.enabled, coords.latitude, coords.longitude, timeZone, hour12, language]);
 
   const syncAlerts = useCallback(
     () =>
@@ -153,10 +178,22 @@ export function useAlertSync({
         hijriAdjustment,
         kahfReminder: jumuah.kahfReminder,
         quietHours,
+        dayReminders:
+          fastingReminders || hijriDates.length > 0 || zakatHawl || eclipseDays.size > 0
+            ? buildDayReminders({
+                calc,
+                hijriMethod,
+                hijriAdjustment,
+                fasting: fastingReminders,
+                hijriDates,
+                hawl: zakatHawl,
+                eclipseDays,
+              })
+            : undefined,
       }),
     // `language` changes the alert texts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, language, quietHours]
+    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, language, quietHours, fastingReminders, hijriDates, zakatHawl, eclipseDays]
   );
   useForegroundSync(isReady, syncAlerts);
 

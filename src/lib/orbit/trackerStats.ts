@@ -141,3 +141,10 @@ export function getTrackerStats(
     sunnahWeek,
   };
 }
+
+/** Qaḍāʾ plan: at `pace` make-ups a day, how many days `owed` takes and the finish date. */
+export function qadaPlan(owed: number, pace: number, from: Date) {
+  if (owed <= 0 || pace <= 0) return { days: 0, finish: from };
+  const days = Math.ceil(owed / pace);
+  return { days, finish: shiftDay(from, days - 1) };
+}

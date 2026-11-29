@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { BookOpen, Check, ChevronRight, Luggage, Moon, MoonStar, PartyPopper, Sparkles, UtensilsCrossed } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BookOpen, Check, ChevronRight, Luggage, Telescope, Moon, MoonStar, PartyPopper, Sparkles, UtensilsCrossed } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { LiveCountdown, Panel } from "@/components/orbit/primitives";
@@ -14,6 +14,10 @@ import { formatClock, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { t, tn } from "@/lib/i18n";
+import { getCloudCover } from "@/lib/orbit/location";
+import { skyMomentNow } from "@/lib/orbit/tools";
+import { moonPhaseAngle } from "@/lib/orbit/celestial";
+import { bearingToCompassPoint } from "@/lib/orbit/astronomy";
 
 type DayBannersProps = {
   now: Date;
@@ -32,6 +36,8 @@ type DayBannersProps = {
   /** Set while the traveller's card should show. */
   travel?: { info: TravelInfo; homeLabel: string } | null;
   onOpenSky: () => void;
+  /** Opt-in: on clear evenings, suggest looking at the moon (checks cloud cover online). */
+  lookUp?: boolean;
 };
 
 type Banner = { key: string; icon: LucideIcon; title: string; body: string; strong?: boolean };
@@ -282,6 +288,8 @@ export function DayBanners(props: DayBannersProps) {
     <>
       <CrescentBanner {...props} />
 
+      {props.lookUp ? <LookUpCard now={props.now} latitude={props.latitude} longitude={props.longitude} /> : null}
+
       {props.ramadan.enabled && (isRamadan(hijri) || ramadanTomorrow) ? (
         <RamadanCard {...props} ramadanDay={ramadanTomorrow ? null : hijri.day} />
       ) : null}
@@ -440,6 +448,40 @@ function JumuahCard({ now, today, calc, timeZone, hour12, jumuahTime }: DayBanne
           );
         })}
       </ul>
+    </Panel>
+  );
+}
+
+/* ---------- Look up ---------- */
+
+/** On clear evenings: a gentle nudge to look at the moon (opt-in, Settings → Appearance). */
+function LookUpCard({ now, latitude, longitude }: Pick<DayBannersProps, "now" | "latitude" | "longitude">) {
+  const moment = skyMomentNow(now, latitude, longitude, moonPhaseAngle(now));
+  const [cover, setCover] = useState<number | null>(null);
+  const kind = moment?.kind ?? null;
+  useEffect(() => {
+    if (!kind) return;
+    let active = true;
+    void getCloudCover(latitude, longitude).then((value) => active && setCover(value));
+    return () => {
+      active = false;
+    };
+  }, [kind, latitude, longitude]);
+  if (!moment || cover === null || cover > 40) return null;
+  const where = t("{deg}° up in the {dir}", { deg: Math.round(moment.altitude), dir: bearingToCompassPoint(moment.azimuth) });
+  const title =
+    moment.kind === "full" ? t("Full moon tonight") : moment.kind === "crescent" ? t("A young crescent is up") : t("The moon is out");
+  return (
+    <Panel className="flex items-center gap-3.5 p-4">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-o-accent-soft text-o-accent">
+        <Telescope className="h-5 w-5" />
+      </span>
+      <div className="min-w-0">
+        <div className="text-[0.9375rem] font-semibold">{title}</div>
+        <div className="mt-0.5 text-sm text-o-muted">
+          {t("Clear sky ({cover}% cloud). Look {where}.", { cover: Math.round(cover), where })}
+        </div>
+      </div>
     </Panel>
   );
 }

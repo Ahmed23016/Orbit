@@ -14,6 +14,9 @@ import { normalizeSettings } from "../src/lib/orbit/settings";
 import { parseBackup, summarizeBackup } from "../src/services/backup";
 import { AHADITH, AYAT, DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor } from "../src/lib/orbit/knowledge";
 import { mergeStored } from "../src/hooks/orbit/useStoredState";
+import { nextHijriOccurrence, sunnahFastReason, buildDayReminders } from "../src/lib/orbit/reminders";
+import { flightPrayers, greatCirclePoint, skyMomentNow, upcomingEclipses, zakatDue } from "../src/lib/orbit/tools";
+import { qadaPlan } from "../src/lib/orbit/trackerStats";
 import { prune } from "../src/hooks/orbit/usePrayerTracker";
 import { appToday, setAppTimeZone } from "../src/lib/orbit/time";
 import { parseTimetable, withTimetable } from "../src/lib/orbit/timetable";
@@ -464,6 +467,49 @@ for (const [name, lat, lng, bearing, km] of [
   check("cities: name prefixes come first", am[0].startsWith("Am") && am.includes("Amsterdam") && am.includes("Amman"), am.join(","));
   check("cities: by country too", matchKnownCities("netherl").length >= 4);
   check("cities: too short means none", matchKnownCities("a").length === 0);
+}
+
+// ---------- 1.5 features ----------
+{
+  const hijri = (month: number, day: number) => ({ year: 1448, month, day, monthName: "" }) as never;
+  check("fast: Monday", sunnahFastReason(new Date(2026, 10, 30, 12), hijri(6, 20)) === "Monday");
+  check("fast: white day beats weekday", sunnahFastReason(new Date(2026, 10, 30, 12), hijri(6, 14))?.startsWith("A white day") === true);
+  check("fast: Arafah", sunnahFastReason(new Date(2027, 4, 15, 12), hijri(12, 9)) === "The Day of Arafah");
+  check("fast: none in Ramadan or on Eid", sunnahFastReason(new Date(2026, 10, 30, 12), hijri(9, 14)) === null && sunnahFastReason(new Date(2026, 10, 30, 12), hijri(10, 1)) === null);
+  check("fast: none on the days of tashrīq", sunnahFastReason(new Date(2026, 10, 30, 12), hijri(12, 13)) === null);
+
+  const ramadan = nextHijriOccurrence(9, 1, new Date(2026, 10, 29, 12), "ummalqura", 0);
+  check("hijri date: 1 Ramadan 1448 is 8 Feb 2027", ramadan !== null && ramadan.getFullYear() === 2027 && ramadan.getMonth() === 1 && ramadan.getDate() === 8, String(ramadan));
+
+  const calcA = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const reminders = buildDayReminders({ calc: calcA, hijriMethod: "ummalqura", hijriAdjustment: 0, fasting: true, hijriDates: [], hawl: null });
+  const sunday = reminders(new Date(2026, 10, 29, 12)); // Monday follows
+  check("reminders: evening before a Monday fast", sunday.some((r) => r.key === "fast") && sunday[0].at > calcA(new Date(2026, 10, 29, 12)).isha);
+
+  const z = zakatDue({ cash: 10000, gold: 0, investments: 2000, owedToYou: 0, debts: 2000, pricePerGram: 1, basis: "silver" });
+  check("zakāt: 2.5 % of net above the niṣāb", z.net === 10000 && z.reaches && z.due === 250);
+  check("zakāt: below the niṣāb is nothing", zakatDue({ cash: 500, gold: 0, investments: 0, owedToYou: 0, debts: 0, pricePerGram: 1, basis: "silver" }).due === 0);
+  check("zakāt: gold niṣāb is 85 g", zakatDue({ cash: 0, gold: 0, investments: 0, owedToYou: 0, debts: 0, pricePerGram: 100, basis: "gold" }).nisab === 8500);
+
+  const plan = qadaPlan(100, 5, new Date(2026, 10, 29, 12));
+  check("qaḍāʾ: 100 at 5 a day is 20 days", plan.days === 20 && plan.finish.getDate() === 18 && plan.finish.getMonth() === 11);
+
+  const eclipses = upcomingEclipses(52.37, 4.9, new Date(2026, 10, 29));
+  check("eclipse: 2 Aug 2027 solar eclipse seen from Amsterdam", eclipses.some((e) => e.kind === "solar" && e.peak.toISOString().startsWith("2027-08-02")));
+  check("eclipse: 31 Dec 2028 total lunar eclipse", eclipses.some((e) => e.kind === "lunar" && e.type === "total" && e.peak.toISOString().startsWith("2028-12-31")));
+
+  const mid = greatCirclePoint(0, 0, 0, 90, 0.5);
+  check("great circle: midpoint on the equator", Math.abs(mid.latitude) < 1e-9 && Math.abs(mid.longitude - 45) < 1e-9);
+  const flight = flightPrayers({
+    from: { latitude: 52.31, longitude: 4.76 },
+    to: { latitude: 25.25, longitude: 55.36 },
+    depart: new Date(Date.UTC(2026, 11, 1, 13, 0)),
+    minutes: 390,
+  });
+  check("flight: Amsterdam–Dubai afternoon has Asr, Maghrib, Isha", flight.events.map((e) => e.key).join(",") === "asr,maghrib,isha", flight.events.map((e) => e.key).join(","));
+  check("flight: distance ≈ 5,170 km", Math.abs(flight.distanceKm - 5170) < 60, String(flight.distanceKm));
+
+  check("sky moment: nothing in daylight", skyMomentNow(new Date(Date.UTC(2026, 10, 29, 12)), 52.37, 4.9, 180) === null);
 }
 
 // ---------- Stored state ----------

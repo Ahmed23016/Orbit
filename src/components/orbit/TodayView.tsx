@@ -70,7 +70,7 @@ type TodayViewProps = {
   /** Hold the location button to switch to the next saved place (Home, Work, Mosque…). */
   onNextPlace?: () => string | null;
   /** Which optional cards to show (Settings → Appearance → Today screen). */
-  cards: { reminder: boolean; insights: boolean };
+  cards: { reminder: boolean; insights: boolean; lookUp?: boolean };
   /** People who used an earlier version see "What's new" once after an update. */
   showWhatsNew: boolean;
   /** Pull down at the top of Today: re-locate or refresh times and alerts. */
@@ -293,6 +293,7 @@ export function TodayView({
         jumuah={jumuah}
         jumuahTime={today.getDay() === 5 ? jamaahFor("dhuhr", today, todayTimes.dhuhr) : null}
         travel={travelCard}
+        lookUp={cards.lookUp === true}
         onOpenSky={() => setSkyOpen(true)}
       />
 

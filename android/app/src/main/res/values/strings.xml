@@ -12,4 +12,6 @@
     <string name="hijri_widget_label">Orbit · Hijri date</string>
     <string name="hijri_widget_description">Today\'s Hijri date with the Gregorian date</string>
     <string name="hijri_widget_open">Open Orbit once</string>
+    <string name="wallpaper_label">Orbit · Live sky</string>
+    <string name="wallpaper_description">The sky over your place, with the next prayer</string>
 </resources>

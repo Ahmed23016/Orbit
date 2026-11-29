@@ -525,6 +525,17 @@ export default function App() {
           />
         ) : tab === "practice" ? (
           <PracticeView
+            tools={{
+              settings,
+              onUpdate: (patch) => void updateSettings(patch),
+              latitude: coords.latitude,
+              longitude: coords.longitude,
+              timeZone: coords.timeZone,
+              locationLabel: coords.label,
+              hour12,
+              fajrAngle: methodInfo.fajrAngle,
+              ishaAngle: methodInfo.ishaAngle,
+            }}
             section={practiceSection}
             onSectionChange={setPracticeSection}
             adhkarSession={

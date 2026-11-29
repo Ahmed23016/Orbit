@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { t } from "@/lib/i18n";
 
 import { getJamaahTime } from "@/lib/orbit/jamaah";
@@ -25,6 +25,9 @@ type OrbitNativePlugin = {
   cancelSilent(): Promise<void>;
   showCountdown(options: { title: string; body: string; at: number; channelName?: string }): Promise<void>;
   hideCountdown(): Promise<void>;
+  setVolumeKeys(options: { enabled: boolean }): Promise<void>;
+  openWallpaperPicker(): Promise<void>;
+  addListener(event: "volumeKey", handler: (data: { direction: "up" | "down" }) => void): Promise<PluginListenerHandle>;
 };
 
 const OrbitNative = registerPlugin<OrbitNativePlugin>("OrbitNative");
@@ -171,5 +174,33 @@ export async function syncCountdown(next: { title: string; body: string; at: Dat
     }
   } catch (error) {
     logError("countdown", error);
+  }
+}
+
+/**
+ * Android: let the volume keys count tasbīḥ (up) and undo (down) while `onKey` is set. Returns a
+ * cleanup that hands the keys back to the volume.
+ */
+export function countWithVolumeKeys(onKey: (direction: "up" | "down") => void) {
+  if (Capacitor.getPlatform() !== "android") return () => {};
+  let handle: PluginListenerHandle | null = null;
+  void OrbitNative.setVolumeKeys({ enabled: true }).catch(() => {});
+  void OrbitNative.addListener("volumeKey", (data) => onKey(data.direction))
+    .then((h) => {
+      handle = h;
+    })
+    .catch(() => {});
+  return () => {
+    void OrbitNative.setVolumeKeys({ enabled: false }).catch(() => {});
+    void handle?.remove();
+  };
+}
+
+/** Android: open the system picker with Orbit's live sky wallpaper. */
+export async function openSkyWallpaper() {
+  try {
+    await OrbitNative.openWallpaperPicker();
+  } catch (error) {
+    logError("wallpaper", error);
   }
 }

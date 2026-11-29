@@ -6,6 +6,7 @@ import type {
   MethodKey,
 } from "./types";
 import type { Timetable } from "./timetable";
+import type { HijriDate } from "./reminders";
 
 export type ThemePreference = "light" | "dark" | "system";
 
@@ -108,7 +109,7 @@ export type TextSize = "standard" | "large" | "larger";
 export type QuietHours = { enabled: boolean; start: string; end: string; keepFajr: boolean };
 
 /** Optional cards on Today (the tracker has its own `showTracker`). */
-export type TodayCards = { reminder: boolean; insights: boolean };
+export type TodayCards = { reminder: boolean; insights: boolean; lookUp?: boolean };
 
 /** A named place to switch to with one tap (Home, Work, Mosque…). */
 export type SavedPlace = { name: string; location: LocationPreset };
@@ -146,6 +147,12 @@ export type AppSettings = {
   elevation: number;
   /** Android: an ongoing notification counting down to the next prayer. */
   liveCountdown: boolean;
+  /** Alert the evening before sunnah fasts (Mon/Thu, white days, ʿĀshūrāʾ, Arafah). */
+  fastingReminders: boolean;
+  /** Birthdays and anniversaries kept by their Hijri date. */
+  hijriDates: HijriDate[];
+  /** Zakāt: the Hijri date the zakāt year (ḥawl) completes, for a reminder. */
+  zakatHawl: { month: number; day: number } | null;
   /** In Arabic mode, show the English meaning under āyāt, ḥadīth, duʿāʾs and the Names. */
   showMeanings: boolean;
   /** A mosque's imported timetable; its times replace the calculation on the days it covers. */
@@ -223,6 +230,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   quietHours: { enabled: false, start: "23:00", end: "05:00", keepFajr: true },
   elevation: 0,
   liveCountdown: false,
+  fastingReminders: false,
+  hijriDates: [],
+  zakatHawl: null,
   showMeanings: true,
   timetable: null,
   onboarded: false,
