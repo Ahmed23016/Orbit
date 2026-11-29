@@ -36,6 +36,10 @@ export type NotificationSettings = {
   maghrib: boolean;
   isha: boolean;
   minutesBefore: number;
+  /** A prayer's own lead time; null follows `minutesBefore`. */
+  perPrayer: Record<"fajr" | "dhuhr" | "asr" | "maghrib" | "isha", number | null>;
+  /** An extra alert this many minutes before the mosque's jamāʿah (0 = off). Needs jamāʿah times. */
+  jamaahMinutes: number;
 };
 
 export type JamaahKey = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha" | "jumuah";
@@ -185,6 +189,8 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   maghrib: true,
   isha: true,
   minutesBefore: 0,
+  perPrayer: { fajr: null, dhuhr: null, asr: null, maghrib: null, isha: null },
+  jamaahMinutes: 0,
 };
 
 const jamaahEntry = (offset: number): JamaahEntry => ({ mode: "offset", offset, time: "13:30" });
@@ -285,6 +291,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     notifications: {
       ...base.notifications,
       ...patch.notifications,
+      perPrayer: { ...base.notifications.perPrayer, ...patch.notifications?.perPrayer },
     },
     jamaah: {
       ...base.jamaah,

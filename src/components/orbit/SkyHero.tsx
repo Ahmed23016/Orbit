@@ -26,6 +26,8 @@ type SkyHeroProps = {
   jamaah?: Date | null;
   season?: Season | null;
   onOpenSky?: () => void;
+  /** When the current prayer's time ends (and its preferred part), or that it is now late. */
+  currentEnd?: { until: string; note?: string; late?: boolean } | null;
 };
 
 // Arc geometry inside a 320×120 viewBox: half-ellipse centred at (160, 96).
@@ -132,6 +134,7 @@ export function SkyHero({
   jamaah,
   season,
   onOpenSky,
+  currentEnd,
 }: SkyHeroProps) {
   const isNight = phase === "night" || phase === "dusk" || phase === "dawn";
   const body = arc ? arcPoint(arc.t) : null;
@@ -156,7 +159,7 @@ export function SkyHero({
         onOpenSky && "cursor-pointer active:scale-[0.99] active:duration-100"
       )}
       style={{ background: SKY_GRADIENTS[phase].background }}
-      aria-label={`Next prayer ${nextName} at ${formatClock(next.time, timeZone, hour12)}${onOpenSky ? ". Open the sky view" : ""}`}
+      aria-label={t(onOpenSky ? "Next prayer {prayer} at {time}. Open the sky view" : "Next prayer {prayer} at {time}", { prayer: nextName, time: formatClock(next.time, timeZone, hour12) })}
     >
       <div className="flex items-center justify-between text-[0.6875rem] font-medium tracking-[0.14em] text-white/70 uppercase">
         <span>
@@ -320,7 +323,14 @@ export function SkyHero({
           ) : (
             <>
               <span className="font-medium text-white">{prayerLabel(current.key, currentDay)}</span>{" "}
-              {t("since")}{" "}{formatClock(current.time, timeZone, hour12)}
+              {currentEnd ? (
+                <span className={cn(currentEnd.late && "font-medium text-[#ffd59a]")}>{currentEnd.until}</span>
+              ) : (
+                <>
+                  {t("since")}{" "}{formatClock(current.time, timeZone, hour12)}
+                </>
+              )}
+              {currentEnd?.note ? <span className="block text-xs text-white/65">{currentEnd.note}</span> : null}
             </>
           )}
         </div>

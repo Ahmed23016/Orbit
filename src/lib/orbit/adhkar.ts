@@ -12,6 +12,8 @@ export type Dhikr = {
   meaning: string | Record<AdhkarSession, string>;
   repeat: number;
   source: string;
+  /** Its reward, in one line, from the narration it comes from. */
+  virtue?: string;
   sessions?: AdhkarSession[];
 };
 
@@ -25,14 +27,20 @@ export const ADHKAR: Dhikr[] = [
       "Allah — there is no god but He, the Ever-Living, the Sustainer of all. Neither drowsiness nor sleep overtakes Him… His Throne extends over the heavens and the earth, and guarding them does not tire Him. He is the Most High, the Most Great.",
     repeat: 1,
     source: "al-Baqarah 2:255 · an-Nasāʾī, al-Ḥākim",
+    virtue: "Whoever recites it in the morning is protected until the evening, and in the evening until the morning.",
   },
   {
     id: "quls",
     title: "al-Ikhlāṣ, al-Falaq & an-Nās",
-    arabic: "قُلْ هُوَ اللَّهُ أَحَدٌ · قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ · قُلْ أَعُوذُ بِرَبِّ النَّاسِ",
-    meaning: "Recite the last three sūrahs of the Qurʾān in full, three times each.",
+    arabic:
+      "قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ\n\n" +
+      "قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ\n\n" +
+      "قُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَٰهِ النَّاسِ ۝ مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ",
+    meaning:
+      "Say: He is Allah, the One… Say: I seek refuge in the Lord of daybreak… Say: I seek refuge in the Lord of mankind… Recite all three, three times.",
     repeat: 3,
     source: "Abū Dāwūd, at-Tirmidhī",
+    virtue: "Said three times morning and evening, they will suffice you against everything.",
   },
   {
     id: "mulk",
@@ -51,6 +59,7 @@ export const ADHKAR: Dhikr[] = [
     },
     repeat: 1,
     source: "Muslim",
+    virtue: "The Prophet ﷺ said it every morning and every evening.",
   },
   {
     id: "bika",
@@ -69,6 +78,7 @@ export const ADHKAR: Dhikr[] = [
     },
     repeat: 1,
     source: "at-Tirmidhī, Abū Dāwūd",
+    virtue: "The Prophet ﷺ taught his Companions to say it morning and evening.",
   },
   {
     id: "sayyid",
@@ -79,6 +89,7 @@ export const ADHKAR: Dhikr[] = [
       "O Allah, You are my Lord; there is no god but You. You created me and I am Your servant, and I keep Your covenant and promise as best I can. I seek refuge in You from the evil I have done. I acknowledge Your favour upon me and I acknowledge my sin, so forgive me, for none forgives sins but You.",
     repeat: 1,
     source: "al-Bukhārī",
+    virtue: "Whoever says it with conviction and dies that day or night is among the people of Paradise.",
   },
   {
     id: "bismillah",
@@ -89,6 +100,7 @@ export const ADHKAR: Dhikr[] = [
       "In the name of Allah, with whose Name nothing on earth or in heaven can cause harm, and He is the All-Hearing, the All-Knowing.",
     repeat: 3,
     source: "Abū Dāwūd, at-Tirmidhī",
+    virtue: "Whoever says it three times, nothing will harm him.",
   },
   {
     id: "radina",
@@ -97,6 +109,7 @@ export const ADHKAR: Dhikr[] = [
     meaning: "I am pleased with Allah as my Lord, with Islam as my religion, and with Muhammad ﷺ as my Prophet.",
     repeat: 3,
     source: "Abū Dāwūd",
+    virtue: "Allah has promised to please whoever says it three times.",
   },
   {
     id: "hasbiya",
@@ -106,6 +119,7 @@ export const ADHKAR: Dhikr[] = [
       "Allah is sufficient for me; there is no god but He. In Him I put my trust, and He is the Lord of the Mighty Throne.",
     repeat: 7,
     source: "Abū Dāwūd",
+    virtue: "Allah will suffice whoever says it seven times in what concerns him.",
   },
   {
     id: "audhu",
@@ -114,6 +128,7 @@ export const ADHKAR: Dhikr[] = [
     meaning: "I seek refuge in the perfect words of Allah from the evil of what He has created.",
     repeat: 3,
     source: "Muslim",
+    virtue: "Whoever says it in the evening, nothing will harm him that night.",
     sessions: ["evening"],
   },
   {
@@ -123,6 +138,7 @@ export const ADHKAR: Dhikr[] = [
     meaning: "Glory be to Allah, and praise be to Him.",
     repeat: 100,
     source: "Muslim",
+    virtue: "Said a hundred times, sins are forgiven even if they were like the foam of the sea.",
   },
 ];
 

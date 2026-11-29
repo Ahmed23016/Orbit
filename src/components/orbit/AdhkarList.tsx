@@ -1,17 +1,37 @@
 import { useState } from "react";
-import { Check, RotateCcw } from "lucide-react";
+import { Check, Flame, RotateCcw } from "lucide-react";
 
 import { Panel, Segmented } from "@/components/orbit/primitives";
 import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
 import { cn } from "@/lib/utils";
-import { showEnglishMeanings, t } from "@/lib/i18n";
+import { cancelTodaysAdhkarAlert } from "@/services/prayerNotifications";
+import { showEnglishMeanings, t, tn, tRef } from "@/lib/i18n";
+import { dayKey, shiftDay } from "@/lib/orbit/schedule";
+import { appToday } from "@/lib/orbit/time";
 
 type AdhkarStore = { day: string; counts: Record<string, number> };
+/** Days each session was completed, for the streak. */
+type AdhkarLog = Record<AdhkarSession, string[]>;
+
+/** Days in a row up to today (or up to yesterday, if today's isn't done yet). */
+function streakOf(days: string[]): number {
+  const done = new Set(days);
+  let day = appToday();
+  if (!done.has(dayKey(day))) day = shiftDay(day, -1);
+  let streak = 0;
+  while (done.has(dayKey(day))) {
+    streak += 1;
+    day = shiftDay(day, -1);
+  }
+  return streak;
+}
 
 export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }) {
   const [session, setSession] = useState<AdhkarSession>(initialSession);
   const [store, setStore] = useStoredState<AdhkarStore>("orbit:adhkar", { day: "", counts: {} });
+  const [log, setLog] = useStoredState<AdhkarLog>("orbit:adhkar-log", { morning: [], evening: [] });
+  const streak = streakOf(log[session] ?? []);
   const items = adhkarFor(session);
   const counts = store.day === todayStamp() ? store.counts : {};
   const countOf = (id: string) => counts[`${session}:${id}`] ?? 0;
@@ -22,10 +42,16 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
     if (current >= repeat) return;
     const next = current + 1;
     vibrate(next >= repeat ? [20, 40, 20] : 8);
-    setStore({
-      day: todayStamp(),
-      counts: { ...counts, [`${session}:${id}`]: next },
-    });
+    const nextCounts = { ...counts, [`${session}:${id}`]: next };
+    setStore({ day: todayStamp(), counts: nextCounts });
+    if (items.every((item) => (nextCounts[`${session}:${item.id}`] ?? 0) >= item.repeat)) {
+      void cancelTodaysAdhkarAlert(session);
+      const today = todayStamp();
+      setLog((current) => ({
+        ...current,
+        [session]: [...(current[session] ?? []).filter((day) => day !== today), today].slice(-400),
+      }));
+    }
   };
 
   const resetSession = () => {
@@ -52,6 +78,12 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
             {completed}/{items.length}
           </span>{" "}
           {t("completed · tap a card to count")}
+          {streak > 1 ? (
+            <span className="ms-2 inline-flex items-center gap-1 font-medium text-o-accent">
+              <Flame className="h-3.5 w-3.5" />
+              {tn("{n}-day streak", "{n}-day streak", streak)}
+            </span>
+          ) : null}
         </div>
         <button
           type="button"
@@ -79,10 +111,10 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
               type="button"
               onClick={() => tap(item.id, item.repeat)}
               className="block w-full p-4 text-start active:bg-o-surface-2"
-              aria-label={t("{title}, {count} of {total}", { title: item.title, count, total: item.repeat })}
+              aria-label={t("{title}, {count} of {total}", { title: t(item.title), count, total: item.repeat })}
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="text-sm font-semibold">{item.title}</div>
+                <div className="text-sm font-semibold">{t(item.title)}</div>
                 <span
                   className={cn(
                     "flex h-7 min-w-14 items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold tabular-nums",
@@ -96,11 +128,12 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
 
               {!done ? (
                 <>
-                  <p className="mt-3 font-arabic text-[1.375rem] leading-[1.9] text-o-text" dir="rtl" lang="ar">
+                  <p className="mt-3 font-arabic text-[1.375rem] leading-[1.9] whitespace-pre-line text-o-text" dir="rtl" lang="ar">
                     {item.arabic}
                   </p>
                   {showEnglishMeanings() ? (<p className="mt-2 text-sm leading-relaxed text-o-muted" dir="auto">{item.meaning}</p>) : null}
-                  <p className="mt-2 text-[0.6875rem] text-o-faint">{item.source}</p>
+                  {item.virtue ? <p className="mt-2 text-xs leading-relaxed text-o-accent" dir="auto">{t(item.virtue)}</p> : null}
+                  <p className="mt-2 text-[0.6875rem] text-o-faint">{tRef(item.source)}</p>
                   {item.repeat > 1 ? (
                     <div className="mt-3 h-1 overflow-hidden rounded-full bg-o-surface-2">
                       <div

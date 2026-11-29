@@ -669,7 +669,7 @@ export function SettingsView({
                         : "bg-o-surface-2 text-o-faint line-through"
                     )}
                   >
-                    {PRAYER_LABELS[key]}
+                    {t(PRAYER_LABELS[key])}
                   </button>
                 ))}
               </div>
@@ -686,6 +686,47 @@ export function SettingsView({
                   ]}
                 />
               </div>
+              <Disclosure title={t("A different time for some prayers")}>
+                <div className="grid gap-2 pt-1">
+                  {FARD_KEYS.filter((key) => notifications[key]).map((key) => (
+                    <div key={key} className="flex items-center justify-between gap-3">
+                      <span className="text-sm">{t(PRAYER_LABELS[key])}</span>
+                      <NativeSelect
+                        label={t(PRAYER_LABELS[key])}
+                        className="w-40 max-w-none"
+                        value={notifications.perPrayer[key] === null ? "same" : String(notifications.perPrayer[key])}
+                        onChange={(value) =>
+                          onUpdate({ notifications: { perPrayer: { ...notifications.perPrayer, [key]: value === "same" ? null : Number(value) } } })
+                        }
+                        options={[
+                          { value: "same", label: t("Same as above") },
+                          { value: "0", label: t("At adhan") },
+                          ...[5, 10, 15, 20, 30, 45, 60].map((minutes) => ({ value: String(minutes), label: t("{n} min before", { n: minutes }) })),
+                        ]}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </Disclosure>
+              {settings.jamaah.enabled ? (
+                <div className="grid gap-2">
+                  <span className="text-xs text-o-faint">
+                    {t("Before the jamāʿah at {mosque}", { mosque: settings.jamaah.mosqueName || t("your mosque") })}
+                  </span>
+                  <Segmented
+                    value={String(notifications.jamaahMinutes)}
+                    onChange={(value) => onUpdate({ notifications: { jamaahMinutes: Number(value) } })}
+                    options={[
+                      { value: "0", label: t("Off") },
+                      { value: "10", label: t("10 min") },
+                      { value: "15", label: t("15 min") },
+                      { value: "20", label: t("20 min") },
+                      { value: "30", label: t("30 min") },
+                    ]}
+                  />
+                  <span className="text-xs leading-relaxed text-o-faint">{t("An extra alert so you can leave in time for the congregation.")}</span>
+                </div>
+              ) : null}
               {(
                 [
                   ["sound", "Sound"],
@@ -693,16 +734,16 @@ export function SettingsView({
                 ] as const
               ).map(([field, label]) => (
                 <div key={field} className="flex items-center justify-between gap-3">
-                  <span className="text-sm">{label}</span>
+                  <span className="text-sm">{t(label)}</span>
                   <div className="flex items-center gap-2">
                     <NativeSelect
-                      label={label}
+                      label={t(label)}
                       className="w-36 max-w-none"
                       value={notifications[field]}
                       onChange={(value) => onUpdate({ notifications: { [field]: value } })}
                       options={(Object.keys(ALERT_SOUNDS) as AlertSound[]).map((key) => ({
                         value: key,
-                        label: ALERT_SOUNDS[key].label,
+                        label: t(ALERT_SOUNDS[key].label),
                       }))}
                     />
                     <button

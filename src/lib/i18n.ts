@@ -9,12 +9,17 @@ export type Language = "en" | "ar";
 let current: Language = "en";
 let arabic: Record<string, string> | null = null;
 let arabicPlurals: Record<string, Partial<Record<Intl.LDMLPluralRule, string>>> | null = null;
+let arabicRefs: Array<[string, string]> | null = null;
+let arabicNames: string[] | null = null;
 
 /** Loads a language's strings (Arabic is a separate chunk, fetched only when chosen). */
 export async function ensureLanguage(language: Language) {
   if (language === "ar" && !arabic) {
     const module = await import("@/lib/i18n-ar");
     arabicPlurals = module.AR_PLURALS;
+    // Longest first, so "al-Baqarah" wins over a shorter name inside it.
+    arabicRefs = Object.entries(module.AR_REFS).sort((a, b) => b[0].length - a[0].length);
+    arabicNames = module.AR_NAME_MEANINGS;
     arabic = module.AR;
   }
 }
@@ -77,4 +82,20 @@ export function tn(one: string, other: string, n: number, vars?: Record<string, 
     if (form) return t(form, all);
   }
   return t(n === 1 ? one : other, all);
+}
+
+/**
+ * A source reference ("al-Bukhārī 6312, Muslim 2677", "al-Baqarah 2:255"): in Arabic the book and
+ * sūrah names are translated and the numbers kept.
+ */
+export function tRef(reference: string): string {
+  if (current !== "ar" || !arabicRefs) return reference;
+  let out = reference;
+  for (const [en, ar] of arabicRefs) out = out.split(en).join(ar);
+  return out.replace(/, /g, "، ");
+}
+
+/** The meaning of the Name at `index` (0–98): English, or a short Arabic gloss in Arabic. */
+export function nameMeaning(index: number, english: string): string {
+  return current === "ar" && arabicNames?.[index] ? arabicNames[index] : english;
 }

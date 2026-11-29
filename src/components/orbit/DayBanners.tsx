@@ -15,6 +15,7 @@ import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { t, tn } from "@/lib/i18n";
 import { getCloudCover } from "@/lib/orbit/location";
+import { RamadanFastsOffer } from "@/components/orbit/RamadanFastsOffer";
 import { nextKaabaTransits, qiblaSunMoments, skyMomentNow } from "@/lib/orbit/tools";
 import { moonPhaseAngle } from "@/lib/orbit/celestial";
 import { bearingToCompassPoint, qiblaDirection } from "@/lib/orbit/astronomy";
@@ -89,15 +90,15 @@ function RamadanCard({
   };
 
   const oddNight = ramadanDay !== null && isOddLastTenNight(ramadanDay);
-  const title = ramadanDay === null ? "Ramadan starts tomorrow" : `Ramadan ${hijri.year} · day ${ramadanDay}`;
+  const title = ramadanDay === null ? t("Ramadan starts tomorrow") : t("Ramadan {year} · day {day}", { year: hijri.year, day: ramadanDay });
   const useImsak = ramadan.imsakMinutes > 0;
   const target = state.fasting
     ? state.iftar
     : useImsak && nowMs < state.imsak.getTime()
       ? state.imsak
       : state.suhoorEnds;
-  const headline = state.fasting ? "Iftar" : target === state.imsak ? "Imsak" : "Suhoor ends";
-  const fastLength = `${Math.floor(state.lengthMinutes / 60)}h ${state.lengthMinutes % 60}m fast`;
+  const headline = state.fasting ? t("Iftar") : target === state.imsak ? t("Imsak") : t("Suhoor ends");
+  const fastLength = t("{h}h {m}m fast", { h: Math.floor(state.lengthMinutes / 60), m: state.lengthMinutes % 60 });
   const showDua = afterIftar && sinceIftar < 3600000;
 
   return (
@@ -161,7 +162,7 @@ function RamadanCard({
           {oddNight ? (
             <div className="flex items-center gap-2.5 rounded-2xl bg-o-accent-soft px-3.5 py-2.5 text-sm">
               <Sparkles className="h-4 w-4 shrink-0 text-o-accent" />
-              <span>{t("Tonight is night")}{" "}{(ramadanDay ?? 0) + 1}{t(", an odd night of the last ten: seek Laylat al-Qadr.")}</span>
+              <span>{t("Tonight is night {n}, an odd night of the last ten: seek Laylat al-Qadr.", { n: (ramadanDay ?? 0) + 1 })}</span>
             </div>
           ) : null}
           {showDua ? (
@@ -229,9 +230,9 @@ function CrescentBanner({
         <Moon className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[0.9375rem] font-semibold">{t("Crescent watch tonight ·")}{" "}{t(tonight.forecast.title)}</span>
+        <span className="block text-[0.9375rem] font-semibold">{t("Crescent watch tonight · {verdict}", { verdict: t(tonight.forecast.title) })}</span>
         <span className="mt-0.5 block text-sm text-o-muted">
-          {t("Look low in the west after Maghrib (")}{formatClock(tonight.sunset, timeZone, hour12)}).
+          {t("Look low in the west after Maghrib ({time}).", { time: formatClock(tonight.sunset, timeZone, hour12) })}
         </span>
       </span>
       <ChevronRight className="h-5 w-5 shrink-0 text-o-faint" />
@@ -299,6 +300,8 @@ export function DayBanners(props: DayBannersProps) {
         <RamadanCard {...props} ramadanDay={ramadanTomorrow ? null : hijri.day} />
       ) : null}
 
+      <RamadanFastsOffer seasonal hijriMethod={hijriMethod} hijriAdjustment={hijriAdjustment} />
+
       {props.travel ? <TravelCard {...props} travel={props.travel} /> : null}
 
       {props.jumuah.enabled && today.getDay() === 5 ? <JumuahCard {...props} /> : null}
@@ -325,15 +328,32 @@ export function DayBanners(props: DayBannersProps) {
 
 /* ---------- Traveller ---------- */
 
+/** Where a stay began: the place (rounded) and the first day seen there. */
+type TravelStay = { place: string; since: string };
+
 function TravelCard({
   today,
   calc,
   timeZone,
   hour12,
+  latitude,
+  longitude,
   travel,
 }: DayBannersProps & { travel: NonNullable<DayBannersProps["travel"]> }) {
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
   const windows = getCombinedWindows(today, calc);
+  // Count the days of this stay: a new place (about 10 km away or more) starts a new count.
+  const [stay, setStay, stayLoaded] = useStoredState<TravelStay>("orbit:travel-stay", { place: "", since: "" });
+  const place = `${latitude.toFixed(1)},${longitude.toFixed(1)}`;
+  const todayKey = dayKey(today);
+  useEffect(() => {
+    if (stayLoaded && stay.place !== place) setStay({ place, since: todayKey });
+  }, [stayLoaded, stay.place, place, todayKey, setStay]);
+  const stayDay = (() => {
+    if (stay.place !== place || !stay.since) return 1;
+    const [year, month, date] = stay.since.split("-").map(Number);
+    return Math.max(1, Math.round((today.getTime() - new Date(year, month - 1, date, 12).getTime()) / 86400000) + 1);
+  })();
 
   return (
     <Panel className="p-4">
@@ -344,7 +364,7 @@ function TravelCard({
         <div className="min-w-0">
           <div className="text-[0.9375rem] font-semibold">{t("You're travelling")}</div>
           <div className="mt-0.5 text-sm text-o-muted">
-            {Math.round(travel.info.distanceKm)}{" "}{t("km from")}{" "}{travel.homeLabel}
+            {t("{km} km from {place}", { km: Math.round(travel.info.distanceKm), place: t(travel.homeLabel) })}
           </div>
         </div>
       </div>
@@ -352,7 +372,7 @@ function TravelCard({
         {(["Dhuhr", "Asr", "Isha"] as const).map((name) => (
           <div key={name} className="rounded-2xl bg-o-surface-2/70 py-2">
             <div className="text-lg font-semibold tabular-nums">2</div>
-            <div className="text-[0.6875rem] text-o-muted">{name}{" "}{t("rakʿahs")}</div>
+            <div className="text-[0.6875rem] text-o-muted">{t("{prayer} rakʿahs", { prayer: t(name) })}</div>
           </div>
         ))}
       </div>
@@ -370,8 +390,19 @@ function TravelCard({
           </span>
         </div>
       </div>
+      <div
+        className={cn(
+          "mt-3 rounded-2xl px-3 py-2 text-xs leading-relaxed",
+          stayDay > 4 ? "bg-o-accent-soft text-o-text" : "bg-o-surface-2/70 text-o-muted"
+        )}
+      >
+        <span className="font-semibold">{t("Day {n} of your stay here.", { n: stayDay })}</span>{" "}
+        {stayDay > 4
+          ? t("Beyond four days, most scholars count you as resident: pray in full again. Others allow shortening for as long as you don't intend to settle.")
+          : t("Most scholars allow shortening while the stay is four days or less.")}
+      </div>
       <p className="mt-3 text-xs leading-relaxed text-o-muted">
-        {t("Shorten the four-rakʿah prayers to two (qaṣr), and you may combine them (jamʿ). Fajr and Maghrib stay as they are. Praying behind a local imam, pray in full with him. Scholars differ on how long a stay still counts as travel; many say up to four days.")}
+        {t("Shorten the four-rakʿah prayers to two (qaṣr), and you may combine them (jamʿ). Fajr and Maghrib stay as they are. Praying behind a local imam, pray in full with him.")}
       </p>
     </Panel>
   );
@@ -420,7 +451,7 @@ function JumuahCard({ now, today, calc, timeZone, hour12, jumuahTime }: DayBanne
       </div>
       {inLastHour ? (
         <div className="mx-4 mb-3 rounded-2xl bg-o-accent-soft px-3 py-2 text-sm text-o-accent">
-          {t("The last hour of Friday: a time when duʿāʾ is answered. Until")}{" "}{clock(times.maghrib)}.
+          {t("The last hour of Friday: a time when duʿāʾ is answered, until {time}.", { time: clock(times.maghrib) })}
         </div>
       ) : null}
       <ul className="border-t border-o-line">

@@ -1,3 +1,4 @@
+import { adhkarFor } from "@/lib/orbit/adhkar";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
@@ -246,6 +247,41 @@ async function cancelOurs() {
  * Replaces all scheduled prayer alerts with the next week's worth.
  * Called on start, on resume and whenever the location or settings change.
  */
+/** The adhkār sessions (morning, evening) fully said on `day` ("2026-11-29"), from the adhkār store. */
+async function adhkarSessionsDone(day: string): Promise<Set<string>> {
+  try {
+    const { value } = await Preferences.get({ key: "orbit:adhkar" });
+    const store = value ? (JSON.parse(value) as { day?: string; counts?: Record<string, number> }) : null;
+    if (!store || store.day !== day || !store.counts) return new Set();
+    const counts = store.counts;
+    return new Set(
+      (["morning", "evening"] as const).filter((session) =>
+        adhkarFor(session).every((item) => (counts[`${session}:${item.id}`] ?? 0) >= item.repeat)
+      )
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+/** Once a session's adhkār are all said, today's reminder for it is no longer needed. */
+export async function cancelTodaysAdhkarAlert(session: "morning" | "evening") {
+  try {
+    const { notifications } = await LocalNotifications.getPending();
+    const today = new Date().toDateString();
+    const ids = notifications
+      .filter((alert) => {
+        const extra = alert.extra as { open?: string; session?: string } | undefined;
+        const at = alert.schedule?.at ? new Date(alert.schedule.at) : null;
+        return extra?.open === "adhkar" && extra.session === session && at !== null && at.toDateString() === today;
+      })
+      .map((alert) => ({ id: alert.id }));
+    if (ids.length) await LocalNotifications.cancel({ notifications: ids });
+  } catch (error) {
+    logError("adhkār alert cancel", error);
+  }
+}
+
 export async function syncPrayerNotifications({
   calc,
   today,
@@ -297,6 +333,7 @@ export async function syncPrayerNotifications({
     // Never schedule as "exact" without the permission: the plugin would open the system
     // settings screen on every sync (every time the app comes back to the foreground).
     const exact = (await getExactAlarmState()) !== "denied";
+    const adhkarDoneToday = await adhkarSessionsDone(dayKey(today));
     const daysAhead = alertDaysAhead();
     const now = Date.now();
     type Alert = Parameters<typeof LocalNotifications.schedule>[0]["notifications"][number];
@@ -371,6 +408,8 @@ export async function syncPrayerNotifications({
         ];
         for (const reminder of reminders) {
           if (!isValidTime(reminder.base)) continue;
+          // Already said today's adhkār? Then no reminder for them.
+          if (offset === 0 && adhkarDoneToday.has(reminder.session)) continue;
           const at = new Date(reminder.base.getTime() + ADHKAR_DELAY_MINUTES * 60000);
           if (at.getTime() <= now) continue;
           notifications.push({
@@ -396,7 +435,29 @@ export async function syncPrayerNotifications({
           continue;
         }
 
-        const at = new Date(time.getTime() - settings.minutesBefore * 60000);
+        const lead = settings.perPrayer?.[key] ?? settings.minutesBefore;
+        const at = new Date(time.getTime() - lead * 60000);
+        const jamaahTime = jamaah ? getJamaahTime(key, day, time, jamaah, timeZone) : null;
+        const name = prayerLabel(key, day);
+
+        // Leaving for the mosque: an extra alert before the jamāʿah, in its own id slot (5–9).
+        if (jamaahTime && settings.jamaahMinutes > 0) {
+          const leaveAt = new Date(jamaahTime.getTime() - settings.jamaahMinutes * 60000);
+          const quiet = quietHours?.enabled && !(key === "fajr" && quietHours.keepFajr) && inQuietHours(formatClock(leaveAt, timeZone, false), quietHours);
+          if (leaveAt.getTime() > now && !quiet) {
+            notifications.push({
+              id: ID_BASE + offset * 10 + 5 + index,
+              title: t("{prayer} jamāʿah in {n} min", { prayer: name, n: settings.jamaahMinutes }),
+              body: `${t("Jamāʿah")} ${formatClock(jamaahTime, timeZone, hour12)}${jamaah?.mosqueName ? ` · ${jamaah.mosqueName}` : ""}`,
+              schedule: { at: leaveAt, allowWhileIdle: true },
+              channelId: channelId(settings.sound),
+              extra: { prayer: key, day: dayKey(day) },
+              sound: ALERT_SOUNDS[settings.sound].file ?? undefined,
+              isExactNotification: exact,
+            });
+          }
+        }
+
         if (at.getTime() <= now) {
           continue;
         }
@@ -408,15 +469,10 @@ export async function syncPrayerNotifications({
           continue;
         }
 
-        const name = prayerLabel(key, day);
         const sound = key === "fajr" ? settings.fajrSound : settings.sound;
-        const jamaahTime = jamaah ? getJamaahTime(key, day, time, jamaah, timeZone) : null;
         notifications.push({
           id: ID_BASE + offset * 10 + index,
-          title:
-            settings.minutesBefore > 0
-              ? t("{prayer} in {n} min", { prayer: name, n: settings.minutesBefore })
-              : t("It's time for {prayer}", { prayer: name }),
+          title: lead > 0 ? t("{prayer} in {n} min", { prayer: name, n: lead }) : t("It's time for {prayer}", { prayer: name }),
           body: `${name} ${formatClock(time, timeZone, hour12)}${
             jamaahTime ? ` · ${t("Jamāʿah")} ${formatClock(jamaahTime, timeZone, hour12)}` : ""
           } · ${locationLabel}`,
@@ -433,7 +489,12 @@ export async function syncPrayerNotifications({
       return notifications;
     };
 
-    const notifications = build(0, daysAhead);
+    const built = build(0, daysAhead);
+    // iOS keeps only 64 pending alerts: keep the soonest.
+    const notifications =
+      Capacitor.getPlatform() === "ios"
+        ? [...built].sort((a, b) => (a.schedule?.at?.getTime() ?? 0) - (b.schedule?.at?.getTime() ?? 0)).slice(0, 63)
+        : built;
 
     // Beyond the app's own window, the background runner keeps alerts coming for about two more
     // months without the app being opened (Android and iOS; it tops up from a precomputed plan).

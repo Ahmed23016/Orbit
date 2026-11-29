@@ -1,3 +1,4 @@
+import { isRtl, t } from "@/lib/i18n";
 import { degToRad, normalizeDegrees, radToDeg, shortestAngleDelta } from "./math";
 
 const KAABA_LAT = 21.4225;
@@ -32,7 +33,9 @@ const COMPASS_POINTS = [
 ] as const;
 
 export function bearingToCompassPoint(bearing: number) {
-  return COMPASS_POINTS[Math.round(normalizeDegrees(bearing) / 22.5) % COMPASS_POINTS.length];
+  const point = COMPASS_POINTS[Math.round(normalizeDegrees(bearing) / 22.5) % COMPASS_POINTS.length];
+  // Arabic spells the direction out ("جنوب شرق"); the dial's one-letter labels use their own keys.
+  return isRtl() ? t(`compass:${point}`) : point;
 }
 
 /** e.g. "36° south of east" — how to find a bearing from the nearest cardinal direction. */
@@ -50,8 +53,8 @@ export function describeBearingFromCardinal(bearing: number) {
 
   const amount = Math.round(Math.abs(nearest.delta));
   if (amount < 3) {
-    return `due ${nearest.label}`;
+    return t("due {dir}", { dir: t(nearest.label) });
   }
 
-  return `${amount}° ${nearest.delta > 0 ? nearest.positive : nearest.negative} of ${nearest.label}`;
+  return t("{n}° {side} of {dir}", { n: amount, side: t(nearest.delta > 0 ? nearest.positive : nearest.negative), dir: t(nearest.label) });
 }

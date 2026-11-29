@@ -148,3 +148,38 @@ export function qadaPlan(owed: number, pace: number, from: Date) {
   const days = Math.ceil(owed / pace);
   return { days, finish: shiftDay(from, days - 1) };
 }
+
+export type PeriodSummary = {
+  /** Days in the period up to today, and those with anything logged. */
+  days: number;
+  loggedDays: number;
+  prayed: number;
+  fullDays: number;
+  jamaah: number;
+  late: number;
+  sunnah: number;
+};
+
+/** Totals over a set of days (a Hijri year so far, a Ramadan), for the year and Ramadan reviews. */
+export function summarizePeriod(
+  days: Date[],
+  getDone: (day: Date) => FardKey[],
+  getQuality: (day: Date, prayer: FardKey) => PrayerQuality,
+  getSunnah: (day: Date) => SunnahKey[]
+): PeriodSummary {
+  const summary: PeriodSummary = { days: days.length, loggedDays: 0, prayed: 0, fullDays: 0, jamaah: 0, late: 0, sunnah: 0 };
+  for (const day of days) {
+    const done = getDone(day);
+    const sunnah = getSunnah(day).length;
+    if (done.length || sunnah) summary.loggedDays += 1;
+    summary.prayed += done.length;
+    if (done.length === FARD_KEYS.length) summary.fullDays += 1;
+    for (const prayer of done) {
+      const quality = getQuality(day, prayer);
+      if (quality === "jamaah") summary.jamaah += 1;
+      if (quality === "late") summary.late += 1;
+    }
+    summary.sunnah += sunnah;
+  }
+  return summary;
+}

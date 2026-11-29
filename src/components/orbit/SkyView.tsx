@@ -101,8 +101,8 @@ export function SkyView({
     ((gaugeTop - Math.min(gaugeTop, Math.max(gaugeBottom, altitude))) / (gaugeTop - gaugeBottom)) * 100;
   const markers = [
     { label: t("Sunrise · Maghrib"), altitude: -0.833 },
-    { label: `Fajr · ${fajrAngle}°`, altitude: -fajrAngle },
-    ...(ishaInterval > 0 ? [] : [{ label: `Isha · ${ishaAngle}°`, altitude: -ishaAngle }]),
+    { label: `${t("Fajr")} · ${fajrAngle}°`, altitude: -fajrAngle },
+    ...(ishaInterval > 0 ? [] : [{ label: `${t("Isha")} · ${ishaAngle}°`, altitude: -ishaAngle }]),
   ];
 
   // Illumination → phase in [0, 1): waxing in the first half of the cycle.

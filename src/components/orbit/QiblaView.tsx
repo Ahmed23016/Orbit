@@ -20,6 +20,7 @@ import { magneticDeclination } from "@/lib/orbit/qiblaGuide";
 import { cn } from "@/lib/utils";
 import { t, tn } from "@/lib/i18n";
 import { ShadowDial } from "@/components/orbit/ShadowDial";
+import { formatDay } from "@/lib/orbit/time";
 
 const QiblaGlobe = lazy(() =>
   import("@/components/orbit/QiblaGlobe").then((module) => ({ default: module.QiblaGlobe }))
@@ -115,17 +116,17 @@ export function QiblaView({
 
   let instruction: string;
   if (!isSupported || permissionState === "unsupported") {
-    instruction = `No compass here. Face ${describeBearingFromCardinal(qibla)}, or use the sky below.`;
+    instruction = t("No compass here. Face {dir}, or use the sky below.", { dir: describeBearingFromCardinal(qibla) });
   } else if (permissionState === "denied") {
-    instruction = "Motion access was denied. Enable it in your settings to use the live compass.";
+    instruction = t("Motion access was denied. Enable it in your settings to use the live compass.");
   } else if (needsPermission) {
-    instruction = "Enable the compass to point your phone toward the Qibla.";
+    instruction = t("Enable the compass to point your phone toward the Qibla.");
   } else if (delta === null) {
-    instruction = `Hold your phone flat. No reading? Face ${describeBearingFromCardinal(qibla)}.`;
+    instruction = t("Hold your phone flat. No reading? Face {dir}.", { dir: describeBearingFromCardinal(qibla) });
   } else if (aligned) {
-    instruction = "You are facing the Qibla.";
+    instruction = t("You are facing the Qibla.");
   } else {
-    instruction = `Turn ${Math.round(Math.abs(delta))}° ${delta > 0 ? "right" : "left"}`;
+    instruction = t(delta > 0 ? "Turn {n}° right" : "Turn {n}° left", { n: Math.round(Math.abs(delta)) });
   }
 
   const sunMarker = sun.altitude > -1 ? dialPoint(sun.azimuth, 104) : null;
@@ -137,7 +138,7 @@ export function QiblaView({
       <header className="pt-1">
         <h1 className="text-[1.625rem] leading-tight font-semibold tracking-tight">{t("Qibla")}</h1>
         <p className="mt-0.5 text-sm text-o-muted">
-          {locationLabel} · {distance.toLocaleString("en-GB")}{" "}{t("km to Makkah")}
+          {t(locationLabel)} · {distance.toLocaleString("en-GB")}{" "}{t("km to Makkah")}
         </p>
       </header>
 
@@ -336,10 +337,7 @@ export function QiblaView({
           {places.length > 0 ? (
             <span className="text-xs text-o-faint tabular-nums">
               {tn("{n} place", "{n} places", places.length)} ·{" "}
-              {(() => {
-                const total = places.reduce((sum, place) => sum + place.prayers, 0);
-                return `${total} ${total === 1 ? "prayer" : "prayers"}`;
-              })()}
+              {tn("{n} prayer", "{n} prayers", places.reduce((sum, place) => sum + place.prayers, 0))}
             </span>
           ) : null}
         </div>
@@ -358,22 +356,22 @@ export function QiblaView({
                     <MapPin className="h-4 w-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[0.9375rem] font-medium">{place.label}</span>
+                    <span className="block truncate text-[0.9375rem] font-medium">{t(place.label)}</span>
                     <span className="block text-xs text-o-faint tabular-nums">
                       {t("Qibla")}{" "}{place.qibla.toFixed(1)}° {bearingToCompassPoint(place.qibla)} ·{" "}
                       {place.distanceKm.toLocaleString("en-GB")}{" "}{t("km ·")}{" "}{tn("{n} prayer", "{n} prayers", place.prayers)}
                     </span>
                     <span className="block text-[0.6875rem] text-o-faint">
-                      {new Date(place.firstAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                      {formatDay(new Date(place.firstAt), { day: "numeric", month: "short", year: "numeric" })}
                       {place.firstAt.slice(0, 10) !== place.lastAt.slice(0, 10)
-                        ? ` – ${new Date(place.lastAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
+                        ? ` – ${formatDay(new Date(place.lastAt), { day: "numeric", month: "short", year: "numeric" })}`
                         : ""}
                     </span>
                   </span>
                   <button
                     type="button"
                     onClick={() => onRemovePlace(place)}
-                    aria-label={t("Remove {place}", { place: place.label })}
+                    aria-label={t("Remove {place}", { place: t(place.label) })}
                     className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-o-faint transition hover:bg-o-surface-2 hover:text-o-text"
                   >
                     <X className="h-4 w-4" />

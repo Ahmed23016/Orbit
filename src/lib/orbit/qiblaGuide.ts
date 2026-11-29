@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { magvar } from "magvar";
 
 import { normalizeDegrees, shortestAngleDelta } from "./math";
@@ -37,13 +38,13 @@ export function relativeWords(bearing: number, qibla: number) {
 /** "a quarter turn", "half a turn", … for an angle in degrees. */
 export function turnFraction(degrees: number) {
   const abs = Math.abs(degrees);
-  if (abs < 20) return "a small turn";
-  if (abs < 35) return "a bit less than an eighth of a turn";
-  if (abs < 55) return "about an eighth of a turn";
-  if (abs < 75) return "a bit less than a quarter turn";
-  if (abs < 105) return "about a quarter turn";
-  if (abs < 125) return "a bit more than a quarter turn";
-  if (abs < 150) return "about three-eighths of a turn";
-  if (abs < 170) return "almost half a turn";
-  return "half a turn — turn around";
+  if (abs < 20) return t("a small turn");
+  if (abs < 35) return t("a bit less than an eighth of a turn");
+  if (abs < 55) return t("about an eighth of a turn");
+  if (abs < 75) return t("a bit less than a quarter turn");
+  if (abs < 105) return t("about a quarter turn");
+  if (abs < 125) return t("a bit more than a quarter turn");
+  if (abs < 150) return t("about three-eighths of a turn");
+  if (abs < 170) return t("almost half a turn");
+  return t("half a turn — turn around");
 }

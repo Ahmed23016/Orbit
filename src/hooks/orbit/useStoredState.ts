@@ -22,13 +22,27 @@ export function mergeStored<T>(initial: T, stored: unknown): T {
   return (stored ?? initial) as T;
 }
 
+/** Every mounted useStoredState per key, so a change in one place shows everywhere at once. */
+const listeners = new Map<string, Set<(value: unknown) => void>>();
+
 /**
  * useState that is restored from and saved to device storage (Capacitor Preferences).
- * Returns the initial value until the stored one has loaded.
+ * Returns the initial value until the stored one has loaded. Components using the same key stay in
+ * step: the tracker on Today and the qaḍāʾ list can both change the qaḍāʾ store.
  */
 export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>, boolean] {
   const [value, setValue] = useState<T>(initial);
   const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    const set = listeners.get(key) ?? new Set();
+    listeners.set(key, set);
+    const listener = (next: unknown) => setValue(next as T);
+    set.add(listener);
+    return () => {
+      set.delete(listener);
+    };
+  }, [key]);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,6 +71,8 @@ export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStat
   useEffect(() => {
     if (loaded) {
       void Preferences.set({ key, value: JSON.stringify(value) }).catch((error) => logError(`storage write ${key}`, error));
+      // Tell the other copies; one that already has this value ignores it (same reference).
+      for (const listener of listeners.get(key) ?? []) listener(value);
     }
   }, [key, value, loaded]);
 

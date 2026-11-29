@@ -2,16 +2,38 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 import { logError } from "@/services/errorLog";
 
-/** Everything worth keeping. The daily adhkār progress resets anyway, so it is left out. */
-const BACKUP_KEYS = [
+/**
+ * Everything worth keeping. Left out on purpose (see NOT_BACKED_UP): progress that resets daily
+ * (adhkār, Jumuʿah checklist), device state (compass permission, alert status, error log) and
+ * one-time tips.
+ */
+export const BACKUP_KEYS = [
   "orbit:settings",
   "orbit:tracker",
   "orbit:qada",
+  "orbit:qada-plan",
   "orbit:places",
   "orbit:tasbih",
   "orbit:fasts",
   "orbit:names-learned",
   "orbit:tracker-detail",
+  "orbit:zakat",
+  "orbit:tasbih-volume",
+  "orbit:qibla-haptics",
+  "orbit:adhkar-log",
+] as const;
+
+/** Stored keys that a backup deliberately skips. A test checks every key is in one list or the other. */
+export const NOT_BACKED_UP = [
+  "orbit:adhkar",
+  "orbit:jumuah",
+  "orbit:tasbih-session",
+  "orbit:travel-stay",
+  "orbit:tips",
+  "orbit:seen-version",
+  "orbit:compass-granted",
+  "orbit:alert-status",
+  "orbit:errors",
 ] as const;
 
 type BackupKey = (typeof BACKUP_KEYS)[number];

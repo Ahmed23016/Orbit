@@ -1,6 +1,6 @@
 // Logic checks for Orbit's prayer, calendar and astronomy code. Run with:
 //   npm test
-import { createPrayerCalculator, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
+import { createPrayerCalculator, dayKey, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
 import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "../src/lib/orbit/time";
 import { getUpcomingEvents } from "../src/lib/orbit/events";
 import { getJamaahTime } from "../src/lib/orbit/jamaah";
@@ -11,12 +11,13 @@ import { qiblaDirection, distanceToMakkahKm } from "../src/lib/orbit/astronomy";
 import { getSeason } from "../src/lib/orbit/seasons";
 import { getFastState, getRamadanCalendar, isOddLastTenNight } from "../src/lib/orbit/ramadan";
 import { normalizeSettings } from "../src/lib/orbit/settings";
-import { parseBackup, summarizeBackup } from "../src/services/backup";
+import { BACKUP_KEYS, NOT_BACKED_UP, parseBackup, summarizeBackup } from "../src/services/backup";
 import { AHADITH, AYAT, DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor } from "../src/lib/orbit/knowledge";
 import { mergeStored } from "../src/hooks/orbit/useStoredState";
 import { nextHijriOccurrence, sunnahFastReason, buildDayReminders } from "../src/lib/orbit/reminders";
 import { flightPrayers, greatCirclePoint, nextKaabaTransits, qiblaSunMoments, skyMomentNow, upcomingEclipses, zakatDue } from "../src/lib/orbit/tools";
 import { qadaPlan } from "../src/lib/orbit/trackerStats";
+import { EMPTY_QADA, addMissedPrayers, ramadanDaysOf, unmarkedPrayers, unmarkedRamadanFasts } from "../src/lib/orbit/qada";
 import { prune } from "../src/hooks/orbit/usePrayerTracker";
 import { appToday, setAppTimeZone } from "../src/lib/orbit/time";
 import { parseTimetable, withTimetable } from "../src/lib/orbit/timetable";
@@ -534,11 +535,111 @@ for (const [name, lat, lng, bearing, km] of [
   }
   check("qibla sun: none in an Amsterdam winter (sun rises south of the Qibla)", qiblaSunMoments(new Date(2026, 11, 21, 12), 52.37, 4.9).every((m) => m.kind !== "facing"));
 
+  {
+    // A Sunday in June: a Monday fast, the Qibla-sun moment and an eclipse tomorrow all compete.
+    const sunday = new Date(2027, 5, 13, 12);
+    const monday = shiftDay(sunday, 1);
+    const busy = buildDayReminders({
+      calc: createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto"),
+      hijriMethod: "ummalqura",
+      hijriAdjustment: 0,
+      fasting: true,
+      hijriDates: [],
+      hawl: null,
+      eclipseDays: new Map([[`${monday.getFullYear()}-${monday.getMonth() + 1}-${monday.getDate()}`, "Partial solar eclipse"]]),
+      qiblaSun: { latitude: 52.37, longitude: 4.9, timeZone: "Europe/Amsterdam", hour12: false },
+    })(sunday);
+    check("reminders: the eclipse keeps its place over daily ones", busy.slice(0, 2).some((r) => r.key === "eclipse"), busy.map((r) => r.key).join(","));
+    check("reminders: the daily Qibla-sun alert comes last", busy[busy.length - 1]?.key === "qibla-sun", busy.map((r) => r.key).join(","));
+  }
+
   check("simple mode: fresh install is simple", DEFAULT_SETTINGS.simpleMode === true && DEFAULT_SETTINGS.todayCards.insights === false);
   const old = normalizeSettings({ prayerMethod: "mwl" } as never);
   check("simple mode: existing users keep everything", old.simpleMode === false && old.todayCards.insights === true && old.todayCards.reminder === true);
   const chose = normalizeSettings({ simpleMode: true, todayCards: { reminder: false, insights: false } } as never);
   check("simple mode: a saved choice is kept", chose.simpleMode === true && chose.todayCards.insights === false);
+}
+
+// ---------- Backup covers every stored key ----------
+{
+  const listed = new Set<string>([...BACKUP_KEYS, ...NOT_BACKED_UP]);
+  const used = new Set<string>();
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? walk(`${dir}/${entry.name}`) : /\.(ts|tsx)$/.test(entry.name) ? [`${dir}/${entry.name}`] : []
+    );
+  for (const file of walk("src")) {
+    for (const match of readFileSync(file, "utf8").matchAll(/"(orbit:[a-z-]+)"/g)) used.add(match[1]);
+  }
+  const unlisted = [...used].filter((key) => !listed.has(key));
+  check("backup: every stored key is backed up or deliberately skipped", unlisted.length === 0, unlisted.join(", "));
+}
+
+// ---------- Qaḍāʾ links ----------
+{
+  const calcQ = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const today = new Date(2026, 10, 29, 12);
+  const now = new Date(2026, 10, 29, 15, 0); // after Asr began, before Maghrib
+  const log: Record<string, string[]> = {
+    [dayKey(shiftDay(today, -2))]: ["fajr", "dhuhr", "asr", "maghrib"], // Isha unmarked
+    [dayKey(shiftDay(today, -1))]: [], // tracker not used that day
+    [dayKey(today)]: ["fajr"], // Dhuhr over, Asr still running
+  };
+  const getDone = (day: Date) => (log[dayKey(day)] ?? []) as never[];
+  const missed = unmarkedPrayers(getDone, today, now, calcQ, []);
+  check("qaḍāʾ: unmarked Isha two days ago and today's Dhuhr", missed.map((m) => m.prayer).join(",") === "isha,dhuhr", missed.map((m) => m.key).join(","));
+  check("qaḍāʾ: a day with nothing logged isn't counted", !missed.some((m) => m.key.startsWith(dayKey(shiftDay(today, -1)))));
+  const added = addMissedPrayers(EMPTY_QADA, missed);
+  check("qaḍāʾ: added prayers count up", added.owed.isha === 1 && added.owed.dhuhr === 1);
+  check("qaḍāʾ: added prayers aren't offered again", unmarkedPrayers(getDone, today, now, calcQ, added.fromTracker).length === 0);
+
+  // Ramadan 1447 ran 18 Feb – 19 Mar 2026 (Umm al-Qura).
+  const shawwal = new Date(2026, 3, 1, 12);
+  const days = ramadanDaysOf(1447, shawwal, "ummalqura", 0);
+  check("ramadan: 1447 has 29 or 30 days", days.length === 29 || days.length === 30, String(days.length));
+  const kept = days.slice(0, days.length - 3).map((key) => `1447:${key}`);
+  const offer = unmarkedRamadanFasts(shawwal, kept, [], "ummalqura", 0);
+  check("ramadan: three unmarked fasts are offered", offer?.days === 3 && offer.year === 1447, JSON.stringify(offer));
+  check("ramadan: no offer once the year is settled", unmarkedRamadanFasts(shawwal, kept, [1447], "ummalqura", 0) === null);
+  check("ramadan: no offer if the fast tracker wasn't used", unmarkedRamadanFasts(shawwal, [], [], "ummalqura", 0) === null);
+}
+
+// ---------- Content in Arabic ----------
+{
+  const { ADHKAR } = await import("../src/lib/orbit/adhkar");
+  const { PRAYER_GUIDE, JUMUAH_GUIDE } = await import("../src/lib/orbit/prayerGuide");
+  const { AR_NAME_MEANINGS } = await import("../src/lib/i18n-ar");
+  const content: string[] = [];
+  for (const item of ADHKAR) content.push(item.title, ...(item.virtue ? [item.virtue] : []));
+  for (const group of DUA_GROUPS) {
+    content.push(group.title);
+    for (const dua of group.duas) content.push(dua.title, ...(dua.note ? [dua.note] : []));
+  }
+  for (const guide of [...Object.values(PRAYER_GUIDE), JUMUAH_GUIDE]) {
+    content.push(guide.window, ...guide.notes, ...(guide.rakahs?.note ? [guide.rakahs.note] : []));
+  }
+  const untranslated = content.filter((text) => !(text in AR));
+  check("arabic: every adhkār, duʿāʾ and prayer-guide text is translated", untranslated.length === 0, untranslated.slice(0, 3).join(" | "));
+  check("arabic: a gloss for each of the 99 Names", AR_NAME_MEANINGS.length === 99 && NAMES.length === 99);
+}
+
+// ---------- Alert settings and reviews ----------
+{
+  const stored = normalizeSettings({ notifications: { enabled: true, minutesBefore: 10 } } as never);
+  check("alerts: per-prayer times default to the global one", Object.values(stored.notifications.perPrayer).every((value) => value === null) && stored.notifications.jamaahMinutes === 0);
+  const custom = normalizeSettings({ notifications: { perPrayer: { fajr: 0 } } } as never);
+  check("alerts: a per-prayer time keeps the others", custom.notifications.perPrayer.fajr === 0 && custom.notifications.perPrayer.isha === null);
+
+  const { summarizePeriod } = await import("../src/lib/orbit/trackerStats");
+  const days = [new Date(2026, 10, 27, 12), new Date(2026, 10, 28, 12), new Date(2026, 10, 29, 12)];
+  const done: Record<number, string[]> = { 27: ["fajr", "dhuhr", "asr", "maghrib", "isha"], 28: ["fajr"] };
+  const summary = summarizePeriod(
+    days,
+    (day) => (done[day.getDate()] ?? []) as never[],
+    (day, prayer) => (day.getDate() === 27 && prayer === "isha" ? "jamaah" : "ontime"),
+    (day) => (day.getDate() === 29 ? (["witr"] as never[]) : [])
+  );
+  check("review: totals over a period", summary.prayed === 6 && summary.fullDays === 1 && summary.jamaah === 1 && summary.sunnah === 1 && summary.loggedDays === 3, JSON.stringify(summary));
 }
 
 // ---------- Stored state ----------
@@ -554,7 +655,7 @@ for (const [name, lat, lng, bearing, km] of [
   check("names: exactly 99", NAMES.length === 99, String(NAMES.length));
   check("names: no duplicates", new Set(NAMES.map((n) => n.name)).size === 99 && new Set(NAMES.map((n) => n.arabic)).size === 99);
   check("names: first and last", NAMES[0].name === "ar-Raḥmān" && NAMES[98].name === "aṣ-Ṣabūr");
-  const arabicOnly = /^[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿\s]+$/;
+  const arabicOnly = /^[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF\s]+$/;
   check("names: Arabic is Arabic script", NAMES.every((n) => arabicOnly.test(n.arabic)));
   check("names: every Name is explained", NAME_DETAILS.length === 99 && NAME_DETAILS.every((d) => d.root && d.about.length > 40 && d.live), String(NAME_DETAILS.length));
   check("names: roots are Arabic letters", NAME_DETAILS.every((d) => /^[؀-ۿ ·]+$/.test(d.root)));

@@ -80,9 +80,10 @@ export function ShadowDial({ latitude, longitude, timeZone, hour12, qibla, now, 
       setMinute(target);
       return;
     }
-    const started = performance.now();
     const duration = Math.min(1600, 500 + Math.abs(target - from) * 3);
+    let started: number | null = null;
     const step = (time: number) => {
+      started ??= time;
       const progress = Math.min(1, (time - started) / duration);
       setMinute(from + (target - from) * (1 - Math.pow(1 - progress, 3)));
       if (progress < 1) animation.current = requestAnimationFrame(step);

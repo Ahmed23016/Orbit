@@ -47,39 +47,40 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
       key: "sun",
       label: t("Sun"),
       available: sun.altitude > 1,
-      unavailable: "Sun is down",
+      unavailable: t("Sun is down"),
       bearing: sun.azimuth,
-      face: "Face the sun",
-      detail: `It is ${Math.round(sun.altitude)}° above the horizon in the ${bearingToCompassPoint(sun.azimuth)} (${Math.round(sun.azimuth)}°). Don't look straight at it — just face its direction.`,
+      face: t("Face the sun"),
+      detail: t("It is {alt}° above the horizon in the {dir} ({az}°). Don't look straight at it — just face its direction.", { alt: Math.round(sun.altitude), dir: bearingToCompassPoint(sun.azimuth), az: Math.round(sun.azimuth) }),
     },
     {
       key: "shadow",
       label: t("Shadow"),
       available: sun.altitude > 3 && sun.altitude < 70,
-      unavailable: sun.altitude >= 70 ? "Sun too high" : "No shadows",
+      unavailable: sun.altitude >= 70 ? t("Sun too high") : t("No shadows"),
       bearing: shadowBearing,
-      face: "Put the sun at your back and face along your shadow",
-      detail: `Your shadow points ${bearingToCompassPoint(shadowBearing)} (${Math.round(shadowBearing)}°). A low sun gives a long, precise shadow.`,
+      face: t("Put the sun at your back and face along your shadow"),
+      detail: t("Your shadow points {dir} ({az}°). A low sun gives a long, precise shadow.", { dir: bearingToCompassPoint(shadowBearing), az: Math.round(shadowBearing) }),
     },
     {
       key: "moon",
       label: t("Moon"),
       available: moon.altitude > 1,
-      unavailable: "Moon is down",
+      unavailable: t("Moon is down"),
       bearing: moon.azimuth,
-      face: "Face the moon",
-      detail: `It is ${Math.round(moon.illumination * 100)}% lit, ${Math.round(moon.altitude)}° above the horizon in the ${bearingToCompassPoint(moon.azimuth)} (${Math.round(moon.azimuth)}°).`,
+      face: t("Face the moon"),
+      detail: t("It is {lit}% lit, {alt}° above the horizon in the {dir} ({az}°).", { lit: Math.round(moon.illumination * 100), alt: Math.round(moon.altitude), dir: bearingToCompassPoint(moon.azimuth), az: Math.round(moon.azimuth) }),
     },
     {
       key: "star",
       label: northern ? "Pole star" : "S. Cross",
       available: sun.altitude < -6,
-      unavailable: "After dark",
+      unavailable: t("After dark"),
       bearing: northern ? 0 : 180,
-      face: northern ? "Face Polaris, the North Star" : "Face due south using the Southern Cross",
+      face: northern ? t("Face Polaris, the North Star") : t("Face due south using the Southern Cross"),
       detail: northern
-        ? `Follow the two end stars of the Big Dipper's bowl upward about five times their gap. Polaris sits ${Math.max(0, Math.round(latitude))}° up and marks true north.${latitude < 10 ? " This close to the equator it is very low." : ""}`
-        : "Extend the long bar of the Southern Cross about 4½ times its length; straight below that point is due south.",
+        ? t("Follow the two end stars of the Big Dipper's bowl upward about five times their gap. Polaris sits {alt}° up and marks true north.", { alt: Math.max(0, Math.round(latitude)) }) +
+          (latitude < 10 ? ` ${t("This close to the equator it is very low.")}` : "")
+        : t("Extend the long bar of the Southern Cross about 4½ times its length; straight below that point is due south."),
     },
   ];
 
@@ -91,7 +92,6 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
 
   const turn = shortestAngleDelta(selected.bearing, qibla);
   const abs = Math.round(Math.abs(turn));
-  const side = turn > 0 ? "right" : "left";
   const moves = selected.key !== "star";
 
   return (
@@ -139,7 +139,7 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
               1
             </span>
             <span className="min-w-0">
-              <span className="block text-[0.9375rem] font-semibold">{selected.face}.</span>
+              <span className="block text-[0.9375rem] font-semibold">{selected.face}</span>
               <span className="mt-0.5 block text-sm text-o-muted">{selected.detail}</span>
             </span>
           </li>
@@ -153,11 +153,13 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
               ) : (
                 <>
                   <span className="block text-[0.9375rem] font-semibold">
-                    {t("Turn")}{" "}{abs}{t("° to your")}{" "}{side}
+                    {t(turn > 0 ? "Turn {n}° to your right" : "Turn {n}° to your left", { n: abs })}
                   </span>
                   <span className="mt-0.5 block text-sm text-o-muted">
-                    {t("That's")}{" "}{turnFraction(abs)}{t(". On a clock face, the Qibla is at")}{" "}
-                    <span className="font-semibold text-o-text">{clockFrom(selected.bearing, qibla)}{" "}{t("o'clock")}</span>.
+                    {t("That's {fraction}. On a clock face, the Qibla is at {clock} o'clock.", {
+                      fraction: turnFraction(abs),
+                      clock: clockFrom(selected.bearing, qibla),
+                    })}
                   </span>
                 </>
               )}
@@ -167,9 +169,12 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
 
         <p className="mt-3 px-1 text-xs text-o-faint">
           {moves
-            ? `Worked out for your location at ${formatClock(now, timeZone, hour12)}. The ${
-                selected.key === "moon" ? "moon" : "sun"
-              } moves about 1° every 4 minutes; this updates as it does.`
+            ? t(
+                selected.key === "moon"
+                  ? "Worked out for your location at {time}. The moon moves about 1° every 4 minutes; this updates as it does."
+                  : "Worked out for your location at {time}. The sun moves about 1° every 4 minutes; this updates as it does.",
+                { time: formatClock(now, timeZone, hour12) }
+              )
             : t("The pole stays put all night, so this works at any hour.")}
         </p>
       </div>

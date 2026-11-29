@@ -125,6 +125,7 @@ export default function App() {
   const [tab, setTab] = useState<TabKey>("today");
   const [practiceSection, setPracticeSection] = useState<PracticeSection>("tasbih");
   const [adhkarSession, setAdhkarSession] = useState<AdhkarSession | null>(null);
+  const [tasbihStart, setTasbihStart] = useState<number | undefined>(undefined);
   const tracker = usePrayerTracker();
   const prayedPlaces = usePrayedPlaces();
 
@@ -193,7 +194,7 @@ export default function App() {
         settings.madhab === "hanafi" ? "shafi" : "hanafi",
         settings.prayerAdjustments,
         settings.highLatitude,
-        settings.timeOffsets
+        offsets
       ),
     [
       coords.latitude,
@@ -202,7 +203,7 @@ export default function App() {
       settings.madhab,
       settings.prayerAdjustments,
       settings.highLatitude,
-      settings.timeOffsets,
+      offsets,
     ]
   );
 
@@ -299,24 +300,28 @@ export default function App() {
     };
   }, [settings.prayerMethod, settings.prayerAdjustments]);
 
+  // After marking the current day's prayer (anywhere: the sky card, the tracker, an alert's
+  // "Prayed" button), Today offers the after-prayer tasbīḥ.
+  const [afterPrayer, setAfterPrayer] = useState<FardKey | null>(null);
+  const dismissAfterPrayer = useCallback(() => setAfterPrayer(null), []);
+
   /**
-   * Marks or un-marks a prayer. A prayer marked on its own day after its time has ended counts as
-   * late; the place is remembered for the Qibla history; and a toast offers Undo.
+   * The one way a prayer becomes "prayed". A prayer marked on its own day after its time has ended
+   * counts as late; the place is remembered for the Qibla history; a toast offers Undo; and the
+   * after-prayer tasbīḥ is offered.
    */
-  const togglePrayer = (day: Date, prayer: FardKey) => {
-    const wasDone = tracker.getDone(day).includes(prayer);
-    tracker.toggle(day, prayer);
-    if (wasDone) {
-      tracker.setQuality(day, prayer, "ontime");
-      return;
-    }
+  const markPrayed = (day: Date, prayer: FardKey) => {
+    if (tracker.getDone(day).includes(prayer)) return;
+    tracker.mark(day, prayer);
     const now = new Date();
     const prayerDay = getPrayerDay(now, getDateInTimeZone(now, coords.timeZone), calc);
-    if (dayKey(day) === dayKey(prayerDay)) {
+    const isCurrentDay = dayKey(day) === dayKey(prayerDay);
+    if (isCurrentDay) {
       // Only today's prayers are recorded where you are: ticking off past days doesn't mean you
       // prayed them here.
       prayedPlaces.record(coords, `${dayKey(day)}:${prayer}`);
       if (now > getPrayerWindows(day, calc)[prayer]) tracker.setQuality(day, prayer, "late");
+      setAfterPrayer(prayer);
     }
     showToast({
       text: t("{prayer} marked as prayed", { prayer: prayerLabel(prayer, day) }),
@@ -324,8 +329,20 @@ export default function App() {
       onAction: () => {
         tracker.toggle(day, prayer);
         tracker.setQuality(day, prayer, "ontime");
+        setAfterPrayer(null);
       },
     });
+  };
+
+  /** Marks or un-marks a prayer. */
+  const togglePrayer = (day: Date, prayer: FardKey) => {
+    if (!tracker.getDone(day).includes(prayer)) {
+      markPrayed(day, prayer);
+      return;
+    }
+    tracker.toggle(day, prayer);
+    tracker.setQuality(day, prayer, "ontime");
+    setAfterPrayer(null);
   };
 
   // Taps on alerts and their buttons ("Prayed ✓", "Remind in 10 min"). The listener is registered
@@ -345,11 +362,8 @@ export default function App() {
       const [year, month, date] = extra.day.split("-").map(Number);
       const day = new Date(year, month - 1, date, 12);
       if (event.actionId === "prayed") {
-        if (!tracker.getDone(day).includes(extra.prayer)) {
-          tracker.mark(day, extra.prayer);
-          if (new Date() > getPrayerWindows(day, calc)[extra.prayer]) tracker.setQuality(day, extra.prayer, "late");
-          showToast({ text: t("{prayer} marked as prayed", { prayer: prayerLabel(extra.prayer, day) }) });
-        }
+        markPrayed(day, extra.prayer);
+        setTab("today");
       } else if (event.actionId === "snooze") {
         void snoozePrayerAlert(event.notification.title ?? "", event.notification.body ?? "");
       } else {
@@ -366,6 +380,8 @@ export default function App() {
   // Tabs slide in from the side you're moving towards (mirrored in Arabic).
   const [slide, setSlide] = useState<"next" | "prev" | null>(null);
   const changeTab = useCallback((next: TabKey) => {
+    // An adhkār session opened from an alert applies to that visit only.
+    if (next !== "practice") setAdhkarSession(null);
     setTab((current) => {
       if (current !== next) setSlide(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(current) ? "next" : "prev");
       return next;
@@ -433,7 +449,7 @@ export default function App() {
             >
               <span className="block text-[0.9375rem] font-semibold">{t("You seem to be somewhere else")}</span>
               <span className="block text-sm text-o-muted">
-                {t("About")}{" "}{Math.round(moved)}{" "}{t("km from")}{" "}{coords.label}{t(". Tap to use your current location.")}
+                {t("About {km} km from {place}. Tap to use your current location.", { km: Math.round(moved), place: t(coords.label) })}
               </span>
             </button>
             <button
@@ -456,9 +472,12 @@ export default function App() {
             travel={settings.travel}
             method={methodInfo}
             onStartTasbih={() => {
+              setTasbihStart(Date.now());
               setPracticeSection("tasbih");
               changeTab("practice");
             }}
+            afterPrayer={afterPrayer}
+            onDismissAfterPrayer={dismissAfterPrayer}
             onOpenNames={() => {
               setPracticeSection("names");
               changeTab("practice");
@@ -521,6 +540,19 @@ export default function App() {
               getSunnah: tracker.getSunnah,
               toggleSunnah: tracker.toggleSunnah,
               simple: settings.simpleMode,
+              alerts: {
+                isOn: (prayer) => settings.notifications.enabled && settings.notifications[prayer],
+                turnOn: (prayer) => {
+                  void (async () => {
+                    if ((await requestNotificationPermission()) !== "granted") {
+                      showToast({ text: t("Allow notifications for Orbit to get this reminder.") });
+                      return;
+                    }
+                    void updateSettings({ notifications: { enabled: true, [prayer]: true } });
+                    showToast({ text: t("{prayer} alert is on", { prayer: prayerLabel(prayer) }) });
+                  })();
+                },
+              },
             }}
           />
         ) : tab === "calendar" ? (
@@ -535,10 +567,13 @@ export default function App() {
             longitude={coords.longitude}
             ramadan={settings.ramadan}
             locationLabel={t(coords.label)}
+            hijriDates={settings.hijriDates}
+            getDone={settings.showTracker ? tracker.getDone : undefined}
           />
         ) : tab === "practice" ? (
           <PracticeView
             simple={settings.simpleMode}
+            tasbihStart={tasbihStart}
             tools={{
               settings,
               onUpdate: (patch) => void updateSettings(patch),

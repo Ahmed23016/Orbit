@@ -12,6 +12,16 @@ import { nextKaabaTransits, qiblaSunMoments } from "./tools";
 export type HijriDate = { id: string; name: string; month: number; day: number };
 export type DayReminder = { key: string; title: string; body: string; at: Date };
 
+/**
+ * Only two personal alerts fit in a day, so rare things come first: a yearly date or an eclipse
+ * must never lose its place to the daily Qibla-sun alert.
+ */
+const PRIORITY = ["hawl", "hijri", "eclipse", "kaaba", "fast", "qibla-sun"];
+const rank = (key: string) => {
+  const index = PRIORITY.findIndex((prefix) => key === prefix || key.startsWith(`${prefix}-`));
+  return index === -1 ? PRIORITY.length : index;
+};
+
 /** Why tomorrow is a recommended (sunnah) fast, or null. Ramadan and Eid days are excluded. */
 export function sunnahFastReason(tomorrow: Date, hijri: HijriParts): string | null {
   if (hijri.month === 9) return null; // Ramadan is obligatory, not a reminder.
@@ -137,6 +147,6 @@ export function buildDayReminders({
     if (eclipse) {
       out.push({ key: "eclipse", title: t("Eclipse tomorrow"), body: eclipse, at: evening });
     }
-    return out;
+    return out.sort((a, b) => rank(a.key) - rank(b.key));
   };
 }

@@ -17,14 +17,14 @@ export function getSeason(hijri: HijriParts, isEvening: boolean): Season | null 
     // After Maghrib on the 20th, 22nd, … the next (odd) night has begun.
     const night = isEvening ? day + 1 : day;
     if (night >= 21 && night <= 29 && night % 2 === 1) {
-      return { kind: "qadr", label: `Night ${night} · seek Laylat al-Qadr` };
+      return { kind: "qadr", label: t("Night {n} · seek Laylat al-Qadr", { n: night }) };
     }
-    return { kind: "ramadan", label: `Ramadan · day ${day}` };
+    return { kind: "ramadan", label: t("Ramadan · day {day}", { day }) };
   }
   if (month === 10 && day <= 3) return { kind: "eid", label: t("Eid al-Fitr Mubarak") };
   if (month === 12 && day === 9) return { kind: "arafah", label: t("Day of Arafah") };
   if (month === 12 && day >= 10 && day <= 13) return { kind: "eid", label: t("Eid al-Adha Mubarak") };
-  if (month === 12 && day < 9) return { kind: "dhulhijjah", label: `Dhuʻl-Hijjah · day ${day}` };
+  if (month === 12 && day < 9) return { kind: "dhulhijjah", label: t("Dhuʻl-Hijjah · day {day}", { day }) };
 
   return null;
 }

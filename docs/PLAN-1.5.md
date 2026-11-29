@@ -33,3 +33,22 @@ Order: 9 → 14 → 11 → 13 → 15 → 2 → 5 → 17 → 3 → 8 → 6.
 - **Simple mode** (`settings.simpleMode`): default on for new installs, with the ḥadīth and insights
   cards off; it hides Worship → More and the tracker's Stats. Saved settings from before keep the
   full app (`normalizeSettings`).
+
+## Making the existing features work together
+
+- **Arabic everywhere**: content (adhkār, duʿāʾ, prayer guide, 99 Names with Arabic glosses, references via
+  `tRef`) lives in `i18n-ar-content.ts`. A render test fails if an Arabic screen shows English.
+- **Backup** covers every stored key; a test lists any new key that is neither backed up nor skipped on purpose.
+- **One "prayed" path** (`markPrayed` in App): the sky card, the tracker and the alert's "Prayed" button all
+  save the place, flag late prayers, offer Undo and the after-prayer sequence.
+- **Qaḍāʾ links** (`lib/orbit/qada.ts`): unmarked prayers on tracked days → "Add to qaḍāʾ"; unmarked
+  Ramadan days → fasts to make up (offered once per Ramadan); estimate missed months/years; Undo on "Made up".
+- **Alerts**: per-prayer lead times, an optional alert before the mosque's jamāʿah, rare personal reminders
+  ranked above daily ones, today's adhkār reminder dropped once said, iOS capped at the 64 soonest.
+- **Calendar**: your Hijri dates, eclipses, Kaʿbah days, sunnah fasts, fasts kept and prayers logged.
+- **Today**: when the current prayer ends (Isha by midnight, Asr before the sun yellows), "Did you pray…?",
+  the Hijri date turns at Maghrib.
+- **Worship**: the full after-prayer sequence (istighfār → anta s-salām → 33×3 → tahlīl → Āyat al-Kursī),
+  the full three Quls, each dhikr's reward, adhkār streaks; the tasbīḥ count survives leaving the app.
+- **Tracker Stats**: Hijri-year and Ramadan reviews; one tap to turn on the alert for the weakest prayer.
+- **Travel**: counts the days of the stay and notes the four-day view.

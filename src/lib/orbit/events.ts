@@ -1,3 +1,4 @@
+import { t, tn } from "@/lib/i18n";
 import { shiftDay } from "./schedule";
 import { getHijriParts, type HijriParts } from "./time";
 import type { HijriMethodKey } from "./types";
@@ -62,7 +63,7 @@ export function getUpcomingEvents(
 }
 
 export function formatDaysAway(days: number) {
-  if (days === 0) return "Today";
-  if (days === 1) return "Tomorrow";
-  return `In ${days} days`;
+  if (days === 0) return t("Today");
+  if (days === 1) return t("Tomorrow");
+  return tn("In {n} day", "In {n} days", days);
 }

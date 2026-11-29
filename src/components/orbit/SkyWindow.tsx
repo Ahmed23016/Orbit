@@ -204,7 +204,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
         }
       } catch {
         if (!cancelled) {
-          setCameraError("Camera access was blocked. Allow it for Orbit in your settings.");
+          setCameraError(tr("Camera access was blocked. Allow it for Orbit in your settings."));
           setCamera(false);
         }
       }
@@ -519,7 +519,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
       if (s.aligned) {
         ctx.font = "700 13px system-ui, sans-serif";
         ctx.fillStyle = "rgba(255,244,214,0.95)";
-        ctx.fillText("You're facing the Qibla", w / 2, h - 12);
+        ctx.fillText(tr("You're facing the Qibla"), w / 2, h - 12);
       }
 
       frame = requestAnimationFrame(draw);
@@ -577,7 +577,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError("This device doesn't offer a camera here.");
+      setCameraError(tr("This device doesn't offer a camera here."));
       return;
     }
     if (permissionState === "idle") await requestPermission();
@@ -702,7 +702,11 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
 
             <p className="text-xs text-o-faint">
               {sun.altitude > 0
-                ? `The sun is ${Math.round(sun.altitude)}° up in the ${bearingToCompassPoint(sun.azimuth)}; the Qibla is ${Math.round(Math.abs(qiblaFromSun))}° to its ${qiblaFromSun > 0 ? "right" : "left"}. `
+                ? `${tr(qiblaFromSun > 0 ? "The sun is {alt}° up in the {dir}; the Qibla is {n}° to its right." : "The sun is {alt}° up in the {dir}; the Qibla is {n}° to its left.", {
+                    alt: Math.round(sun.altitude),
+                    dir: bearingToCompassPoint(sun.azimuth),
+                    n: Math.round(Math.abs(qiblaFromSun)),
+                  })} `
                 : ""}
               {tr("Drag to look around and tilt; slide to see any time today.")}
             </p>

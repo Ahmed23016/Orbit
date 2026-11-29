@@ -147,6 +147,46 @@ for (const [name, element, expect] of screens()) renders(`${name} (English)`, el
 await ensureLanguage("ar");
 setLanguage("ar");
 for (const [name, element] of screens()) renders(`${name} (Arabic)`, element);
+
+// In Arabic, with English meanings hidden, no English should show. Words that stay in Latin
+// script on purpose (the app's name, map data credits, units) are allowed.
+{
+  const { setShowMeanings } = await import("../src/lib/i18n");
+  const { QiblaGuide } = await import("../src/components/orbit/QiblaGuide");
+  const { PrayerSheet } = await import("../src/components/orbit/Knowledge");
+  setShowMeanings(false);
+  const ALLOWED = new Set(["Orbit", "OpenStreetMap", "Overpass", "Open", "Meteo", "GPS"]);
+  const englishIn = (element: ReactElement) => {
+    const text = renderToString(element)
+      .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/g, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&[a-z#0-9]+;/g, " ");
+    return [...new Set(text.match(/[A-Za-zḤḥĀāĪīŪūṢṣṬṭẒẓʿʾ]{3,}(?:[\s-][A-Za-zḤḥĀāĪīŪūṢṣṬṭẒẓʿʾ]{2,})*/g) ?? [])].filter(
+      (word) => !ALLOWED.has(word)
+    );
+  };
+  const arabicScreens: Array<[string, ReactElement]> = [
+    ["Today", h(TodayView, todayProps())],
+    ["Adhkār", h(PracticeView, { section: "adhkar", onSectionChange: noop, adhkarSession: "morning" })],
+    ["Tasbīḥ", h(PracticeView, { section: "tasbih", onSectionChange: noop, adhkarSession: "morning" })],
+    ["Qaḍāʾ", h(PracticeView, { section: "qada", onSectionChange: noop, adhkarSession: "morning" })],
+    ["Qibla guide", h(QiblaGuide, { now: new Date(), qibla: 120, latitude: place.latitude, longitude: place.longitude, timeZone: place.timeZone, hour12: false })],
+    ...(["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as const).map(
+      (key) => [`Prayer sheet ${key}`, h(PrayerSheet, { prayer: key, day: new Date(), start: new Date(), timeZone: place.timeZone, hour12: false, onClose: noop })] as [string, ReactElement]
+    ),
+  ];
+  for (const [name, element] of arabicScreens) {
+    try {
+      const words = englishIn(element);
+      if (words.length) throw new Error(words.slice(0, 8).join(" | "));
+      passes += 1;
+    } catch (error) {
+      failures += 1;
+      console.log(`FAIL  ${name} shows English in Arabic  — ${(error as Error).message}`);
+    }
+  }
+  setShowMeanings(true);
+}
 setLanguage("en");
 
 console.log(`\n${passes} renders passed, ${failures} failed`);

@@ -12,19 +12,20 @@ import { useNow } from "@/hooks/orbit/useNow";
 import { getPrayerWindows, getTravelInfo } from "@/lib/orbit/insights";
 import { getJamaahTime } from "@/lib/orbit/jamaah";
 import {
-  dayKey,
-  getPrayerDay,
-  getPrayerTimeline,
   FARD_KEYS,
-  shiftDay,
   type FardKey,
   type PrayerCalculator,
   type PrayerKey,
+  dayKey,
+  getPrayerDay,
+  getPrayerTimeline,
+  prayerLabel,
+  shiftDay,
 } from "@/lib/orbit/schedule";
 import { getSeason } from "@/lib/orbit/seasons";
 import type { JamaahSettings, JumuahSettings, RamadanSettings, TravelSettings } from "@/lib/orbit/settings";
 import { getSkyArc, getSkyPhase } from "@/lib/orbit/sky";
-import { formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
+import { formatClock, formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey, MadhabKey } from "@/lib/orbit/types";
 import { t } from "@/lib/i18n";
 import type { PrayerQuality, SunnahKey } from "@/lib/orbit/trackerStats";
@@ -73,6 +74,9 @@ type TodayViewProps = {
   cards: { reminder: boolean; insights: boolean; lookUp?: boolean };
   /** Rasd al-Qibla card: its daily reminder and switch. */
   qiblaSun?: { reminder: boolean; onToggle: (on: boolean) => void };
+  /** The prayer just marked as prayed: offer the after-prayer tasbīḥ. */
+  afterPrayer?: FardKey | null;
+  onDismissAfterPrayer?: () => void;
   /** People who used an earlier version see "What's new" once after an update. */
   showWhatsNew: boolean;
   /** Pull down at the top of Today: re-locate or refresh times and alerts. */
@@ -86,6 +90,7 @@ type TodayViewProps = {
     getSunnah: (day: Date) => SunnahKey[];
     toggleSunnah: (day: Date, sunnah: SunnahKey) => void;
     simple?: boolean;
+    alerts?: { isOn: (prayer: FardKey) => boolean; turnOn: (prayer: FardKey) => void };
   };
 };
 
@@ -116,6 +121,8 @@ export function TodayView({
   onNextPlace,
   cards,
   qiblaSun,
+  afterPrayer = null,
+  onDismissAfterPrayer,
   showWhatsNew,
   onRefresh,
   tracker,
@@ -131,15 +138,49 @@ export function TodayView({
   const [sheet, setSheet] = useState<PrayerKey | null>(null);
   const windows = getPrayerWindows(day, calc);
 
-  // Local moon sighting starts the Hijri day at Maghrib.
-  const hijriDay =
-    hijriMethod === "local" && now.getTime() >= todayTimes.maghrib.getTime()
-      ? shiftDay(today, 1)
-      : today;
+  // The Islamic day begins at Maghrib: from then on, the header shows the coming Hijri date.
+  const afterMaghrib = now.getTime() >= todayTimes.maghrib.getTime();
+  const hijriDay = afterMaghrib ? shiftDay(today, 1) : today;
   const hijri = getHijriParts(hijriDay, hijriMethod, hijriAdjustment);
+  // Seasons and banners still follow the daytime date (they handle the evening themselves).
+  const hijriToday = getHijriParts(today, hijriMethod, hijriAdjustment);
 
   const currentIsFard = current.key !== "sunrise";
   const doneToday = tracker.getDone(prayerDay);
+
+  // How long the current prayer's time lasts, and its preferred part (Asr before the sun yellows,
+  // Isha before the middle of the night).
+  const clock = (date: Date) => formatClock(date, timeZone, hour12);
+  const currentEnd = (() => {
+    if (!currentIsFard) return null;
+    const windows = getPrayerWindows(prayerDay, calc);
+    const key = current.key as FardKey;
+    if (key === "isha") {
+      return now.getTime() < windows.isha.getTime()
+        ? { until: t("until midnight, {time}", { time: clock(windows.isha) }), note: t("Valid until Fajr; best before midnight.") }
+        : { until: t("· past midnight"), note: t("Pray it before Fajr ({time}).", { time: clock(next.time) }), late: true };
+    }
+    if (key === "asr") {
+      const yellowing = new Date(windows.asr.getTime() - 20 * 60000);
+      return now.getTime() < yellowing.getTime()
+        ? { until: t("until {time}", { time: clock(windows.asr) }), note: t("Best before the sun yellows, around {time}.", { time: clock(yellowing) }) }
+        : { until: t("until {time}", { time: clock(windows.asr) }), note: t("The sun is yellowing: pray it now."), late: true };
+    }
+    return { until: t("until {time}", { time: clock(windows[key]) }) };
+  })();
+
+  // The previous prayer, if its time has passed unmarked: a gentle "did you pray it?".
+  const previousUnmarked = (() => {
+    if (!tracker.enabled) return null;
+    const order = FARD_KEYS;
+    const index = current.key === "sunrise" ? 1 : order.indexOf(current.key as FardKey);
+    const previous = index > 0 ? order[index - 1] : "isha";
+    const onDay = index > 0 ? prayerDay : shiftDay(prayerDay, -1);
+    if (tracker.getDone(onDay).includes(previous)) return null;
+    // Only when the tracker is in use that day (something marked), so it never nags new users.
+    if (tracker.getDone(onDay).length === 0 && tracker.getDone(shiftDay(onDay, -1)).length === 0) return null;
+    return { prayer: previous, day: onDay };
+  })();
   const [skyOpen, setSkyOpen] = useState(false);
   const [pull, setPull] = useState(0);
   const pullStart = useRef<number | null>(null);
@@ -148,15 +189,14 @@ export function TodayView({
   const travelInfo = travel.enabled ? getTravelInfo(travel.home, { latitude, longitude }, travel.thresholdKm) : null;
   const travelCard =
     travelInfo?.traveling && travel.home ? { info: travelInfo, homeLabel: travel.home.label } : null;
-  const [tasbihPrompt, setTasbihPrompt] = useState<string | null>(null);
-
+  // The after-prayer prompt fades after a minute; it isn't meant to linger.
   useEffect(() => {
-    if (!tasbihPrompt) return;
-    const timeoutId = window.setTimeout(() => setTasbihPrompt(null), 15000);
+    if (!afterPrayer) return;
+    const timeoutId = window.setTimeout(() => onDismissAfterPrayer?.(), 60000);
     return () => window.clearTimeout(timeoutId);
-  }, [tasbihPrompt]);
+  }, [afterPrayer, onDismissAfterPrayer]);
 
-  const season = getSeason(hijri, now.getTime() >= todayTimes.maghrib.getTime());
+  const season = getSeason(hijriToday, afterMaghrib);
   const jamaahFor = (key: PrayerKey, onDay: Date, adhan: Date) =>
     key === "sunrise" ? null : getJamaahTime(key, onDay, adhan, jamaah, timeZone);
   const listJamaah = Object.fromEntries(
@@ -195,7 +235,10 @@ export function TodayView({
       ) : null}
       <header className="pt-1">
         <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 truncate text-sm font-medium text-o-accent">{formatHijri(hijri)}</p>
+          <p className="min-w-0 truncate text-sm font-medium text-o-accent">
+            {formatHijri(hijri)}
+            {afterMaghrib ? <span className="font-normal text-o-faint"> · {t("from Maghrib")}</span> : null}
+          </p>
           <button
             type="button"
             onClick={() => {
@@ -248,26 +291,38 @@ export function TodayView({
         hour12={hour12}
         jamaah={jamaahFor(next.key, day, next.time)}
         season={season}
+        currentEnd={currentEnd}
         onOpenSky={() => setSkyOpen(true)}
         prayed={
           tracker.enabled && currentIsFard
             ? {
                 done: doneToday.includes(current.key as FardKey),
-                onToggle: () => {
-                  const wasDone = doneToday.includes(current.key as FardKey);
-                  tracker.toggle(prayerDay, current.key as FardKey);
-                  setTasbihPrompt(wasDone ? null : current.key);
-                },
+                onToggle: () => tracker.toggle(prayerDay, current.key as FardKey),
               }
             : undefined
         }
       />
 
-      {tasbihPrompt ? (
+      {previousUnmarked && !afterPrayer ? (
+        <div className="orbit-fade -mt-1 flex items-center gap-3 rounded-2xl border border-o-line bg-o-surface px-4 py-2.5">
+          <span className="min-w-0 flex-1 text-sm text-o-muted">
+            {t("Did you pray {prayer}?", { prayer: prayerLabel(previousUnmarked.prayer, previousUnmarked.day) })}
+          </span>
+          <button
+            type="button"
+            onClick={() => tracker.toggle(previousUnmarked.day, previousUnmarked.prayer)}
+            className="h-8 shrink-0 rounded-full bg-o-accent-soft px-3 text-xs font-semibold text-o-accent transition active:scale-95"
+          >
+            {t("Mark prayed")}
+          </button>
+        </div>
+      ) : null}
+
+      {afterPrayer ? (
         <button
           type="button"
           onClick={() => {
-            setTasbihPrompt(null);
+            onDismissAfterPrayer?.();
             onStartTasbih();
           }}
           className="orbit-fade flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4 text-start transition active:scale-[0.99]"
@@ -357,6 +412,9 @@ export function TodayView({
           getSunnah={tracker.getSunnah}
           toggleSunnah={tracker.toggleSunnah}
           simple={tracker.simple}
+          alerts={tracker.alerts}
+          hijriMethod={hijriMethod}
+          hijriAdjustment={hijriAdjustment}
         />
       ) : null}
 

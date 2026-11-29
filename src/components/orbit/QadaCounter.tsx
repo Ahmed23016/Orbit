@@ -1,55 +1,90 @@
 import { useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { Minus, MoonStar, Plus } from "lucide-react";
 
 import { Panel, Segmented } from "@/components/orbit/primitives";
+import { showToast } from "@/components/orbit/Toast";
 import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
+import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
 import { qadaPlan } from "@/lib/orbit/trackerStats";
 import { appToday, formatDay } from "@/lib/orbit/time";
 import { FARD_KEYS, PRAYER_LABELS, type FardKey } from "@/lib/orbit/schedule";
 import { cn } from "@/lib/utils";
 import { t, tn } from "@/lib/i18n";
-
-type QadaStore = { owed: Record<FardKey, number>; madeUp: number };
-
-const EMPTY: QadaStore = {
-  owed: { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
-  madeUp: 0,
-};
+import { RamadanFastsOffer } from "@/components/orbit/RamadanFastsOffer";
+import type { HijriMethodKey } from "@/lib/orbit/types";
 
 type QadaPlanStore = { pace: number; day: string; done: number };
 
-export function QadaCounter() {
-  const [store, setStore] = useStoredState<QadaStore>("orbit:qada", EMPTY);
+/** How many days a unit of missed time stands for when estimating. */
+const UNIT_DAYS = { days: 1, months: 30, years: 365 } as const;
+type Unit = keyof typeof UNIT_DAYS;
+
+export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: { hijriMethod?: HijriMethodKey; hijriAdjustment?: number }) {
+  const [store, setStore] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   // The plan: how many to make up a day, and how many were made up today.
   const [plan, setPlan] = useStoredState<QadaPlanStore>("orbit:qada-plan", { pace: 5, day: "", done: 0 });
   const doneToday = plan.day === todayStamp() ? plan.done : 0;
-  const [days, setDays] = useState("");
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState<Unit>("days");
   const totalOwed = FARD_KEYS.reduce((sum, key) => sum + (store.owed[key] ?? 0), 0);
 
-  const change = (key: FardKey, delta: number) => {
-    const current = store.owed[key] ?? 0;
-    const next = Math.max(0, current + delta);
-    if (next === current) return;
-    vibrate(delta < 0 ? [15, 30, 15] : 8);
-    setStore({
-      owed: { ...store.owed, [key]: next },
-      madeUp: store.madeUp + (delta < 0 ? 1 : 0),
-    });
-    if (delta < 0) setPlan({ ...plan, day: todayStamp(), done: doneToday + 1 });
+  const addMissed = (key: FardKey) => {
+    vibrate(8);
+    setStore((current) => ({ ...current, owed: { ...current.owed, [key]: (current.owed[key] ?? 0) + 1 } }));
   };
 
-  const addDays = () => {
-    const count = Math.round(Number(days));
-    if (!Number.isFinite(count) || count <= 0) return;
-    setStore({
-      ...store,
-      owed: Object.fromEntries(FARD_KEYS.map((key) => [key, (store.owed[key] ?? 0) + count])) as Record<FardKey, number>,
+  /** One made up: counts down, counts toward today's plan, and can be undone. */
+  const makeUp = (key: FardKey) => {
+    if ((store.owed[key] ?? 0) === 0) return;
+    vibrate([15, 30, 15]);
+    const before = { store, plan };
+    setStore((current) => ({ ...current, owed: { ...current.owed, [key]: Math.max(0, (current.owed[key] ?? 0) - 1) }, madeUp: current.madeUp + 1 }));
+    setPlan((current) => ({ ...current, day: todayStamp(), done: (current.day === todayStamp() ? current.done : 0) + 1 }));
+    showToast({
+      text: t("{prayer} made up. May Allah accept it.", { prayer: t(PRAYER_LABELS[key]) }),
+      actionLabel: t("Undo"),
+      onAction: () => {
+        setStore(before.store);
+        setPlan(before.plan);
+      },
     });
-    setDays("");
+  };
+
+  const changeFasts = (delta: 1 | -1) => {
+    if (delta < 0 && store.fastsOwed === 0) return;
+    vibrate(delta < 0 ? [15, 30, 15] : 8);
+    const before = store;
+    setStore((current) => ({
+      ...current,
+      fastsOwed: Math.max(0, current.fastsOwed + delta),
+      fastsMadeUp: current.fastsMadeUp + (delta < 0 ? 1 : 0),
+    }));
+    if (delta < 0) {
+      showToast({ text: t("One fast made up. May Allah accept it."), actionLabel: t("Undo"), onAction: () => setStore(before) });
+    }
+  };
+
+  const addAmount = () => {
+    const count = Math.round(Number(amount));
+    if (!Number.isFinite(count) || count <= 0) return;
+    const days = count * UNIT_DAYS[unit];
+    const before = store;
+    setStore((current) => ({
+      ...current,
+      owed: Object.fromEntries(FARD_KEYS.map((key) => [key, (current.owed[key] ?? 0) + days])) as Record<FardKey, number>,
+    }));
+    setAmount("");
+    showToast({
+      text: tn("Added {n} day of prayers.", "Added {n} days of prayers.", days),
+      actionLabel: t("Undo"),
+      onAction: () => setStore(before),
+    });
   };
 
   return (
     <div className="grid grid-cols-1 gap-4">
+      <RamadanFastsOffer hijriMethod={hijriMethod} hijriAdjustment={hijriAdjustment} />
+
       <Panel className="p-5 text-center">
         <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Prayers to make up")}</div>
         <div className="mt-1 text-[3.25rem] leading-none font-semibold tracking-tight tabular-nums">{totalOwed}</div>
@@ -102,12 +137,12 @@ export function QadaCounter() {
           return (
             <div key={key} className="flex items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
-                <div className="text-[0.9375rem] font-medium">{PRAYER_LABELS[key]}</div>
-                <div className="text-xs text-o-faint tabular-nums">{owed}{" "}{t("remaining")}</div>
+                <div className="text-[0.9375rem] font-medium">{t(PRAYER_LABELS[key])}</div>
+                <div className="text-xs text-o-faint tabular-nums">{t("{n} remaining", { n: owed })}</div>
               </div>
               <button
                 type="button"
-                onClick={() => change(key, 1)}
+                onClick={() => addMissed(key)}
                 aria-label={t("Add a missed {prayer}", { prayer: t(PRAYER_LABELS[key]) })}
                 className="grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted transition active:scale-90"
               >
@@ -115,7 +150,7 @@ export function QadaCounter() {
               </button>
               <button
                 type="button"
-                onClick={() => change(key, -1)}
+                onClick={() => makeUp(key)}
                 disabled={owed === 0}
                 className={cn(
                   "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition active:scale-95",
@@ -130,27 +165,80 @@ export function QadaCounter() {
         })}
       </Panel>
 
+      <Panel className="flex items-center gap-3 px-4 py-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-o-accent-soft text-o-accent">
+          <MoonStar className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[0.9375rem] font-medium">{t("Fasts to make up")}</div>
+          <div className="text-xs text-o-faint tabular-nums">
+            {store.fastsMadeUp > 0
+              ? t("{n} remaining · {done} made up", { n: store.fastsOwed, done: store.fastsMadeUp })
+              : t("{n} remaining", { n: store.fastsOwed })}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => changeFasts(1)}
+          aria-label={t("Add a missed fast")}
+          className="grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted transition active:scale-90"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => changeFasts(-1)}
+          disabled={store.fastsOwed === 0}
+          className={cn(
+            "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition active:scale-95",
+            store.fastsOwed > 0 ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-faint"
+          )}
+        >
+          <Minus className="h-3.5 w-3.5" />
+          {t("Made up")}
+        </button>
+      </Panel>
+
       <Panel className="p-4">
-        <div className="text-sm font-medium">{t("Add whole days")}</div>
-        <div className="mt-0.5 text-xs text-o-faint">{t("Adds one of each prayer per day missed.")}</div>
-        <div className="mt-3 flex gap-2">
+        <div className="text-sm font-medium">{t("Add missed time")}</div>
+        <div className="mt-0.5 text-xs leading-relaxed text-o-faint">
+          {t("Not sure how many? Estimate the time you didn't pray; each day adds one of each prayer. A careful overestimate is safer than too few.")}
+        </div>
+        <Segmented
+          className="mt-3"
+          value={unit}
+          onChange={setUnit}
+          options={[
+            { value: "days", label: t("Days") },
+            { value: "months", label: t("Months") },
+            { value: "years", label: t("Years") },
+          ]}
+        />
+        <div className="mt-2 flex gap-2">
           <input
-            value={days}
-            onChange={(event) => setDays(event.target.value.replace(/[^0-9]/g, ""))}
+            value={amount}
+            onChange={(event) => setAmount(event.target.value.replace(/[^0-9]/g, ""))}
             inputMode="numeric"
-            placeholder={t("Number of days")}
-            aria-label={t("Number of days")}
+            placeholder={unit === "days" ? t("Number of days") : unit === "months" ? t("Number of months") : t("Number of years")}
+            aria-label={t("How much time")}
             className="h-11 min-w-0 flex-1 rounded-xl bg-o-surface-2 px-3.5 text-sm outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent"
           />
           <button
             type="button"
-            onClick={addDays}
-            disabled={!days}
+            onClick={addAmount}
+            disabled={!amount}
             className="h-11 rounded-xl bg-o-text px-4 text-sm font-medium text-o-bg disabled:opacity-40"
           >
             {t("Add")}
           </button>
         </div>
+        {amount && unit !== "days" ? (
+          <p className="mt-2 text-xs text-o-muted tabular-nums">
+            {tn("≈ {n} day, {p} prayers", "≈ {n} days, {p} prayers", Math.round(Number(amount)) * UNIT_DAYS[unit], {
+              p: Math.round(Number(amount)) * UNIT_DAYS[unit] * 5,
+            })}
+          </p>
+        ) : null}
       </Panel>
     </div>
   );

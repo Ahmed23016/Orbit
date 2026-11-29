@@ -9,7 +9,7 @@ import { prayerLabel, type PrayerKey } from "@/lib/orbit/schedule";
 import { formatClock } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { useBackHandler } from "@/services/native";
-import { showEnglishMeanings, t } from "@/lib/i18n";
+import { isRtl, nameMeaning, showEnglishMeanings, t, tRef } from "@/lib/i18n";
 
 function Arabic({ children, className }: { children: string; className?: string }) {
   return (
@@ -83,9 +83,9 @@ export function PrayerSheet({
           <div className="mt-4 grid grid-cols-3 gap-2 text-center">
             {(
               [
-                ["Sunnah before", guide.rakahs.before],
-                ["Farḍ", guide.rakahs.fard],
-                ["Sunnah after", guide.rakahs.after],
+                [t("Sunnah before"), guide.rakahs.before],
+                [t("Farḍ"), guide.rakahs.fard],
+                [t("Sunnah after"), guide.rakahs.after],
               ] as const
             ).map(([label, count], index) => (
               <div
@@ -101,15 +101,15 @@ export function PrayerSheet({
             ))}
           </div>
         ) : null}
-        {guide.rakahs?.note ? <p className="mt-2 text-xs leading-relaxed text-o-muted" dir="auto">{guide.rakahs.note}</p> : null}
+        {guide.rakahs?.note ? <p className="mt-2 text-xs leading-relaxed text-o-muted" dir="auto">{t(guide.rakahs.note)}</p> : null}
 
         <SectionLabel className="mt-5">{t("Its time")}</SectionLabel>
-        <p className="text-sm leading-relaxed" dir="auto">{guide.window}</p>
+        <p className="text-sm leading-relaxed" dir="auto">{t(guide.window)}</p>
         <ul className="mt-2 grid gap-1.5">
           {guide.notes.map((note) => (
             <li key={note} dir="auto" className="flex gap-2 text-sm leading-relaxed text-o-muted">
               <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-o-accent" />
-              {note}
+              {t(note)}
             </li>
           ))}
         </ul>
@@ -118,7 +118,7 @@ export function PrayerSheet({
         <Panel className="p-4">
           <Arabic>{guide.virtue.arabic}</Arabic>
           {showEnglishMeanings() ? (<p className="mt-2 text-sm leading-relaxed text-o-muted" dir="auto">“{guide.virtue.meaning}”</p>) : null}
-          <p className="mt-2 text-[0.6875rem] text-o-faint">{guide.virtue.source}</p>
+          <p className="mt-2 text-[0.6875rem] text-o-faint">{tRef(guide.virtue.source)}</p>
         </Panel>
       </div>
     </div>
@@ -140,7 +140,7 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
         </div>
         <Arabic className="mt-3">{reminder.arabic}</Arabic>
         {showEnglishMeanings() ? (<p className="mt-2 text-[0.9375rem] leading-relaxed" dir="auto">{reminder.meaning}</p>) : null}
-        <p className="mt-1.5 pb-4 text-[0.6875rem] text-o-faint">{reminder.source}</p>
+        <p className="mt-1.5 pb-4 text-[0.6875rem] text-o-faint">{tRef(reminder.source)}</p>
       </div>
       <button
         type="button"
@@ -152,9 +152,15 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium">
-            {name.name} <span className="font-normal text-o-muted">· {name.meaning}</span>
+            {isRtl() ? (
+              nameMeaning(name.index, name.meaning)
+            ) : (
+              <>
+                {name.name} <span className="font-normal text-o-muted">· {name.meaning}</span>
+              </>
+            )}
           </span>
-          <span className="block text-[0.6875rem] text-o-faint">{t("Name of the day ·")}{" "}{name.index + 1}{" "}{t("of 99")}</span>
+          <span className="block text-[0.6875rem] text-o-faint">{t("Name of the day · {n} of 99", { n: name.index + 1 })}</span>
         </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-o-faint" />
       </button>
@@ -164,13 +170,18 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
 
 /* ---------- Everyday duʿāʾs ---------- */
 
+/** Arabic without its vowel marks, so a search for "رب" finds "رَبِّ". */
+const stripMarks = (text: string) => text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "");
+
 export function DuaList() {
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const groups = DUA_GROUPS.map((group) => ({
     ...group,
     duas: q
-      ? group.duas.filter((dua) => `${dua.title} ${dua.meaning} ${group.title}`.toLowerCase().includes(q))
+      ? group.duas.filter((dua) =>
+          stripMarks(`${dua.title} ${t(dua.title)} ${dua.meaning} ${group.title} ${t(group.title)} ${dua.arabic}`.toLowerCase()).includes(stripMarks(q))
+        )
       : group.duas,
   })).filter((group) => group.duas.length > 0);
 
@@ -186,18 +197,18 @@ export function DuaList() {
         />
       </label>
 
-      {groups.length === 0 ? <p className="px-1 text-sm text-o-muted">{t("No duʿāʾ matches “")}{query}”.</p> : null}
+      {groups.length === 0 ? <p className="px-1 text-sm text-o-muted">{t("No duʿāʾ matches “{query}”.", { query })}</p> : null}
 
       {groups.map((group) => (
         <div key={group.id}>
-          <SectionLabel>{group.title}</SectionLabel>
+          <SectionLabel>{t(group.title)}</SectionLabel>
           <Panel className="divide-y divide-o-line overflow-hidden">
             {group.duas.map((dua) => (
-              <Disclosure key={`${dua.id}-${q.length > 0}`} title={dua.title} defaultOpen={q.length > 0}>
+              <Disclosure key={`${dua.id}-${q.length > 0}`} title={t(dua.title)} defaultOpen={q.length > 0}>
                 <Arabic>{dua.arabic}</Arabic>
                 {showEnglishMeanings() ? (<p className="mt-2 text-sm leading-relaxed text-o-muted" dir="auto">{dua.meaning}</p>) : null}
-                {dua.note ? <p className="mt-2 text-xs leading-relaxed text-o-muted" dir="auto">{dua.note}</p> : null}
-                <p className="mt-2 text-[0.6875rem] text-o-faint">{dua.source}</p>
+                {dua.note ? <p className="mt-2 text-xs leading-relaxed text-o-muted" dir="auto">{t(dua.note)}</p> : null}
+                <p className="mt-2 text-[0.6875rem] text-o-faint">{tRef(dua.source)}</p>
               </Disclosure>
             ))}
           </Panel>
@@ -217,11 +228,15 @@ function NameExplanation({ index }: { index: number }) {
   if (!detail) return null;
   return (
     <div className="grid gap-2.5 text-sm leading-relaxed">
-      <p dir="auto">{detail.about}</p>
-      <div className="rounded-2xl bg-o-surface-2 px-3 py-2.5">
-        <div className="text-[0.6875rem] font-medium tracking-[0.08em] text-o-faint uppercase">{t("Living by it")}</div>
-        <p className="mt-0.5 text-o-muted" dir="auto">{detail.live}</p>
-      </div>
+      {showEnglishMeanings() ? (
+        <>
+          <p dir="auto">{detail.about}</p>
+          <div className="rounded-2xl bg-o-surface-2 px-3 py-2.5">
+            <div className="text-[0.6875rem] font-medium tracking-[0.08em] text-o-faint uppercase">{t("Living by it")}</div>
+            <p className="mt-0.5 text-o-muted" dir="auto">{detail.live}</p>
+          </div>
+        </>
+      ) : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.6875rem] text-o-faint">
         <span>
           {t("Root")}{" "}
@@ -229,7 +244,7 @@ function NameExplanation({ index }: { index: number }) {
             {detail.root}
           </span>
         </span>
-        {detail.ref ? <span>{detail.ref}</span> : null}
+        {detail.ref ? <span>{tRef(detail.ref)}</span> : null}
       </div>
     </div>
   );
@@ -254,7 +269,7 @@ export function NamesList({ today }: { today: Date }) {
     <div className="grid grid-cols-1 gap-3">
       <div className="flex items-center justify-between px-1 text-sm text-o-muted">
         <span>
-          <span className="font-semibold text-o-text tabular-nums">{learned.length}</span>{t("/99 learned")}
+          {t("{n}/99 learned", { n: learned.length })}
         </span>
         <span className="text-xs text-o-faint">{t("Tap a Name to open it")}</span>
       </div>
@@ -280,10 +295,10 @@ export function NamesList({ today }: { today: Date }) {
                 <span className="w-6 shrink-0 text-end text-xs text-o-faint tabular-nums">{index + 1}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium">
-                    {name.name}
+                    {isRtl() ? nameMeaning(index, name.meaning) : name.name}
                     {isToday ? <span className="ms-2 text-[0.6875rem] font-normal text-o-accent">{t("Today")}</span> : null}
                   </span>
-                  <span className="block truncate text-xs text-o-muted">{name.meaning}</span>
+                  {isRtl() ? null : <span className="block truncate text-xs text-o-muted">{name.meaning}</span>}
                 </span>
                 <span className="font-arabic text-[1.375rem] leading-none text-o-accent" dir="rtl" lang="ar">
                   {name.arabic}

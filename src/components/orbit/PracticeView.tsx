@@ -29,6 +29,7 @@ export function PracticeView({
   adhkarSession,
   tools,
   simple = false,
+  tasbihStart,
 }: {
   section: PracticeSection;
   onSectionChange: (section: PracticeSection) => void;
@@ -36,6 +37,8 @@ export function PracticeView({
   tools?: ToolsContext;
   /** Simple mode hides the tools hub. */
   simple?: boolean;
+  /** Changes when Today starts the after-prayer sequence, so it begins from the first step. */
+  tasbihStart?: number;
 }) {
   return (
     <div className="orbit-fade grid grid-cols-1 gap-4">
@@ -57,14 +60,14 @@ export function PracticeView({
         ]}
       />
 
-      {section === "tasbih" ? <TasbihCounter /> : null}
+      {section === "tasbih" ? <TasbihCounter startToken={tasbihStart} /> : null}
       {section === "adhkar" ? <AdhkarList key={adhkarSession} initialSession={adhkarSession} /> : null}
       <Suspense fallback={null}>
         {section === "duas" ? <DuaList /> : null}
         {section === "names" ? <NamesList today={appToday()} /> : null}
         {section === "more" && tools ? <ToolsHub {...tools} /> : null}
       </Suspense>
-      {section === "qada" ? <QadaCounter /> : null}
+      {section === "qada" ? <QadaCounter hijriMethod={tools?.settings.hijriMethod} hijriAdjustment={tools?.settings.hijriAdjustment} /> : null}
     </div>
   );
 }

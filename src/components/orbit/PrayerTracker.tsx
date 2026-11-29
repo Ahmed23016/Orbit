@@ -13,10 +13,15 @@ import {
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
 import { formatClock, formatDay } from "@/lib/orbit/time";
-import { getTrackerStats, SUNNAH_KEYS, SUNNAH_LABELS, type PrayerQuality, type SunnahKey } from "@/lib/orbit/trackerStats";
+import { getTrackerStats, summarizePeriod, SUNNAH_KEYS, SUNNAH_LABELS, type PrayerQuality, type SunnahKey } from "@/lib/orbit/trackerStats";
 import { cn } from "@/lib/utils";
 import { t, tn } from "@/lib/i18n";
 import { Tip } from "@/components/orbit/Tip";
+import { showToast } from "@/components/orbit/Toast";
+import { useStoredState } from "@/hooks/orbit/useStoredState";
+import { EMPTY_QADA, addMissedPrayers, ramadanDaysOf, unmarkedPrayers, type QadaStore } from "@/lib/orbit/qada";
+import { getHijriParts } from "@/lib/orbit/time";
+import type { HijriMethodKey } from "@/lib/orbit/types";
 
 type PrayerTrackerProps = {
   now: Date;
@@ -34,6 +39,11 @@ type PrayerTrackerProps = {
   toggleSunnah: (day: Date, sunnah: SunnahKey) => void;
   /** Simple mode: no Stats tab. */
   simple?: boolean;
+  /** Prayer alerts, so Stats can offer one for the prayer you log least. */
+  alerts?: { isOn: (prayer: FardKey) => boolean; turnOn: (prayer: FardKey) => void };
+  /** For the Hijri-year and Ramadan reviews in Stats. */
+  hijriMethod?: HijriMethodKey;
+  hijriAdjustment?: number;
 };
 
 const RADIUS = 13;
@@ -73,6 +83,9 @@ export function PrayerTracker({
   getSunnah,
   toggleSunnah,
   simple = false,
+  alerts,
+  hijriMethod = "ummalqura",
+  hijriAdjustment = 0,
 }: PrayerTrackerProps) {
   // The prayer whose details (on time / late / jamāʿah) are shown below the row.
   const [focus, setFocus] = useState<FardKey | null>(null);
@@ -100,6 +113,10 @@ export function PrayerTracker({
   }
 
   const allDone = done.length === FARD_KEYS.length;
+
+  // Past prayers left unmarked on days the tracker was used: prayed and not ticked, or missed.
+  const [qada, setQada] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
+  const missed = unmarkedPrayers(getDone, prayerDay, now, calc, qada.fromTracker);
   const toggleAll = () => {
     for (const key of FARD_KEYS) {
       if (allDone || !done.includes(key)) toggle(selected, key);
@@ -138,7 +155,7 @@ export function PrayerTracker({
       ) : null}
 
       {view === "stats" ? (
-        <TrackerStatsView getDone={getDone} today={prayerDay} getQuality={getQuality} getSunnah={getSunnah} onStart={() => setView("week")} />
+        <TrackerStatsView getDone={getDone} today={prayerDay} getQuality={getQuality} getSunnah={getSunnah} onStart={() => setView("week")} alerts={alerts} hijriMethod={hijriMethod} hijriAdjustment={hijriAdjustment} />
       ) : (
         <>
       <div className="mt-3 flex items-center justify-between gap-3 px-1">
@@ -273,6 +290,44 @@ export function PrayerTracker({
         ) : null}
       </div>
 
+      {view === "week" && missed.length > 0 ? (
+        <div className="mt-3 rounded-2xl bg-o-surface-2/70 p-3">
+          <div className="text-xs font-semibold">
+            {tn("{n} prayer this week isn't marked", "{n} prayers this week aren't marked", missed.length)}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {missed.slice(0, 6).map((slot) => (
+              <button
+                key={slot.key}
+                type="button"
+                onClick={() => toggle(slot.day, slot.prayer)}
+                aria-label={t("Mark {prayer} on {day} as prayed", { prayer: prayerLabel(slot.prayer, slot.day), day: formatDay(slot.day, { weekday: "long" }) })}
+                className="h-7 rounded-full bg-o-surface px-2.5 text-xs font-medium text-o-muted transition active:scale-95"
+              >
+                {prayerLabel(slot.prayer, slot.day)} · {formatDay(slot.day, { weekday: "short" })}
+              </button>
+            ))}
+            {missed.length > 6 ? <span className="self-center text-xs text-o-faint">+{missed.length - 6}</span> : null}
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-o-muted">{t("Tap the ones you prayed. If you missed them, add them to your qaḍāʾ.")}</p>
+          <button
+            type="button"
+            onClick={() => {
+              const before = qada;
+              setQada((current) => addMissedPrayers(current, missed));
+              showToast({
+                text: tn("{n} prayer added to qaḍāʾ", "{n} prayers added to qaḍāʾ", missed.length),
+                actionLabel: t("Undo"),
+                onAction: () => setQada(before),
+              });
+            }}
+            className="mt-2 h-9 w-full rounded-xl bg-o-accent-soft text-xs font-semibold text-o-accent transition active:scale-[0.98]"
+          >
+            {tn("Add {n} to qaḍāʾ", "Add {n} to qaḍāʾ", missed.length)}
+          </button>
+        </div>
+      ) : null}
+
       {view === "week" ? (
         <>
           <div className="mt-4 grid grid-cols-7 gap-1">
@@ -346,12 +401,18 @@ function TrackerStatsView({
   getQuality,
   getSunnah,
   onStart,
+  alerts,
+  hijriMethod,
+  hijriAdjustment,
 }: {
   getDone: (day: Date) => FardKey[];
   today: Date;
   getQuality: (day: Date, prayer: FardKey) => PrayerQuality;
   getSunnah: (day: Date) => SunnahKey[];
   onStart?: () => void;
+  alerts?: PrayerTrackerProps["alerts"];
+  hijriMethod: HijriMethodKey;
+  hijriAdjustment: number;
 }) {
   const stats = getTrackerStats(getDone, today, { getQuality, getSunnah });
 
@@ -382,6 +443,15 @@ function TrackerStatsView({
         <StatTile icon={<Sparkles className="h-4 w-4" />} value={stats.sunnahWeek} label={t("sunnah prayers this week")} />
       </div>
 
+      <PeriodReview
+        today={today}
+        getDone={getDone}
+        getQuality={getQuality}
+        getSunnah={getSunnah}
+        hijriMethod={hijriMethod}
+        hijriAdjustment={hijriAdjustment}
+      />
+
       <div>
         <div className="flex items-baseline justify-between px-1">
           <span className="text-sm font-semibold">
@@ -409,9 +479,22 @@ function TrackerStatsView({
           })}
         </div>
         {stats.weakest ? (
-          <p className="mt-3 px-1 text-xs leading-relaxed text-o-muted">
-            {prayerLabel(stats.weakest)}{" "}{t("is the prayer you log least. An alert for it in Settings → Reminders can help.")}
-          </p>
+          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-o-surface-2/70 px-3 py-2.5">
+            <p className="min-w-0 flex-1 text-xs leading-relaxed text-o-muted">
+              {alerts?.isOn(stats.weakest)
+                ? t("{prayer} is the prayer you log least. Its alert is on; a jamāʿah alert can help too.", { prayer: prayerLabel(stats.weakest) })
+                : t("{prayer} is the prayer you log least. An alert for it can help.", { prayer: prayerLabel(stats.weakest) })}
+            </p>
+            {alerts && !alerts.isOn(stats.weakest) ? (
+              <button
+                type="button"
+                onClick={() => stats.weakest && alerts.turnOn(stats.weakest)}
+                className="h-8 shrink-0 rounded-full bg-o-accent px-3 text-xs font-semibold text-o-on-accent transition active:scale-95"
+              >
+                {t("Turn on its alert")}
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -443,6 +526,79 @@ function TrackerStatsView({
           ))}
           {t("More")}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Hijri year and Ramadan reviews ---------- */
+
+function PeriodReview({
+  today,
+  getDone,
+  getQuality,
+  getSunnah,
+  hijriMethod,
+  hijriAdjustment,
+}: {
+  today: Date;
+  getDone: (day: Date) => FardKey[];
+  getQuality: (day: Date, prayer: FardKey) => PrayerQuality;
+  getSunnah: (day: Date) => SunnahKey[];
+  hijriMethod: HijriMethodKey;
+  hijriAdjustment: number;
+}) {
+  const [fasts] = useStoredState<{ kept: string[] }>("orbit:fasts", { kept: [] });
+  const [period, setPeriod] = useState<"year" | "ramadan">("year");
+  const hijri = getHijriParts(today, hijriMethod, hijriAdjustment);
+  // This Hijri year so far, from 1 Muḥarram to today.
+  const yearDays: Date[] = [];
+  for (let offset = 0; offset < 360; offset += 1) {
+    const day = shiftDay(today, -offset);
+    if (getHijriParts(day, hijriMethod, hijriAdjustment).year !== hijri.year) break;
+    yearDays.unshift(day);
+  }
+  // The latest Ramadan (the current one while it lasts).
+  const ramadanYear = hijri.month >= 9 ? hijri.year : hijri.year - 1;
+  const ramadanDays = ramadanDaysOf(ramadanYear, today, hijriMethod, hijriAdjustment).map((key) => {
+    const [year, month, date] = key.split("-").map(Number);
+    return new Date(year, month - 1, date, 12);
+  });
+  const year = summarizePeriod(yearDays, getDone, getQuality, getSunnah);
+  const ramadan = summarizePeriod(ramadanDays, getDone, getQuality, getSunnah);
+  const fastsKept = fasts.kept.filter((entry) => entry.startsWith(`${ramadanYear}:`)).length;
+  const hasRamadan = ramadan.loggedDays > 0 || fastsKept > 0;
+  if (year.loggedDays === 0 && !hasRamadan) return null;
+  const shown = period === "ramadan" && hasRamadan ? ramadan : year;
+
+  return (
+    <div className="rounded-2xl bg-o-surface-2/50 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold">{t("Your review")}</span>
+        {hasRamadan ? (
+          <Segmented
+            className="w-56"
+            value={period}
+            onChange={setPeriod}
+            options={[
+              { value: "year", label: t("{year} AH", { year: hijri.year }) },
+              { value: "ramadan", label: t("Ramadan {year}", { year: ramadanYear }) },
+            ]}
+          />
+        ) : (
+          <span className="text-xs text-o-muted">{t("{year} AH so far", { year: hijri.year })}</span>
+        )}
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <StatTile icon={<Check className="h-4 w-4" />} value={shown.prayed} label={t("prayers marked")} />
+        <StatTile icon={<Trophy className="h-4 w-4" />} value={shown.fullDays} label={t("days with all five")} />
+        <StatTile icon={<Users className="h-4 w-4" />} value={shown.jamaah} label={t("in jamāʿah")} />
+        <StatTile icon={<Sparkles className="h-4 w-4" />} value={shown.sunnah} label={t("sunnah prayers")} />
+        {period === "ramadan" && hasRamadan ? (
+          <StatTile icon={<Flame className="h-4 w-4" />} value={fastsKept} label={tn("fast kept of {n}", "fasts kept of {n}", ramadanDays.length)} />
+        ) : (
+          <StatTile icon={<Clock className="h-4 w-4" />} value={shown.loggedDays} label={tn("day logged of {n}", "days logged of {n}", shown.days)} />
+        )}
       </div>
     </div>
   );
