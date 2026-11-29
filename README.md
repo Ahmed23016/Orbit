@@ -1,10 +1,26 @@
+<div align="center">
+
+<img src="public/icon-512.png" alt="Orbit" width="112" height="112" />
+
 # Orbit
 
-Orbit is a prayer-times app for Android, iPhone and the web (version 2.1.0). It calculates prayer
-times on the device, shows the Qibla direction, keeps the Hijri calendar, and has a prayer tracker,
-adhkār, duʿāʾs and a few tools. The interface is available in English and Arabic.
+**Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-It is built with React, TypeScript and Vite, and packaged for Android and iOS with Capacitor.
+![Version](https://img.shields.io/badge/version-2.1.0-b8892e?style=flat-square)
+![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
+![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
+![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
+![Languages](https://img.shields.io/badge/English%20%C2%B7%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9-2f6b48?style=flat-square)
+
+[Features](#features) · [Using the app](#using-the-app) · [Data and privacy](#data-and-privacy) · [Development](#development)
+
+</div>
+
+---
+
+Orbit calculates prayer times on the device, shows the Qibla direction, keeps the Hijri calendar,
+and has a prayer tracker, adhkār, duʿāʾs and a few tools. The interface is available in English and
+Arabic. It is built with React, TypeScript and Vite, and packaged for Android and iOS with Capacitor.
 
 ## Features
 
