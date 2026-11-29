@@ -36,7 +36,7 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 
 const WHATS_NEW = [
   "Rasd al-Qibla: the minute each day the sun lines up with the Qibla, and a shadow dial on the Qibla screen.",
-  "Zakāt, Hijri birthdays, eclipses, mosques nearby and prayer in flight, under Worship → More.",
+  "Zakāt, eclipses, mosques nearby and prayer in flight, under Worship → More.",
   "Sunnah fast reminders, a qaḍāʾ planner and tasbīḥ with the volume keys.",
   "Want a calmer app? Turn on Simple mode in Settings → Appearance → Today screen.",
 ]

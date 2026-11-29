@@ -53,6 +53,28 @@ final class WidgetData {
         this.entries = entries;
     }
 
+    /** The palette's accent (gold by default), for highlights on the dark widgets. */
+    static int accent(Context context) {
+        try {
+            String raw = context.getSharedPreferences(PrayerWidgetProvider.PREFS, Context.MODE_PRIVATE)
+                .getString(PrayerWidgetProvider.KEY_DATA, null);
+            if (raw != null) return android.graphics.Color.parseColor(new JSONObject(raw).optString("accent", "#E3BD72"));
+        } catch (Exception ignored) {
+            // Fall back to gold.
+        }
+        return 0xFFE3BD72;
+    }
+
+    /** The accent mixed 40% toward white: for secondary highlights such as countdowns. */
+    static int accentLight(Context context) {
+        int color = accent(context);
+        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
+        r += (255 - r) * 40 / 100;
+        g += (255 - g) * 40 / 100;
+        b += (255 - b) * 40 / 100;
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
     /** Null when the app hasn't written any times yet. */
     static WidgetData load(Context context) {
         String raw = context.getSharedPreferences(PrayerWidgetProvider.PREFS, Context.MODE_PRIVATE)

@@ -48,6 +48,8 @@ type SyncInput = {
   jamaah: JamaahSettings;
   hijriMethod?: HijriMethodKey;
   hijriAdjustment?: number;
+  /** The palette's accent, for the widgets' highlights. */
+  accent?: string;
 };
 
 /** Hands the next three weeks of times to the home-screen widget, which picks the next one itself. */
@@ -60,6 +62,7 @@ export async function syncWidget({
   jamaah,
   hijriMethod = "ummalqura",
   hijriAdjustment = 0,
+  accent = "#e3bd72",
 }: SyncInput) {
   if (!supportsNativeExtras()) return;
 
@@ -95,7 +98,7 @@ export async function syncWidget({
 
   try {
     await OrbitNative.updateWidget({
-      data: JSON.stringify({ location: locationLabel, timeZone, hour12, prayers, hijri }),
+      data: JSON.stringify({ location: locationLabel, timeZone, hour12, prayers, hijri, accent }),
     });
   } catch (error) {
     // The widget is optional.

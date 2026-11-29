@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarHeart, Check, ChevronLeft, ChevronRight, Moon, MoonStar, Sparkles, SunMedium, CalendarPlus } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Moon, MoonStar, Sparkles, SunMedium, CalendarPlus } from "lucide-react";
 
 import { Panel, Segmented } from "@/components/orbit/primitives";
 import { PrayerTimesList } from "@/components/orbit/PrayerTimesList";
@@ -39,7 +39,7 @@ import { shareTextFile } from "@/services/backup";
 import { logError } from "@/services/errorLog";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { nextKaabaTransits, upcomingEclipses, type VisibleEclipse } from "@/lib/orbit/tools";
-import { sunnahFastReason, type HijriDate } from "@/lib/orbit/reminders";
+import { sunnahFastReason } from "@/lib/orbit/reminders";
 
 type MonthViewProps = {
   calc: PrayerCalculator;
@@ -51,8 +51,6 @@ type MonthViewProps = {
   longitude: number;
   ramadan: RamadanSettings;
   locationLabel: string;
-  /** Your birthdays and anniversaries kept by the Hijri date. */
-  hijriDates?: HijriDate[];
   /** The tracker, to show what was prayed on past days. */
   getDone?: (day: Date) => FardKey[];
 };
@@ -190,7 +188,6 @@ function RamadanTimetable({
 /** Calendar dots by kind of day. */
 const EVENT_DOT = {
   eid: "bg-emerald-400",
-  personal: "bg-rose-400",
   eclipse: "bg-violet-400",
   fast: "bg-sky-400",
   season: "bg-o-accent",
@@ -198,7 +195,6 @@ const EVENT_DOT = {
 } as const;
 const EVENT_LABELS = {
   eid: "Eid",
-  personal: "Your dates",
   eclipse: "Eclipse",
   fast: "Fasting day",
   season: "Sacred time",
@@ -223,7 +219,6 @@ export function MonthView({
   longitude,
   ramadan,
   locationLabel,
-  hijriDates = [],
   getDone,
 }: MonthViewProps) {
   const [fastStore] = useStoredState<{ kept: string[] }>("orbit:fasts", { kept: [] });
@@ -279,23 +274,20 @@ export function MonthView({
       getMonthDays(monthStart).map((date) => {
         const hijri = getHijriParts(date, hijriMethod, hijriAdjustment);
         const key = dayKey(date);
-        const personal = hijriDates.filter((entry) => entry.month === hijri.month && entry.day === hijri.day);
         const events = getIslamicEvents(hijri);
         const eclipse = sky.eclipses.get(key);
         const dot: DotKind | null = events.some((event) => event.kind === "eid")
           ? "eid"
-          : personal.length
-            ? "personal"
-            : eclipse
+          : eclipse
               ? "eclipse"
               : events[0]
                 ? events[0].kind
                 : isWhiteDay(hijri)
                   ? "white"
                   : null;
-        return { date, times: calc(date), hijri, events, personal, eclipse, kaaba: sky.kaaba.get(key), dot };
+        return { date, times: calc(date), hijri, events, eclipse, kaaba: sky.kaaba.get(key), dot };
       }),
-    [monthStart, calc, hijriMethod, hijriAdjustment, hijriDates, sky]
+    [monthStart, calc, hijriMethod, hijriAdjustment, sky]
   );
 
   const firstHijri = days[0].hijri;
@@ -520,7 +512,7 @@ export function MonthView({
               </div>
               {/* What the dots mean: colour plus a word, so it never relies on colour alone. */}
               <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[0.6875rem] text-o-muted">
-                {(["eid", "fast", "season", "white", "personal", "eclipse"] as const)
+                {(["eid", "fast", "season", "white", "eclipse"] as const)
                   .filter((kind) => ["eid", "fast", "season", "white"].includes(kind) || days.some((entry) => entry.dot === kind))
                   .map((kind) => (
                   <span key={kind} className="flex items-center gap-1.5">
@@ -541,7 +533,7 @@ export function MonthView({
                 {formatHijri(selectedEntry.hijri)}
                 {selectedLogged !== null ? ` · ${t("{n} of 5 prayers marked", { n: selectedLogged })}` : ""}
               </div>
-              {selectedEntry.events.length > 0 || fastReason || selectedEntry.personal.length || selectedEntry.eclipse || selectedEntry.kaaba || fastKept || crescent ? (
+              {selectedEntry.events.length > 0 || fastReason || selectedEntry.eclipse || selectedEntry.kaaba || fastKept || crescent ? (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {selectedEntry.events.map((event) => (
                     <span
@@ -550,12 +542,6 @@ export function MonthView({
                     >
                       <Sparkles className="h-3 w-3" />
                       {t(event.name)}
-                    </span>
-                  ))}
-                  {selectedEntry.personal.map((entry) => (
-                    <span key={entry.id} className="inline-flex h-6 items-center gap-1 rounded-full bg-rose-400/15 px-2.5 text-xs font-medium text-rose-500 dark:text-rose-300">
-                      <CalendarHeart className="h-3 w-3" />
-                      {entry.name}
                     </span>
                   ))}
                   {selectedEntry.eclipse ? (

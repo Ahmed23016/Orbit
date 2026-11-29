@@ -53,6 +53,7 @@ public class HijriWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews buildViews(Context context) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_hijri);
+        views.setTextColor(R.id.hijri_day, WidgetData.accent(context));
         views.setOnClickPendingIntent(R.id.hijri_root, WidgetData.openApp(context));
         try {
             String raw = context.getSharedPreferences(PrayerWidgetProvider.PREFS, Context.MODE_PRIVATE)

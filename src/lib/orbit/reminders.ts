@@ -1,6 +1,6 @@
 /**
  * Personal day reminders, scheduled alongside prayer alerts: sunnah fasts (the evening before),
- * Hijri birthdays/anniversaries (that morning), the zakāt year (ḥawl) and eclipses.
+ * the zakāt year (ḥawl), eclipses and the sun over the Kaʿbah / in the Qibla direction.
  * Pure: given a day, returns what to remind about.
  */
 import { t } from "@/lib/i18n";
@@ -9,14 +9,13 @@ import { formatClock, getDateInTimeZone, getHijriParts, type HijriParts } from "
 import type { HijriMethodKey } from "./types";
 import { nextKaabaTransits, qiblaSunMoments } from "./tools";
 
-export type HijriDate = { id: string; name: string; month: number; day: number };
 export type DayReminder = { key: string; title: string; body: string; at: Date };
 
 /**
- * Only two personal alerts fit in a day, so rare things come first: a yearly date or an eclipse
+ * Only two personal alerts fit in a day, so rare things come first: the zakāt year or an eclipse
  * must never lose its place to the daily Qibla-sun alert.
  */
-const PRIORITY = ["hawl", "hijri", "eclipse", "kaaba", "fast", "qibla-sun"];
+const PRIORITY = ["hawl", "eclipse", "kaaba", "fast", "qibla-sun"];
 const rank = (key: string) => {
   const index = PRIORITY.findIndex((prefix) => key === prefix || key.startsWith(`${prefix}-`));
   return index === -1 ? PRIORITY.length : index;
@@ -63,7 +62,6 @@ export function buildDayReminders({
   hijriMethod,
   hijriAdjustment,
   fasting,
-  hijriDates,
   hawl,
   eclipseDays,
   qiblaSun,
@@ -72,7 +70,6 @@ export function buildDayReminders({
   hijriMethod: HijriMethodKey;
   hijriAdjustment: number;
   fasting: boolean;
-  hijriDates: HijriDate[];
   hawl: { month: number; day: number } | null;
   /** Local day keys (Y-M-D) with a visible eclipse, mapped to a one-line description. */
   eclipseDays?: Map<string, string>;
@@ -98,12 +95,6 @@ export function buildDayReminders({
           body: t("{reason}. Eat suhoor before Fajr if you intend to fast.", { reason }),
           at: evening,
         });
-      }
-    }
-
-    for (const date of hijriDates) {
-      if (date.month === hijri.month && date.day === hijri.day) {
-        out.push({ key: `hijri-${date.id}`, title: date.name, body: t("Today in the Hijri calendar."), at: morning });
       }
     }
 

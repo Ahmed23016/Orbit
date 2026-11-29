@@ -3,23 +3,20 @@ import { Capacitor } from "@capacitor/core";
 import {
   ArrowLeft,
   Building2,
-  CalendarHeart,
   Coins,
   LoaderCircle,
   MapPin,
   Moon,
   Navigation,
   Plane,
-  Plus,
-  Trash2,
 } from "lucide-react";
 
 import { EmptyState, NativeSelect, Panel, Row, SectionLabel, Segmented } from "@/components/orbit/primitives";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
-import { t, tn } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { bearingToCompassPoint, distanceKm } from "@/lib/orbit/astronomy";
 import { KNOWN_CITIES, resolveTimeZone } from "@/lib/orbit/location";
-import { nextHijriOccurrence, type HijriDate } from "@/lib/orbit/reminders";
+import { nextHijriOccurrence } from "@/lib/orbit/reminders";
 import { PRAYER_LABELS } from "@/lib/orbit/schedule";
 import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
 import { appToday, formatClock, formatDay, getHijriParts, hijriMonthName } from "@/lib/orbit/time";
@@ -39,11 +36,10 @@ export type ToolsContext = {
   ishaAngle: number;
 };
 
-type ToolKey = "zakat" | "hijri" | "eclipses" | "mosques" | "flight";
+type ToolKey = "zakat" | "eclipses" | "mosques" | "flight";
 
 const TOOLS: Array<{ key: ToolKey; title: string; hint: string; icon: typeof Coins }> = [
   { key: "zakat", title: "Zakāt", hint: "Calculator and your zakāt year", icon: Coins },
-  { key: "hijri", title: "Hijri dates", hint: "Birthdays and anniversaries by the Hijri calendar", icon: CalendarHeart },
   { key: "eclipses", title: "Eclipses", hint: "Upcoming eclipses here, and the eclipse prayer", icon: Moon },
   { key: "mosques", title: "Mosques nearby", hint: "Find mosques around you", icon: Building2 },
   { key: "flight", title: "Prayer in flight", hint: "When each prayer falls during a flight", icon: Plane },
@@ -65,7 +61,6 @@ export function ToolsHub(ctx: ToolsContext) {
         </button>
         <h2 className="text-lg font-semibold">{t(tool.title)}</h2>
         {open === "zakat" ? <ZakatTool {...ctx} /> : null}
-        {open === "hijri" ? <HijriDatesTool {...ctx} /> : null}
         {open === "eclipses" ? <EclipsesTool {...ctx} /> : null}
         {open === "mosques" ? <MosquesTool {...ctx} /> : null}
         {open === "flight" ? <FlightTool {...ctx} /> : null}
@@ -204,84 +199,6 @@ function ZakatTool({ settings, onUpdate }: ToolsContext) {
 
 /* ---------- Hijri dates ---------- */
 
-function HijriDatesTool({ settings, onUpdate }: ToolsContext) {
-  const [name, setName] = useState("");
-  const [gregorian, setGregorian] = useState("");
-  const today = appToday();
-  const dates = settings.hijriDates
-    .map((date) => ({
-      date,
-      next: nextHijriOccurrence(date.month, date.day, today, settings.hijriMethod, settings.hijriAdjustment),
-    }))
-    .sort((a, b) => (a.next?.getTime() ?? Infinity) - (b.next?.getTime() ?? Infinity));
-
-  const add = () => {
-    if (!name.trim() || !gregorian) return;
-    const [y, m, d] = gregorian.split("-").map(Number);
-    const hijri = getHijriParts(new Date(y, m - 1, d, 12), settings.hijriMethod, settings.hijriAdjustment);
-    const entry: HijriDate = { id: String(Date.now()), name: name.trim().slice(0, 40), month: hijri.month, day: hijri.day };
-    onUpdate({ hijriDates: [...settings.hijriDates, entry].slice(-30) });
-    setName("");
-    setGregorian("");
-  };
-
-  return (
-    <div className="grid gap-4">
-      <Panel className="grid gap-3 p-4">
-        <p className="text-xs leading-relaxed text-o-muted">
-          {t("Add a birthday or anniversary by its Gregorian date; Orbit keeps it by the Hijri date and reminds you that morning each year.")}
-        </p>
-        <input value={name} onChange={(event) => setName(event.target.value)} placeholder={t("Name, e.g. Aisha's birthday")} className={inputClass} />
-        <input type="date" value={gregorian} onChange={(event) => setGregorian(event.target.value)} className={inputClass} aria-label={t("Date")} />
-        <button
-          type="button"
-          onClick={add}
-          disabled={!name.trim() || !gregorian}
-          className="flex h-10 items-center justify-center gap-2 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent disabled:opacity-50"
-        >
-          <Plus className="h-4 w-4" />
-          {t("Add date")}
-        </button>
-      </Panel>
-
-      {dates.length === 0 ? (
-        <Panel>
-          <EmptyState icon={CalendarHeart} title={t("No dates yet")} body={t("Your Hijri birthdays and anniversaries will appear here.")} />
-        </Panel>
-      ) : (
-        <Panel className="divide-y divide-o-line overflow-hidden">
-          {dates.map(({ date, next }) => {
-            const days = next ? Math.round((next.getTime() - today.getTime()) / 86400000) : null;
-            return (
-              <div key={date.id} className="flex items-center gap-3 px-4 py-3">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{date.name}</span>
-                  <span className="block text-xs text-o-muted">
-                    {date.day} {hijriMonthName(date.month)}
-                    {next ? ` · ${formatDay(next, { day: "numeric", month: "long", year: "numeric" })}` : ""}
-                  </span>
-                </span>
-                {days !== null ? (
-                  <span className="shrink-0 text-xs font-medium text-o-accent tabular-nums">
-                    {days === 0 ? t("Today") : tn("in {n} day", "in {n} days", days)}
-                  </span>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => onUpdate({ hijriDates: settings.hijriDates.filter((item) => item.id !== date.id) })}
-                  aria-label={t("Remove {place}", { place: date.name })}
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-o-faint"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            );
-          })}
-        </Panel>
-      )}
-    </div>
-  );
-}
 
 /* ---------- Eclipses ---------- */
 

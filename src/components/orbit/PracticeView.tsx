@@ -20,7 +20,7 @@ const INTROS: Record<PracticeSection, string> = {
   duas: "Everyday duʿāʾs for waking, eating, travel, hardship and more.",
   names: "The ninety-nine Names of Allah, one for each day.",
   qada: "Keep track of missed prayers you are making up.",
-  more: "Zakāt, Hijri dates, eclipses, mosques nearby and prayer in flight.",
+  more: "Zakāt, eclipses, mosques nearby and prayer in flight.",
 };
 
 export function PracticeView({

@@ -1,3 +1,4 @@
+import { paletteFor } from "@/lib/orbit/palettes";
 /**
  * App-level side effects, kept out of App.tsx: finding the user's location, keeping alerts,
  * widgets and auto-silent in sync, and noticing when the phone has moved somewhere else.
@@ -138,9 +139,9 @@ export function useAlertSync({
     autoSilent,
     quietHours,
     fastingReminders,
-    hijriDates,
     zakatHawl,
     qiblaSunReminder,
+    palette,
   } = settings;
 
   // Eclipses visible from here in the coming year: a reminder the evening before (only when prayer
@@ -180,13 +181,12 @@ export function useAlertSync({
         kahfReminder: jumuah.kahfReminder,
         quietHours,
         dayReminders:
-          fastingReminders || hijriDates.length > 0 || zakatHawl || eclipseDays.size > 0 || qiblaSunReminder
+          fastingReminders || zakatHawl || eclipseDays.size > 0 || qiblaSunReminder
             ? buildDayReminders({
                 calc,
                 hijriMethod,
                 hijriAdjustment,
                 fasting: fastingReminders,
-                hijriDates,
                 hawl: zakatHawl,
                 eclipseDays,
                 qiblaSun: qiblaSunReminder
@@ -197,7 +197,7 @@ export function useAlertSync({
       }),
     // `language` changes the alert texts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, language, quietHours, fastingReminders, hijriDates, zakatHawl, eclipseDays, qiblaSunReminder]
+    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, language, quietHours, fastingReminders, zakatHawl, eclipseDays, qiblaSunReminder]
   );
   useForegroundSync(isReady, syncAlerts);
 
@@ -212,11 +212,11 @@ export function useAlertSync({
       hijriMethod,
       hijriAdjustment,
     };
-    void syncWidget(input);
+    void syncWidget({ ...input, accent: paletteFor(palette).dark.accent });
     void syncAutoSilent({ ...input, settings: autoSilent });
     // `language` changes the Hijri month names the widget shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calc, timeZone, hour12, label, jamaah, autoSilent, hijriMethod, hijriAdjustment, language]);
+  }, [calc, timeZone, hour12, label, jamaah, autoSilent, hijriMethod, hijriAdjustment, language, palette]);
   useForegroundSync(isReady, syncAndroid);
 
   return syncAlerts;

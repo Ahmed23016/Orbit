@@ -7,7 +7,6 @@ import type {
   MethodKey,
 } from "./types";
 import type { Timetable } from "./timetable";
-import type { HijriDate } from "./reminders";
 
 export type ThemePreference = "light" | "dark" | "system";
 
@@ -160,8 +159,6 @@ export type AppSettings = {
   qiblaSunReminder: boolean;
   /** Keep the app calm: hide the extra tools and stats until switched off. */
   simpleMode: boolean;
-  /** Birthdays and anniversaries kept by their Hijri date. */
-  hijriDates: HijriDate[];
   /** Zakāt: the Hijri date the zakāt year (ḥawl) completes, for a reminder. */
   zakatHawl: { month: number; day: number } | null;
   /** In Arabic mode, show the English meaning under āyāt, ḥadīth, duʿāʾs and the Names. */
@@ -248,7 +245,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   qiblaSunReminder: false,
   // A fresh install starts calm; onboarding asks, and existing users keep everything (see normalize).
   simpleMode: true,
-  hijriDates: [],
   zakatHawl: null,
   showMeanings: true,
   timetable: null,

@@ -567,7 +567,6 @@ export default function App() {
             longitude={coords.longitude}
             ramadan={settings.ramadan}
             locationLabel={t(coords.label)}
-            hijriDates={settings.hijriDates}
             getDone={settings.showTracker ? tracker.getDone : undefined}
           />
         ) : tab === "practice" ? (

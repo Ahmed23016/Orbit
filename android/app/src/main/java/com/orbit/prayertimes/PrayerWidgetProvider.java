@@ -86,6 +86,8 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews buildViews(Context context) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_prayer);
+        int accent = WidgetData.accent(context);
+        views.setTextColor(R.id.widget_countdown, accent);
 
         Intent launch = new Intent(context, MainActivity.class);
         launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -155,8 +157,8 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                 views.setTextViewText(COLUMN_NAMES[column], entry.name);
                 views.setTextViewText(COLUMN_TIMES[column], format.format(new Date(entry.time)));
                 boolean isNext = entry.time == next.time;
-                int color = isNext ? 0xFFE3BD72 : 0xCCFFFFFF;
-                views.setTextColor(COLUMN_NAMES[column], isNext ? 0xFFE3BD72 : 0x99FFFFFF);
+                int color = isNext ? accent : 0xCCFFFFFF;
+                views.setTextColor(COLUMN_NAMES[column], isNext ? accent : 0x99FFFFFF);
                 views.setTextColor(COLUMN_TIMES[column], color);
                 column++;
             }

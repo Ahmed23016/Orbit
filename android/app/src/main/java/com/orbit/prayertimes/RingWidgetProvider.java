@@ -54,6 +54,7 @@ public class RingWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews buildViews(Context context) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_ring);
+        views.setTextColor(R.id.ring_countdown, WidgetData.accentLight(context));
         views.setOnClickPendingIntent(R.id.ring_root, WidgetData.openApp(context));
 
         WidgetData data = WidgetData.load(context);
@@ -78,11 +79,11 @@ public class RingWidgetProvider extends AppWidgetProvider {
         if (previous != null && next.time > previous.time) {
             progress = Math.max(0f, Math.min(1f, (now - previous.time) / (float) (next.time - previous.time)));
         }
-        views.setImageViewBitmap(R.id.ring_image, drawRing(progress));
+        views.setImageViewBitmap(R.id.ring_image, drawRing(progress, WidgetData.accent(context)));
         return views;
     }
 
-    private static Bitmap drawRing(float progress) {
+    private static Bitmap drawRing(float progress, int accent) {
         Bitmap bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -97,7 +98,7 @@ public class RingWidgetProvider extends AppWidgetProvider {
         canvas.drawArc(oval, 0, 360, false, paint);
 
         if (progress > 0.005f) {
-            paint.setColor(Color.rgb(227, 189, 114));
+            paint.setColor(accent);
             canvas.drawArc(oval, -90, 360 * progress, false, paint);
 
             // A bright dot at the leading edge.

@@ -86,6 +86,7 @@ public class SkyWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews buildViews(Context context) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_sky);
+        views.setTextColor(R.id.sky_countdown, WidgetData.accentLight(context));
         views.setOnClickPendingIntent(R.id.sky_root, WidgetData.openApp(context));
 
         WidgetData data = WidgetData.load(context);

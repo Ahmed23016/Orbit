@@ -484,7 +484,7 @@ for (const [name, lat, lng, bearing, km] of [
   check("hijri date: 1 Ramadan 1448 is 8 Feb 2027", ramadan !== null && ramadan.getFullYear() === 2027 && ramadan.getMonth() === 1 && ramadan.getDate() === 8, String(ramadan));
 
   const calcA = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
-  const reminders = buildDayReminders({ calc: calcA, hijriMethod: "ummalqura", hijriAdjustment: 0, fasting: true, hijriDates: [], hawl: null });
+  const reminders = buildDayReminders({ calc: calcA, hijriMethod: "ummalqura", hijriAdjustment: 0, fasting: true, hawl: null });
   const sunday = reminders(new Date(2026, 10, 29, 12)); // Monday follows
   check("reminders: evening before a Monday fast", sunday.some((r) => r.key === "fast") && sunday[0].at > calcA(new Date(2026, 10, 29, 12)).isha);
 
@@ -544,7 +544,6 @@ for (const [name, lat, lng, bearing, km] of [
       hijriMethod: "ummalqura",
       hijriAdjustment: 0,
       fasting: true,
-      hijriDates: [],
       hawl: null,
       eclipseDays: new Map([[`${monday.getFullYear()}-${monday.getMonth() + 1}-${monday.getDate()}`, "Partial solar eclipse"]]),
       qiblaSun: { latitude: 52.37, longitude: 4.9, timeZone: "Europe/Amsterdam", hour12: false },

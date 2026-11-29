@@ -1,3 +1,4 @@
+import { PalettePicker } from "@/components/orbit/PalettePicker";
 import { useEffect, useState } from "react";
 import { Preferences } from "@capacitor/preferences";
 import { Bell, Check, ChevronRight, Compass, LoaderCircle, MapPin, MoonStar } from "lucide-react";
@@ -98,6 +99,10 @@ export function Onboarding({
                 { value: "ar", label: "العربية" },
               ]}
             />
+            <div className="mt-4 text-xs tracking-[0.12em] text-o-faint uppercase">{t("Colours")}</div>
+            <div className="mt-2">
+              <PalettePicker compact value={settings.palette} onChange={(palette) => onUpdate({ palette })} />
+            </div>
             <div className="mt-4 text-xs tracking-[0.12em] text-o-faint uppercase">{t("How much do you want to see?")}</div>
             <Segmented
               className="mt-2"
