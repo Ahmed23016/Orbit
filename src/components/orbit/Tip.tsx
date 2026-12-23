@@ -35,10 +35,10 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Rasd al-Qibla: the minute each day the sun lines up with the Qibla, and a shadow dial on the Qibla screen.",
-  "Zakāt, eclipses, mosques nearby and prayer in flight, under Worship → More.",
-  "Sunnah fast reminders, a qaḍāʾ planner and tasbīḥ with the volume keys.",
-  "Want a calmer app? Turn on Simple mode in Settings → Appearance → Today screen.",
+  "A new look: every screen opens with a live horizon that follows the sun and moon.",
+  "Choose your horizon in Settings → Appearance: clear sky, sea, dunes, mountains or plain.",
+  "Your prayers: tap the week on Today to see and correct your days.",
+  "On a computer, Orbit now uses the whole screen.",
 ]
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */

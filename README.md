@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.1.0-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.2.0-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -74,7 +74,9 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 
 ### Appearance
 
+- Five horizon styles (clear sky, sea, dunes, mountains and plain) for the view at the top of the screen.
 - Six colour palettes, each with a light and dark version.
+- Separate layouts for phones and for wide screens.
 - Simple mode, which hides the extra tools and statistics.
 - Three text sizes and support for reduced motion.
 - On Android: home-screen widgets (next prayer, sky, ring and Hijri date) and a live wallpaper with an
