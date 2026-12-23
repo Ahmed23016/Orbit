@@ -142,6 +142,14 @@ export function getTrackerStats(
   };
 }
 
+/** `weeks` weeks of days, Monday first, ending with `today`'s week, or `back` such blocks earlier. */
+export function heatWeeks(today: Date, weeks: number, back = 0): Date[][] {
+  const monday = shiftDay(today, -((today.getDay() + 6) % 7) - 7 * (weeks - 1 + weeks * back));
+  return Array.from({ length: weeks }, (_, week) =>
+    Array.from({ length: 7 }, (_, day) => shiftDay(monday, week * 7 + day))
+  );
+}
+
 /** Qaḍāʾ plan: at `pace` make-ups a day, how many days `owed` takes and the finish date. */
 export function qadaPlan(owed: number, pace: number, from: Date) {
   if (owed <= 0 || pace <= 0) return { days: 0, finish: from };

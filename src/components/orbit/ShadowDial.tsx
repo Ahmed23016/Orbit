@@ -135,8 +135,6 @@ export function ShadowDial({ latitude, longitude, timeZone, hour12, qibla, now, 
   }
 
   return (
-    <div>
-      <div className="px-1 pb-2 text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Rasd al-Qibla")}</div>
       <Panel className={cn("p-4", onLine && "ring-2 ring-o-accent")}>
         <div className="flex flex-col items-center">
           <svg viewBox={`-14 -14 ${SIZE + 28} ${SIZE + 28}`} className="h-auto w-full max-w-[260px]" role="img" aria-label={caption}>
@@ -248,6 +246,5 @@ export function ShadowDial({ latitude, longitude, timeZone, hour12, qibla, now, 
             : t("The dial turns with your phone: lay it flat and it matches the ground around you.")}
         </p>
       </Panel>
-    </div>
   );
 }

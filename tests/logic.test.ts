@@ -1,7 +1,7 @@
 // Logic checks for Orbit's prayer, calendar and astronomy code. Run with:
 //   npm test
 import { contrastRatio } from "../src/lib/orbit/palettes";
-import { getDayCurve, getLand, landHeightAt, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
+import { getDayCurve, getLand, landHeightAt, getLandRing, bearingX, altitudeHeight, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
 import { createPrayerCalculator, dayKey, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
 import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "../src/lib/orbit/time";
 import { getUpcomingEvents } from "../src/lib/orbit/events";
@@ -31,7 +31,7 @@ import { AR_PLURALS } from "../src/lib/i18n-ar";
 import { readFileSync, readdirSync } from "node:fs";
 import { AR } from "../src/lib/i18n-ar";
 import { ensureLanguage, setLanguage, t as translate } from "../src/lib/i18n";
-import { getTrackerStats } from "../src/lib/orbit/trackerStats";
+import { getTrackerStats, heatWeeks } from "../src/lib/orbit/trackerStats";
 import { recommendMethod } from "../src/lib/orbit/constants";
 import { getCombinedWindows, getTravelInfo } from "../src/lib/orbit/insights";
 import { DEFAULT_SETTINGS, elevationMinutes, inQuietHours } from "../src/lib/orbit/settings";
@@ -774,6 +774,37 @@ for (const [name, lat, lng, bearing, km] of [
     if (land.length) check(`horizon: ${key} covers Maghrib's name`, land[land.length - 1].edge.every(([, height]) => height > 14), "front");
     check(`horizon: ${key} land height`, land.length ? Math.abs(Math.max(...Array.from({ length: 376 }, (_, x) => landHeightAt(land, x))) - Math.max(...land.map((l) => l.top))) < 1.5 : landHeightAt(land, 100) === 0);
   }
+}
+
+// ---------- Looking around: the Qibla screen's view ----------
+{
+  const view = { width: 400, center: 350, span: 90 };
+  check("outlook: ahead is in the middle", bearingX(350, view) === 200);
+  check("outlook: across north, clockwise is to the right", bearingX(10, view) > 200 && bearingX(330, view) < 200);
+  check("outlook: the edges are half the span away", Math.abs(bearingX(35, view) - 400) < 1e-6);
+  for (const { key } of HORIZONS) {
+    for (const width of [750, 1500]) {
+      const land = getLandRing(key, width, 340);
+      const step = land.map((layer) => Math.abs(layer.edge[0][1] - layer.edge[layer.edge.length - 1][1]));
+      check(`outlook: ${key} land closes at ${width}px`, step.every((height) => height < 1.5), step.join());
+      check(`outlook: ${key} land spans ${width}px`, land.every((layer) => Math.abs(layer.edge[layer.edge.length - 1][0] - width) < 3 && !/NaN/.test(layer.path)));
+    }
+  }
+  check("outlook: at the horizon it stands on the land", altitudeHeight(0, 130, 40) === 40);
+  check("outlook: overhead it reaches the top", altitudeHeight(90, 130, 40) === 130);
+  check("outlook: higher is higher", altitudeHeight(10, 130, 40) < altitudeHeight(20, 130, 40));
+}
+
+// ---------- Your prayers: the last weeks ----------
+{
+  const wednesday = new Date(2026, 11, 23, 12);
+  const weeks = heatWeeks(wednesday, 12);
+  check("weeks: Monday first", weeks.every((week) => week[0].getDay() === 1 && week.length === 7));
+  check("weeks: the last one holds today", weeks[11].some((day) => day.toDateString() === wednesday.toDateString()));
+  const before = heatWeeks(wednesday, 12, 1);
+  check("weeks: earlier ones join on", Math.round((weeks[0][0].getTime() - before[11][6].getTime()) / 86400000) === 1);
+  const sunday = heatWeeks(new Date(2026, 11, 27, 12), 12);
+  check("weeks: Sunday ends its week", sunday[11][6].getDate() === 27);
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

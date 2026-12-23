@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronDown, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
@@ -49,6 +49,57 @@ export function Disclosure({
       </summary>
       <div className="px-4 pb-4">{children}</div>
     </details>
+  );
+}
+
+const LINE_ROW =
+  "flex min-h-14 w-full items-center justify-between gap-4 text-start outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70";
+
+/** A plain row that opens in place. What's inside only runs while it is open. */
+export function Fold({
+  id,
+  title,
+  value,
+  open,
+  onToggle,
+  children,
+}: {
+  id?: string;
+  title: string;
+  /** A short summary at the end of the row. */
+  value?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className="scroll-mt-4 border-b border-o-line">
+      <h3>
+        <button type="button" onClick={onToggle} aria-expanded={open} className={LINE_ROW}>
+          <span className="text-base font-medium">{title}</span>
+          <span className="flex min-w-0 items-center gap-2 text-[0.9375rem] text-o-muted">
+            <span className="truncate tabular-nums">{value}</span>
+            <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} />
+          </span>
+        </button>
+      </h3>
+      {open ? <div className="orbit-fade pt-1 pb-6">{children}</div> : null}
+    </section>
+  );
+}
+
+/** The same row, but it goes to another screen. */
+export function LinkRow({ title, value, onClick }: { title: string; value?: string; onClick: () => void }) {
+  return (
+    <div className="border-b border-o-line">
+      <button type="button" onClick={onClick} className={LINE_ROW}>
+        <span className="text-base font-medium">{title}</span>
+        <span className="flex min-w-0 items-center gap-2 text-[0.9375rem] text-o-muted">
+          <span className="truncate tabular-nums">{value}</span>
+          <ChevronRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+        </span>
+      </button>
+    </div>
   );
 }
 

@@ -8,6 +8,7 @@ import "./App.css";
 
 import { ErrorBoundary } from "@/components/orbit/ErrorBoundary";
 import type { PracticeSection } from "@/components/orbit/PracticeView";
+import type { ToolKey } from "@/components/orbit/Tools";
 import { TabBar, type TabKey } from "@/components/orbit/TabBar";
 import { showToast, ToastHost } from "@/components/orbit/Toast";
 import { getPrayerWindows } from "@/lib/orbit/insights";
@@ -51,6 +52,7 @@ const MonthView = lazy(() => import("@/components/orbit/MonthView").then((m) => 
 const PracticeView = lazy(() =>
   import("@/components/orbit/PracticeView").then((m) => ({ default: m.PracticeView }))
 );
+const PrayersView = lazy(() => import("@/components/orbit/PrayersView").then((m) => ({ default: m.PrayersView })));
 const QiblaView = lazy(() => import("@/components/orbit/QiblaView").then((m) => ({ default: m.QiblaView })));
 const SettingsView = lazy(() =>
   import("@/components/orbit/SettingsView").then((m) => ({ default: m.SettingsView }))
@@ -126,6 +128,9 @@ export default function App() {
   if (isReady && wasOnboardedAtLaunch === null) setWasOnboardedAtLaunch(settings.onboarded);
   const prefersDark = usePrefersDark();
   const [tab, setTab] = useState<TabKey>("today");
+  // "Your prayers", opened from Today.
+  const [prayersOpen, setPrayersOpen] = useState(false);
+  const [practiceTool, setPracticeTool] = useState<ToolKey | null>(null);
   const [practiceSection, setPracticeSection] = useState<PracticeSection>("tasbih");
   const [adhkarSession, setAdhkarSession] = useState<AdhkarSession | null>(null);
   const [tasbihStart, setTasbihStart] = useState<number | undefined>(undefined);
@@ -394,11 +399,21 @@ export default function App() {
   const [slide, setSlide] = useState<"next" | "prev" | null>(null);
   const changeTab = useCallback((next: TabKey) => {
     // An adhkār session opened from an alert applies to that visit only.
-    if (next !== "practice") setAdhkarSession(null);
+    if (next !== "practice") {
+      setAdhkarSession(null);
+      setPracticeTool(null);
+    }
+    setPrayersOpen(false);
     setTab((current) => {
       if (current !== next) setSlide(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(current) ? "next" : "prev");
       return next;
     });
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const openPrayers = useCallback((open: boolean) => {
+    setPrayersOpen(open);
+    setSlide(open ? "next" : "prev");
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -436,10 +451,36 @@ export default function App() {
     );
   }
 
+  // These draw their own sky up to the edges of the screen.
+  const hasSky = tab === "today" || tab === "qibla";
+  const showPrayers = tab === "today" && prayersOpen && settings.showTracker;
+  const trackerActions = {
+    getDone: tracker.getDone,
+    toggle: togglePrayer,
+    getQuality: tracker.getQuality,
+    setQuality: tracker.setQuality,
+    getSunnah: tracker.getSunnah,
+    toggleSunnah: tracker.toggleSunnah,
+    simple: settings.simpleMode,
+    alerts: {
+      isOn: (prayer: FardKey) => settings.notifications.enabled && settings.notifications[prayer],
+      turnOn: (prayer: FardKey) => {
+        void (async () => {
+          if ((await requestNotificationPermission()) !== "granted") {
+            showToast({ text: t("Allow notifications for Orbit to get this reminder.") });
+            return;
+          }
+          void updateSettings({ notifications: { enabled: true, [prayer]: true } });
+          showToast({ text: t("{prayer} alert is on", { prayer: prayerLabel(prayer) }) });
+        })();
+      },
+    },
+  };
+
   return (
     <div className="orbit-app" key={settings.language}>
-      {tab === "today" ? null : <SkyGlow calc={calc} timeZone={coords.timeZone} />}
-      <main className={cn("orbit-main relative mx-auto w-full", tab === "today" ? "orbit-main-today" : "max-w-xl")}>
+      {hasSky ? null : <SkyGlow calc={calc} timeZone={coords.timeZone} />}
+      <main className={cn("orbit-main relative mx-auto w-full", hasSky ? "orbit-main-sky" : "max-w-xl")}>
         <Suspense
           fallback={
             <div className="grid h-60 place-items-center">
@@ -447,9 +488,27 @@ export default function App() {
             </div>
           }
         >
-        <ErrorBoundary key={tab}>
+        <ErrorBoundary key={showPrayers ? "prayers" : tab}>
         <div className={slide ? `orbit-slide-${slide}` : undefined}>
-        {tab === "today" ? (
+        {showPrayers ? (
+          <PrayersView
+            look={look}
+            onSkyAtTop={setSkyAtTop}
+            tracker={trackerActions}
+            calc={calc}
+            timeZone={coords.timeZone}
+            latitude={coords.latitude}
+            longitude={coords.longitude}
+            locationLabel={coords.label}
+            hijriMethod={settings.hijriMethod}
+            hijriAdjustment={settings.hijriAdjustment}
+            onBack={() => openPrayers(false)}
+            onOpenQada={() => {
+              setPracticeSection("qada");
+              changeTab("practice");
+            }}
+          />
+        ) : tab === "today" ? (
           <TodayView
             look={look}
             onSkyAtTop={setSkyAtTop}
@@ -546,29 +605,7 @@ export default function App() {
                   }
                 : undefined
             }
-            tracker={{
-              enabled: settings.showTracker,
-              getDone: tracker.getDone,
-              toggle: togglePrayer,
-              getQuality: tracker.getQuality,
-              setQuality: tracker.setQuality,
-              getSunnah: tracker.getSunnah,
-              toggleSunnah: tracker.toggleSunnah,
-              simple: settings.simpleMode,
-              alerts: {
-                isOn: (prayer) => settings.notifications.enabled && settings.notifications[prayer],
-                turnOn: (prayer) => {
-                  void (async () => {
-                    if ((await requestNotificationPermission()) !== "granted") {
-                      showToast({ text: t("Allow notifications for Orbit to get this reminder.") });
-                      return;
-                    }
-                    void updateSettings({ notifications: { enabled: true, [prayer]: true } });
-                    showToast({ text: t("{prayer} alert is on", { prayer: prayerLabel(prayer) }) });
-                  })();
-                },
-              },
-            }}
+            tracker={{ ...trackerActions, enabled: settings.showTracker, onOpen: () => openPrayers(true) }}
           />
         ) : tab === "calendar" ? (
           <MonthView
@@ -588,6 +625,7 @@ export default function App() {
           <PracticeView
             simple={settings.simpleMode}
             tasbihStart={tasbihStart}
+            initialTool={practiceTool}
             tools={{
               settings,
               onUpdate: (patch) => void updateSettings(patch),
@@ -611,6 +649,18 @@ export default function App() {
           />
         ) : tab === "qibla" ? (
           <QiblaView
+            look={look}
+            onSkyAtTop={setSkyAtTop}
+            calc={calc}
+            onOpenMosques={
+              settings.simpleMode
+                ? undefined
+                : () => {
+                    changeTab("practice");
+                    setPracticeTool("mosques");
+                    setPracticeSection("more");
+                  }
+            }
             latitude={coords.latitude}
             longitude={coords.longitude}
             timeZone={coords.timeZone}
@@ -639,7 +689,7 @@ export default function App() {
         </Suspense>
       </main>
 
-      <TabBar value={tab} onChange={changeTab} overSky={tab === "today" && horizon !== "plain"} />
+      <TabBar value={tab} onChange={changeTab} overSky={hasSky && horizon !== "plain"} />
       <ToastHost />
 
       {!settings.onboarded ? (

@@ -50,7 +50,10 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
       unavailable: t("Sun is down"),
       bearing: sun.azimuth,
       face: t("Face the sun"),
-      detail: t("It is {alt}° above the horizon in the {dir} ({az}°). Don't look straight at it — just face its direction.", { alt: Math.round(sun.altitude), dir: bearingToCompassPoint(sun.azimuth), az: Math.round(sun.azimuth) }),
+      detail: t(
+        "It is {alt}° above the horizon in the {dir} ({az}°). Don't look straight at it — just face its direction.",
+        { alt: Math.round(sun.altitude), dir: bearingToCompassPoint(sun.azimuth), az: Math.round(sun.azimuth) },
+      ),
     },
     {
       key: "shadow",
@@ -59,7 +62,10 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
       unavailable: sun.altitude >= 70 ? t("Sun too high") : t("No shadows"),
       bearing: shadowBearing,
       face: t("Put the sun at your back and face along your shadow"),
-      detail: t("Your shadow points {dir} ({az}°). A low sun gives a long, precise shadow.", { dir: bearingToCompassPoint(shadowBearing), az: Math.round(shadowBearing) }),
+      detail: t("Your shadow points {dir} ({az}°). A low sun gives a long, precise shadow.", {
+        dir: bearingToCompassPoint(shadowBearing),
+        az: Math.round(shadowBearing),
+      }),
     },
     {
       key: "moon",
@@ -68,7 +74,12 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
       unavailable: t("Moon is down"),
       bearing: moon.azimuth,
       face: t("Face the moon"),
-      detail: t("It is {lit}% lit, {alt}° above the horizon in the {dir} ({az}°).", { lit: Math.round(moon.illumination * 100), alt: Math.round(moon.altitude), dir: bearingToCompassPoint(moon.azimuth), az: Math.round(moon.azimuth) }),
+      detail: t("It is {lit}% lit, {alt}° above the horizon in the {dir} ({az}°).", {
+        lit: Math.round(moon.illumination * 100),
+        alt: Math.round(moon.altitude),
+        dir: bearingToCompassPoint(moon.azimuth),
+        az: Math.round(moon.azimuth),
+      }),
     },
     {
       key: "star",
@@ -78,16 +89,19 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
       bearing: northern ? 0 : 180,
       face: northern ? t("Face Polaris, the North Star") : t("Face due south using the Southern Cross"),
       detail: northern
-        ? t("Follow the two end stars of the Big Dipper's bowl upward about five times their gap. Polaris sits {alt}° up and marks true north.", { alt: Math.max(0, Math.round(latitude)) }) +
-          (latitude < 10 ? ` ${t("This close to the equator it is very low.")}` : "")
-        : t("Extend the long bar of the Southern Cross about 4½ times its length; straight below that point is due south."),
+        ? t(
+            "Follow the two end stars of the Big Dipper's bowl upward about five times their gap. Polaris sits {alt}° up and marks true north.",
+            { alt: Math.max(0, Math.round(latitude)) },
+          ) + (latitude < 10 ? ` ${t("This close to the equator it is very low.")}` : "")
+        : t(
+            "Extend the long bar of the Southern Cross about 4½ times its length; straight below that point is due south.",
+          ),
     },
   ];
 
   const firstAvailable = options.find((option) => option.available)?.key ?? "star";
   const [choice, setChoice] = useState<Landmark | null>(null);
-  const selectedKey =
-    choice && options.find((option) => option.key === choice)?.available ? choice : firstAvailable;
+  const selectedKey = choice && options.find((option) => option.key === choice)?.available ? choice : firstAvailable;
   const selected = options.find((option) => option.key === selectedKey) ?? options[3];
 
   const turn = shortestAngleDelta(selected.bearing, qibla);
@@ -96,10 +110,7 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
 
   return (
     <Panel className="p-4">
-      <div className="px-1">
-        <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Find it from the sky")}</div>
-        <p className="mt-1 text-sm text-o-muted">{t("No compass? Pick what you can see, face it, then turn.")}</p>
-      </div>
+      <p className="px-1 text-sm text-o-muted">{t("No compass? Pick what you can see, face it, then turn.")}</p>
 
       <div className="mt-3 grid grid-cols-4 gap-1.5" role="radiogroup" aria-label={t("What can you see?")}>
         {options.map((option) => {
@@ -118,7 +129,7 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
                   ? "bg-o-accent text-o-on-accent"
                   : option.available
                     ? "bg-o-surface-2 text-o-text active:scale-95"
-                    : "bg-o-surface-2/50 text-o-faint"
+                    : "bg-o-surface-2/50 text-o-faint",
               )}
             >
               <span className="text-[0.8125rem] leading-tight font-semibold">{t(option.label)}</span>
@@ -173,7 +184,7 @@ export function QiblaGuide({ now, qibla, latitude, longitude, timeZone, hour12 }
                 selected.key === "moon"
                   ? "Worked out for your location at {time}. The moon moves about 1° every 4 minutes; this updates as it does."
                   : "Worked out for your location at {time}. The sun moves about 1° every 4 minutes; this updates as it does.",
-                { time: formatClock(now, timeZone, hour12) }
+                { time: formatClock(now, timeZone, hour12) },
               )
             : t("The pole stays put all night, so this works at any hour.")}
         </p>

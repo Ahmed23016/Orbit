@@ -1,5 +1,6 @@
 import { useId, useMemo } from "react";
 
+import { LandShapes, MoonDisc, PaintDefs } from "@/components/orbit/HorizonPaint";
 import { isRtl, t } from "@/lib/i18n";
 import {
   getDayCurve,
@@ -10,7 +11,7 @@ import {
   landHeightAt,
   LABEL_PLACES,
   mix,
-  SKY_STOPS,
+  scenePaint,
   skyAt,
   skyColorAt,
   type HorizonKey,
@@ -42,15 +43,9 @@ type HorizonSceneProps = {
   clock?: (time: Date) => string;
   /** A small picture for the style picker: no path, names or stars. */
   bare?: boolean;
+  /** Only the view, for screens that aren't about the day's prayers: no path or names. */
+  quiet?: boolean;
 };
-
-/** The lit part of the moon, on a disc of radius r around (0, 0). */
-function moonPath(phase: number, r: number) {
-  const k = Math.cos(2 * Math.PI * phase);
-  const waxing = phase < 0.5;
-  const terminator = waxing === k > 0 ? 0 : 1;
-  return `M0 ${-r}A${r} ${r} 0 0 ${waxing ? 1 : 0} 0 ${r}A${(Math.abs(k) * r).toFixed(2)} ${r} 0 0 ${terminator} 0 ${-r}Z`;
-}
 
 export function HorizonScene({
   style,
@@ -68,6 +63,7 @@ export function HorizonScene({
   moon,
   clock,
   bare = false,
+  quiet = false,
 }: HorizonSceneProps) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const plain = style === "plain";
@@ -75,11 +71,13 @@ export function HorizonScene({
   const depth = height - horizon;
   const rtl = isRtl();
 
-  const { colors, night } = skyAt(now, times);
+  const sky = skyAt(now, times);
+  const { colors, night } = sky;
+  const paint = scenePaint(style, tokens, dark, sky);
   const curve = getDayCurve(now, times, { width, horizon, up, down, rtl });
   const land = useMemo(() => getLand(style, width, horizon, scale), [style, width, horizon, scale]);
   const glitter = useMemo(() => (style === "sea" ? getGlitter(depth, scale) : []), [style, depth, scale]);
-  const labels = curve
+  const labels = curve && !quiet
     ? FARD_KEYS.map((key) => {
         const place = LABEL_PLACES[key];
         const dot = { x: curve.x(times[key].getTime()), y: curve.y(times[key].getTime()) };
@@ -104,14 +102,6 @@ export function HorizonScene({
       ),
   );
 
-  const horizonColor = colors[3];
-  // Far land fades into the air: sand keeps the warmth of the light, rock turns blue with distance.
-  const far =
-    style === "dunes"
-      ? mix(mix(colors[2], horizonColor, 0.6), SAND, 0.5 * (1 - night))
-      : mix(colors[2], horizonColor, 0.34);
-  const near = style === "dunes" ? ground : mix(colors[0], ground, dark ? 0.45 : 0.3);
-  const landColor = (depthOf: number) => mix(far, near, dark ? 0.06 + depthOf * 0.8 : depthOf * 0.7);
   const front = land[land.length - 1];
 
   const time = now.getTime();
@@ -156,41 +146,7 @@ export function HorizonScene({
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={`${id}sky`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2={horizon}>
-          {SKY_STOPS.map((stop, index) => (
-            <stop key={stop} offset={stop} stopColor={colors[index]} />
-          ))}
-        </linearGradient>
-        <radialGradient id={`${id}glow`}>
-          <stop offset="0" stopColor={sunColor} stopOpacity="0.62" />
-          <stop offset="0.22" stopColor={sunColor} stopOpacity="0.27" />
-          <stop offset="0.55" stopColor={sunColor} stopOpacity="0.08" />
-          <stop offset="1" stopColor={sunColor} stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id={`${id}ground`} x2="0" y2="1">
-          <stop offset="0" stopColor={mix(horizonColor, ground, dark ? 0.8 : 0.62)} />
-          <stop offset="1" stopColor={ground} />
-        </linearGradient>
-        <linearGradient id={`${id}sea`} x2="0" y2="1">
-          <stop offset="0" stopColor={mix(mix(colors[1], horizonColor, 0.55), ground, dark ? 0.42 : 0.12)} />
-          <stop offset="0.45" stopColor={mix(colors[1], ground, dark ? 0.66 : 0.6)} />
-          <stop offset="1" stopColor={ground} />
-        </linearGradient>
-        {land.map((layer, index) => (
-          <linearGradient
-            key={layer.depth}
-            id={`${id}land${index}`}
-            gradientUnits="userSpaceOnUse"
-            x1="0"
-            x2="0"
-            y1={horizon - layer.top}
-            y2={horizon}
-          >
-            <stop offset="0" stopColor={layer === front ? ground : landColor(layer.depth)} />
-            {/* Mist gathers at the foot of each range. */}
-            <stop offset="1" stopColor={layer === front ? ground : mix(landColor(layer.depth), horizonColor, 0.32)} />
-          </linearGradient>
-        ))}
+        <PaintDefs id={id} paint={paint} horizon={horizon} sunColor={sunColor} land={land} />
         <clipPath id={`${id}below`}>
           {front ? <path d={front.path} /> : null}
           <rect y={horizon} width={width} height={depth} />
@@ -227,41 +183,30 @@ export function HorizonScene({
             </g>
           ) : null}
           {moonAt ? (
-            <g transform={`translate(${moonAt.x} ${moonAt.y})`} opacity={Math.min(1, night * 1.4)}>
-              <circle r={8 * scale * 6} fill={`url(#${id}glow)`} opacity="0.3" />
-              <circle r={8 * scale} fill="#fff" opacity="0.1" />
-              <path
-                d={moonPath(moon!.phase, 8 * scale)}
-                fill="#f1f0ea"
-                transform={moon!.south ? "rotate(180)" : undefined}
-              />
-            </g>
+            <MoonDisc
+              id={id}
+              x={moonAt.x}
+              y={moonAt.y}
+              radius={8 * scale}
+              phase={moon!.phase}
+              south={moon!.south}
+              opacity={Math.min(1, night * 1.4)}
+            />
           ) : null}
         </>
       )}
 
       {/* The path in the sky; the land covers what is behind it. */}
-      {bare ? null : <g clipPath={`url(#${id}above)`}>{line(skyInk)}</g>}
-      {sun && !plain ? (
-        <circle cx={sun.x} cy={sun.y} r={sunRadius} fill={sunColor} clipPath={`url(#${id}above)`} />
+      {bare || quiet ? null : <g clipPath={`url(#${id}above)`}>{line(skyInk)}</g>}
+      {sun && (!plain || quiet) ? (
+        <circle cx={sun.x} cy={sun.y} r={sunRadius} fill={plain ? tokens.accent : sunColor} clipPath={`url(#${id}above)`} />
       ) : null}
 
       {plain ? (
         <line x2={width} y1={horizon} y2={horizon} stroke={tokens.text} strokeOpacity="0.28" />
       ) : (
         <>
-          {land.map((layer, index) => (
-            <g key={layer.depth}>
-              <path d={layer.path} fill={`url(#${id}land${index})`} />
-              {layer.shade ? (
-                <path
-                  d={layer.shade}
-                  fill={mix(landColor(layer.depth), dark ? "#000000" : colors[1], dark ? 0.24 : 0.3)}
-                  opacity="0.75"
-                />
-              ) : null}
-            </g>
-          ))}
+          <LandShapes id={id} paint={paint} land={land} />
           <rect
             y={horizon}
             width={width}
@@ -285,7 +230,7 @@ export function HorizonScene({
         </>
       )}
 
-      {curve && !bare ? (
+      {curve && !bare && !quiet ? (
         <>
           <g clipPath={`url(#${id}below)`}>{line(tokens.text)}</g>
           {labels.map(({ key, place, dot, ...label }) => {
@@ -330,5 +275,3 @@ export function HorizonScene({
 }
 
 const LIGHT = "#ffffff";
-/** Dunes keep the colour of sand by day, whatever the sky does. */
-const SAND = "#c4a27a";

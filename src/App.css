@@ -14,14 +14,14 @@
   padding-right: max(1rem, env(safe-area-inset-right));
 }
 
-/* Today draws its own sky up to the edges of the screen. */
-.orbit-main-today {
+/* Today and Qibla draw their own sky up to the edges of the screen. */
+.orbit-main-sky {
   padding-top: 0;
   padding-left: 0;
   padding-right: 0;
 }
 
-/* Today's side margins, and the space above the first line for the status bar. */
+/* The side margins of those screens, and the space above the first line for the status bar. */
 .orbit-page {
   max-width: 88rem;
   margin-inline: auto;
@@ -45,7 +45,7 @@
     padding-bottom: 4rem;
   }
 
-  .orbit-main-today {
+  .orbit-main-sky {
     padding-top: 0;
   }
 

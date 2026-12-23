@@ -2,7 +2,8 @@
  * The Horizon: the sky, land and sun path at the top of Today. This file is the drawing's logic
  * (colours, curve, land shapes) without any React, so it can be tested on its own.
  */
-import { contrastRatio } from "./palettes";
+import { shortestAngleDelta } from "./math";
+import { contrastRatio, type PaletteTokens } from "./palettes";
 import { isValidTime, type PrayerKey } from "./schedule";
 import type { PrayerSet } from "./types";
 
@@ -107,6 +108,42 @@ const DARK_INK = "#05070b";
 export function inkOn(background: string): string {
   const white = contrastRatio(LIGHT_INK, background);
   return white >= 4.5 || white >= contrastRatio(DARK_INK, background) ? LIGHT_INK : DARK_INK;
+}
+
+/** Dunes keep the colour of sand by day, whatever the sky does. */
+const SAND = "#c4a27a";
+
+export type ScenePaint = {
+  colors: SkyColors;
+  dark: boolean;
+  /** The page's own background: the ground runs into it without an edge. */
+  ground: string;
+  /** The sky's colour at the horizon. */
+  haze: string;
+  /** Land at a depth (0 far, 1 near), and the side of it turned away from the light. */
+  land: (depth: number) => string;
+  shade: (depth: number) => string;
+};
+
+/** The colours of a horizon drawing. Far land fades into the air: sand keeps its warmth, rock turns blue. */
+export function scenePaint(style: HorizonKey, tokens: PaletteTokens, dark: boolean, sky: SkyState): ScenePaint {
+  const { colors, night } = sky;
+  const ground = tokens.bg;
+  const haze = colors[3];
+  const far =
+    style === "dunes" ? mix(mix(colors[2], haze, 0.6), SAND, 0.5 * (1 - night)) : mix(colors[2], haze, 0.34);
+  const near = style === "dunes" ? ground : mix(colors[0], ground, dark ? 0.45 : 0.3);
+  const land = (depth: number) => mix(far, near, dark ? 0.06 + depth * 0.8 : depth * 0.7);
+  const shade = (depth: number) => mix(land(depth), dark ? "#000000" : colors[1], dark ? 0.24 : 0.3);
+  return { colors, dark, ground, haze, land, shade };
+}
+
+/** The lit part of the moon, on a disc of radius r around (0, 0). */
+export function moonPath(phase: number, r: number) {
+  const k = Math.cos(2 * Math.PI * phase);
+  const waxing = phase < 0.5;
+  const terminator = waxing === k > 0 ? 0 : 1;
+  return `M0 ${-r}A${r} ${r} 0 0 ${waxing ? 1 : 0} 0 ${r}A${(Math.abs(k) * r).toFixed(2)} ${r} 0 0 ${terminator} 0 ${-r}Z`;
 }
 
 /* ---------- The sun's path ---------- */
@@ -233,6 +270,17 @@ function ridgeHeight(x: number, seed: number) {
   return height;
 }
 
+function landFrom(depth: number, edge: Array<[number, number]>, horizon: number): LandLayer {
+  return {
+    depth,
+    edge,
+    top: Math.max(...edge.map(([, height]) => height)),
+    path: `M${edge[0][0]} ${horizon + 1}${edge
+      .map(([x, height]) => `L${x.toFixed(1)} ${(horizon - height).toFixed(1)}`)
+      .join("")}L${edge[edge.length - 1][0]} ${horizon + 1}Z`,
+  };
+}
+
 function mountains(width: number, horizon: number, scale: number): LandLayer[] {
   const layers = [
     { depth: 0.1, base: 26, rise: 40, spread: 190, seed: 21 },
@@ -248,14 +296,11 @@ function mountains(width: number, horizon: number, scale: number): LandLayer[] {
       const height = Math.min(1.15, Math.max(0, (ridgeHeight(x / (spread * scale), seed) - 0.42) / 0.5));
       points.push((base + rise * height ** 1.35) * scale);
     }
-    return {
+    return landFrom(
       depth,
-      top: Math.max(...points),
-      edge: points.map((height, index): [number, number] => [index * step, height]),
-      path: `M0 ${horizon + 1}${points
-        .map((height, index) => `L${(index * step).toFixed(1)} ${(horizon - height).toFixed(1)}`)
-        .join("")}L${width + step} ${horizon + 1}Z`,
-    };
+      points.map((height, index): [number, number] => [index * step, height]),
+      horizon,
+    );
   });
 }
 
@@ -301,10 +346,10 @@ function dunes(width: number, horizon: number, scale: number): LandLayer[] {
   return [
     dune(
       0.16,
-      [0, 26],
+      [0, 29],
       [
         [
-          [0.2, 27],
+          [0.2, 29],
           [0.44, 45],
           [0.6, 48],
         ],
@@ -341,8 +386,8 @@ function dunes(width: number, horizon: number, scale: number): LandLayer[] {
         ],
         [
           [0.84, 18],
-          [0.94, 23],
-          [1, 26],
+          [0.92, 28],
+          [1, 30],
         ],
       ],
       {
@@ -358,7 +403,7 @@ function dunes(width: number, horizon: number, scale: number): LandLayer[] {
     ),
     dune(
       1,
-      [0, 19],
+      [0, 18],
       [
         [
           [0.25, 17],
@@ -394,6 +439,51 @@ export function getLand(style: HorizonKey, width: number, horizon: number, scale
   if (style === "dunes") return dunes(width, horizon, scale);
   return [];
 }
+
+/**
+ * The land all the way around you, `width` px for the full circle: its right edge continues at its
+ * left edge, so it can turn with the compass without a seam. Each copy reaches 1px over the next, or
+ * a hairline of sky would show between them.
+ */
+export function getLandRing(style: HorizonKey, width: number, horizon: number, scale = 1): LandLayer[] {
+  // The dunes already start and end at the same height.
+  if (style !== "mountains") return getLand(style, width + 1, horizon, scale);
+  const overlap = width * 0.12;
+  return getLand(style, width + overlap, horizon, scale).map((layer) => {
+    const inside = layer.edge.filter(([x]) => x < width);
+    const edge = inside.map(([x, height]): [number, number] => {
+      if (x >= overlap) return [x, height];
+      const part = x / overlap;
+      const ease = part * part * (3 - 2 * part);
+      return [x, height * ease + landHeightAt([layer], x + width) * (1 - ease)];
+    });
+    return landFrom(layer.depth, [...edge, [width + 1, edge[0][1]]], horizon);
+  });
+}
+
+/* ---------- Looking around (Qibla) ---------- */
+
+export type Outlook = {
+  width: number;
+  /** The compass direction in the middle of the drawing, and how many degrees fit across it. */
+  center: number;
+  span: number;
+};
+
+/** Where a compass direction falls across the drawing (outside it when it is out of view). */
+export const bearingX = (bearing: number, { width, center, span }: Outlook) =>
+  width / 2 + (shortestAngleDelta(center, bearing) * width) / span;
+
+/**
+ * How high above the horizon line to draw something `altitude` degrees up. Low altitudes get more
+ * room, and it always stands clear of the land in front of it.
+ */
+export function altitudeHeight(altitude: number, up: number, landHeight: number) {
+  const part = Math.max(0, Math.min(90, altitude)) / 90;
+  return landHeight + Math.max(0, up - landHeight) * part ** 0.65;
+}
+
+/* ---------- Details ---------- */
 
 /** Light on the water below the sun or moon: small dashes that spread out and fade towards you. */
 export function getGlitter(depth: number, scale = 1) {

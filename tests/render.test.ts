@@ -3,6 +3,7 @@
 import { createElement as h, type ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 
+import type { FardKey } from "../src/lib/orbit/schedule";
 import type { HorizonKey } from "../src/lib/orbit/horizon";
 
 (globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "test";
@@ -14,6 +15,8 @@ const { locationPresets, calculationMethods, getMethodDetails } = await import("
 const { paletteFor } = await import("../src/lib/orbit/palettes");
 const { HORIZONS } = await import("../src/lib/orbit/horizon");
 const { TodayView } = await import("../src/components/orbit/TodayView");
+const { PrayersView } = await import("../src/components/orbit/PrayersView");
+const { QiblaView } = await import("../src/components/orbit/QiblaView");
 const { MonthView } = await import("../src/components/orbit/MonthView");
 const { PracticeView } = await import("../src/components/orbit/PracticeView");
 const { SettingsView } = await import("../src/components/orbit/SettingsView");
@@ -54,6 +57,15 @@ const tracker = {
   setQuality: noop,
   getSunnah: () => [],
   toggleSunnah: noop,
+  onOpen: noop,
+};
+// A tracker with every kind of day in it: full, partly prayed, late, in congregation and empty.
+const busyTracker = {
+  ...tracker,
+  getDone: (day: Date) => (["fajr", "dhuhr", "asr", "maghrib", "isha"] as const).slice(0, day.getDate() % 6) as FardKey[],
+  getQuality: (_day: Date, prayer: FardKey) => (prayer === "dhuhr" ? ("late" as const) : prayer === "asr" ? ("jamaah" as const) : ("ontime" as const)),
+  getSunnah: () => ["witr" as const],
+  alerts: { isOn: () => false, turnOn: noop },
 };
 
 const look = (style: string, dark = true) => ({ style: style as HorizonKey, dark, tokens: paletteFor(settings.palette)[dark ? "dark" : "light"] });
@@ -83,6 +95,32 @@ const todayProps = () => ({
   tracker,
 });
 
+const prayersProps = () => ({
+  look: look("clear"),
+  tracker: busyTracker,
+  calc,
+  timeZone: place.timeZone,
+  latitude: place.latitude,
+  longitude: place.longitude,
+  locationLabel: place.label,
+  hijriMethod: settings.hijriMethod,
+  hijriAdjustment: settings.hijriAdjustment,
+  onBack: noop,
+  onOpenQada: noop,
+});
+const qiblaProps = () => ({
+  look: look("clear"),
+  calc,
+  latitude: place.latitude,
+  longitude: place.longitude,
+  timeZone: place.timeZone,
+  locationLabel: place.label,
+  hour12: false,
+  places: [],
+  onRemovePlace: noop,
+  onOpenMosques: noop,
+});
+
 const screens = (): Array<[string, ReactElement, RegExp?]> => [
   [
     "Today",
@@ -92,6 +130,17 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ...HORIZONS.flatMap(({ key }) =>
     [true, false].map((dark): [string, ReactElement] => [`Today, ${key} ${dark ? "dark" : "light"}`, h(TodayView, { ...todayProps(), look: look(key, dark) })])
   ),
+  ...HORIZONS.flatMap(({ key }) =>
+    [true, false].flatMap((dark): Array<[string, ReactElement]> => [
+      [`Your prayers, ${key} ${dark ? "dark" : "light"}`, h(PrayersView, { ...prayersProps(), look: look(key, dark) })],
+      [`Qibla, ${key} ${dark ? "dark" : "light"}`, h(QiblaView, { ...qiblaProps(), look: look(key, dark) })],
+    ])
+  ),
+  ["Your prayers, nothing marked", h(PrayersView, { ...prayersProps(), tracker })],
+  // Right by the Kaʿbah, in the far north (no sunset in summer) and just east of the date line.
+  ["Qibla, Makkah", h(QiblaView, { ...qiblaProps(), latitude: 21.42, longitude: 39.83 })],
+  ["Qibla, Longyearbyen", h(QiblaView, { ...qiblaProps(), latitude: 78.22, longitude: 15.65 })],
+  ["Qibla, Fiji", h(QiblaView, { ...qiblaProps(), latitude: -17.7, longitude: 178.1 })],
   [
     "Today, everything on (Cape Town)",
     h(TodayView, {
@@ -177,6 +226,8 @@ for (const [name, element] of screens()) renders(`${name} (Arabic)`, element);
   };
   const arabicScreens: Array<[string, ReactElement]> = [
     ["Today", h(TodayView, todayProps())],
+    ["Your prayers", h(PrayersView, prayersProps())],
+    ["Qibla", h(QiblaView, qiblaProps())],
     ["Adhkār", h(PracticeView, { section: "adhkar", onSectionChange: noop, adhkarSession: "morning" })],
     ["Tasbīḥ", h(PracticeView, { section: "tasbih", onSectionChange: noop, adhkarSession: "morning" })],
     ["Qaḍāʾ", h(PracticeView, { section: "qada", onSectionChange: noop, adhkarSession: "morning" })],

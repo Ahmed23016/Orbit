@@ -6,7 +6,7 @@ import type { AdhkarSession } from "@/lib/orbit/adhkar";
 import { t } from "@/lib/i18n";
 import { appToday } from "@/lib/orbit/time";
 import { lazy, Suspense } from "react";
-import type { ToolsContext } from "@/components/orbit/Tools";
+import type { ToolKey, ToolsContext } from "@/components/orbit/Tools";
 
 const DuaList = lazy(() => import("@/components/orbit/Knowledge").then((m) => ({ default: m.DuaList })));
 const ToolsHub = lazy(() => import("@/components/orbit/Tools").then((m) => ({ default: m.ToolsHub })));
@@ -28,6 +28,7 @@ export function PracticeView({
   onSectionChange,
   adhkarSession,
   tools,
+  initialTool,
   simple = false,
   tasbihStart,
 }: {
@@ -35,6 +36,8 @@ export function PracticeView({
   onSectionChange: (section: PracticeSection) => void;
   adhkarSession: AdhkarSession;
   tools?: ToolsContext;
+  /** Opens this tool in More straight away. */
+  initialTool?: ToolKey | null;
   /** Simple mode hides the tools hub. */
   simple?: boolean;
   /** Changes when Today starts the after-prayer sequence, so it begins from the first step. */
@@ -65,7 +68,7 @@ export function PracticeView({
       <Suspense fallback={null}>
         {section === "duas" ? <DuaList /> : null}
         {section === "names" ? <NamesList today={appToday()} /> : null}
-        {section === "more" && tools ? <ToolsHub {...tools} /> : null}
+        {section === "more" && tools ? <ToolsHub {...tools} initialTool={initialTool} /> : null}
       </Suspense>
       {section === "qada" ? <QadaCounter hijriMethod={tools?.settings.hijriMethod} hijriAdjustment={tools?.settings.hijriAdjustment} /> : null}
     </div>

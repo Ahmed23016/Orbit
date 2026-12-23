@@ -5,7 +5,8 @@ import { DayBanners } from "@/components/orbit/DayBanners";
 import { DayInsights } from "@/components/orbit/DayInsights";
 import { DayPrayers } from "@/components/orbit/DayPrayers";
 import { HorizonHero, type HorizonLook } from "@/components/orbit/HorizonHero";
-import { PrayerTracker } from "@/components/orbit/PrayerTracker";
+import type { TrackerActions } from "@/components/orbit/PrayersView";
+import { WeekDots } from "@/components/orbit/WeekDots";
 import { useNextOccasion } from "@/hooks/orbit/useNextOccasion";
 import { useNow } from "@/hooks/orbit/useNow";
 import { getPrayerWindows, getTravelInfo } from "@/lib/orbit/insights";
@@ -26,8 +27,7 @@ import type { JamaahSettings, JumuahSettings, RamadanSettings, TravelSettings } 
 import { formatClock, formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey, MadhabKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
-import { isRtl, t, tn } from "@/lib/i18n";
-import type { PrayerQuality, SunnahKey } from "@/lib/orbit/trackerStats";
+import { t, tn } from "@/lib/i18n";
 import { vibrate } from "@/hooks/orbit/useStoredState";
 import { Tip, WhatsNew } from "@/components/orbit/Tip";
 
@@ -84,16 +84,10 @@ type TodayViewProps = {
   showWhatsNew: boolean;
   /** Pull down at the top of Today: re-locate or refresh times and alerts. */
   onRefresh?: () => void;
-  tracker: {
+  tracker: TrackerActions & {
     enabled: boolean;
-    getDone: (day: Date) => FardKey[];
-    toggle: (day: Date, prayer: FardKey) => void;
-    getQuality: (day: Date, prayer: FardKey) => PrayerQuality;
-    setQuality: (day: Date, prayer: FardKey, quality: PrayerQuality) => void;
-    getSunnah: (day: Date) => SunnahKey[];
-    toggleSunnah: (day: Date, sunnah: SunnahKey) => void;
-    simple?: boolean;
-    alerts?: { isOn: (prayer: FardKey) => boolean; turnOn: (prayer: FardKey) => void };
+    /** Opens "Your prayers": the week, the last months and the statistics. */
+    onOpen: () => void;
   };
 };
 
@@ -385,34 +379,17 @@ export function TodayView({
               <h2 id="today-week" className="text-[1.375rem] font-medium tracking-tight">
                 {t("This week")}
               </h2>
-              <ul className="mt-3 grid max-w-72 grid-cols-7">
-                {week.map((onDay) => {
-                  const done = tracker.getDone(onDay);
-                  const weekday = formatDay(onDay, { weekday: "short" });
-                  return (
-                    <li
-                      key={dayKey(onDay)}
-                      className="grid justify-items-center gap-[0.4375rem]"
-                      aria-label={`${weekday}: ${t("{n} of {total} prayed", { n: done.length, total: FARD_KEYS.length })}`}
-                    >
-                      {/* Fajr at the bottom, Isha at the top: the day fills upwards. */}
-                      {[...FARD_KEYS].reverse().map((key) => (
-                        <span
-                          key={key}
-                          className={cn(
-                            "h-2 w-2 rounded-full",
-                            done.includes(key) ? "bg-o-accent" : "border border-o-faint/70",
-                          )}
-                        />
-                      ))}
-                      <span className="mt-1 text-[0.8125rem] text-o-muted" aria-hidden="true">
-                        {/* Arabic has no short weekday names; its one-letter ones fit. */}
-                        {isRtl() ? formatDay(onDay, { weekday: "narrow" }) : weekday}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+              <button
+                type="button"
+                onClick={tracker.onOpen}
+                className="-mx-3 mt-1 block w-full max-w-80 rounded-xl px-3 pt-2 pb-2 text-start outline-none transition hover:bg-o-surface-2/60 focus-visible:ring-2 focus-visible:ring-o-accent"
+              >
+                <WeekDots week={week} getDone={tracker.getDone} />
+                <span className="mt-3 flex items-center gap-1 text-[0.9375rem] text-o-muted">
+                  {t("See your prayers")}
+                  <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+                </span>
+              </button>
             </section>
           ) : null}
 
@@ -422,7 +399,8 @@ export function TodayView({
               <p className="mt-2 text-[0.9375rem] leading-relaxed">
                 {t(nextEvent.name)}
                 <span className="block text-o-muted">
-                  {nextEvent.hijri.day} {nextEvent.hijri.monthName},{" "}
+                  {nextEvent.hijri.day} {nextEvent.hijri.monthName}
+                  {t(", ")}
                   {tn("in {n} day", "in {n} days", nextEvent.daysAway + 1)}
                 </span>
               </p>
@@ -464,7 +442,7 @@ export function TodayView({
 
         <WhatsNew version={__APP_VERSION__} show={showWhatsNew} />
 
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_1.25fr] lg:grid-rows-[auto_1fr] lg:gap-x-16 lg:gap-y-8">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_1.25fr] lg:gap-16">
           <div className="grid grid-cols-1 gap-4">
             <section aria-labelledby="today-times">
               <h2
@@ -496,13 +474,30 @@ export function TodayView({
               />
             </section>
 
+            {tracker.enabled ? (
+              <button
+                type="button"
+                onClick={tracker.onOpen}
+                className="my-1 flex min-h-[4.75rem] w-full items-center gap-4 border-y border-o-line py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70 lg:hidden"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[1.0625rem] font-medium">{t("Your prayers")}</span>
+                  <span className="block text-sm text-o-muted tabular-nums">
+                    {week.reduce((sum, onDay) => sum + tracker.getDone(onDay).length, 0)} {t("of 35 this week")}
+                  </span>
+                </span>
+                <WeekDots small week={week} getDone={tracker.getDone} />
+                <ChevronRight className="h-4 w-4 shrink-0 text-o-muted rtl:rotate-180" />
+              </button>
+            ) : null}
+
             <Tip id="prayer-details" text={t("Tap a prayer to see its rakʿahs, its time and its virtue.")} />
             {onNextPlace ? (
               <Tip id="hold-location" text={t("Hold the place name at the top to switch between your saved places.")} />
             ) : null}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="grid grid-cols-1 gap-4">
             <DayBanners
               now={now}
               today={today}
@@ -522,30 +517,6 @@ export function TodayView({
               onOpenSky={() => setSkyOpen(true)}
             />
 
-            {tracker.enabled ? (
-              <PrayerTracker
-                key={dayKey(prayerDay)}
-                now={now}
-                today={today}
-                prayerDay={prayerDay}
-                calc={calc}
-                timeZone={timeZone}
-                hour12={hour12}
-                getDone={tracker.getDone}
-                toggle={tracker.toggle}
-                getQuality={tracker.getQuality}
-                setQuality={tracker.setQuality}
-                getSunnah={tracker.getSunnah}
-                toggleSunnah={tracker.toggleSunnah}
-                simple={tracker.simple}
-                alerts={tracker.alerts}
-                hijriMethod={hijriMethod}
-                hijriAdjustment={hijriAdjustment}
-              />
-            ) : null}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4">
             {cards.reminder ? (
               <Suspense fallback={null}>
                 <DailyReminderCard day={today} onOpenNames={onOpenNames} />

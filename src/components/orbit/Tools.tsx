@@ -36,7 +36,7 @@ export type ToolsContext = {
   ishaAngle: number;
 };
 
-type ToolKey = "zakat" | "eclipses" | "mosques" | "flight";
+export type ToolKey = "zakat" | "eclipses" | "mosques" | "flight";
 
 const TOOLS: Array<{ key: ToolKey; title: string; hint: string; icon: typeof Coins }> = [
   { key: "zakat", title: "Zakāt", hint: "Calculator and your zakāt year", icon: Coins },
@@ -49,8 +49,8 @@ const inputClass =
   "h-10 w-full rounded-xl bg-o-surface-2 px-3 text-sm text-o-text tabular-nums outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent";
 
 /** Worship → More: a grid of tools, each opening in place with a Back button. */
-export function ToolsHub(ctx: ToolsContext) {
-  const [open, setOpen] = useState<ToolKey | null>(null);
+export function ToolsHub({ initialTool = null, ...ctx }: ToolsContext & { initialTool?: ToolKey | null }) {
+  const [open, setOpen] = useState<ToolKey | null>(initialTool);
   if (open) {
     const tool = TOOLS.find((item) => item.key === open)!;
     return (
