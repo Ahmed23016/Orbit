@@ -29,12 +29,15 @@ export function PalettePicker({
   value,
   onChange,
   compact = false,
+  dark,
 }: {
   value: PaletteKey;
   onChange: (palette: PaletteKey) => void;
   compact?: boolean;
+  /** The theme showing now; without it, the one on the page. */
+  dark?: boolean;
 }) {
-  const mode = currentMode();
+  const mode = dark === undefined ? currentMode() : dark ? "dark" : "light";
   if (compact) {
     return (
       <div>

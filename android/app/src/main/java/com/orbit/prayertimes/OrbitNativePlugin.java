@@ -6,11 +6,22 @@ import android.app.PendingIntent;
 import android.os.Build;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.provider.Settings;
+import android.view.View;
+import android.view.Window;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.ColorUtils;
+import androidx.core.view.WindowCompat;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -33,6 +44,60 @@ public class OrbitNativePlugin extends Plugin {
     @Override
     public void load() {
         instance = this;
+    }
+
+    /**
+     * Paints the strips behind the status and navigation bars. Android 15 and up ignores the window's own
+     * bar colours, and there an older web view (before 140) stops short of the bars, so the strips would
+     * stay white. With a newer web view the page itself reaches behind them and covers this.
+     */
+    @PluginMethod
+    public void setBarColors(PluginCall call) {
+        final int top;
+        final int bottom;
+        try {
+            top = Color.parseColor(call.getString("top", ""));
+            bottom = Color.parseColor(call.getString("bottom", ""));
+        } catch (IllegalArgumentException error) {
+            call.reject("Not a colour");
+            return;
+        }
+        getBridge().executeOnMainThread(() -> {
+            ((View) getBridge().getWebView().getParent()).setBackground(new BarStrips(top, bottom));
+            Window window = getActivity().getWindow();
+            WindowCompat.getInsetsController(window, window.getDecorView())
+                .setAppearanceLightNavigationBars(ColorUtils.calculateLuminance(bottom) > 0.5);
+            call.resolve();
+        });
+    }
+
+    /** One colour for the upper half and one for the lower; the web view covers everything between the bars. */
+    private static class BarStrips extends Drawable {
+        private final Paint top = new Paint();
+        private final Paint bottom = new Paint();
+
+        BarStrips(int topColor, int bottomColor) {
+            top.setColor(topColor);
+            bottom.setColor(bottomColor);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect area = getBounds();
+            canvas.drawRect(area.left, area.top, area.right, area.exactCenterY(), top);
+            canvas.drawRect(area.left, area.exactCenterY(), area.right, area.bottom, bottom);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {}
+
+        @Override
+        public void setColorFilter(ColorFilter filter) {}
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.OPAQUE;
+        }
     }
 
     /** While the tasbīḥ counter is open: volume keys count (up) and undo (down). */

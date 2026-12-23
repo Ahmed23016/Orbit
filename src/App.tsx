@@ -204,7 +204,7 @@ export default function App() {
   const [skyAtTop, setSkyAtTop] = useState(false);
   const skyNow = useNow(60000);
   const skyTop =
-    !skyAtTop || horizon === "plain" ? null : tab === "calendar" ? YEAR_NIGHT : skyAt(skyNow, calc(getDateInTimeZone(skyNow, coords.timeZone))).colors[0];
+    !skyAtTop || !settings.onboarded || horizon === "plain" ? null : tab === "calendar" ? YEAR_NIGHT : skyAt(skyNow, calc(getDateInTimeZone(skyNow, coords.timeZone))).colors[0];
 
   useEffect(() => {
     const root = document.documentElement;
@@ -213,8 +213,8 @@ export default function App() {
     const tokens = applyPalette(settings.palette, resolvedTheme);
     // Over the sky the status bar takes the sky's colour, with white icons.
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", skyTop ?? tokens.bg);
-    applyNativeTheme(skyTop ? "dark" : resolvedTheme, skyTop ?? tokens.bg);
-  }, [resolvedTheme, settings.palette, skyTop]);
+    applyNativeTheme(skyTop ? "dark" : resolvedTheme, skyTop ?? tokens.bg, settings.onboarded ? tokens.surface : tokens.bg);
+  }, [resolvedTheme, settings.palette, settings.onboarded, skyTop]);
 
   // Text size: everything is sized in rem, so the root font size scales the whole interface.
   useEffect(() => {

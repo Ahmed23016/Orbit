@@ -91,7 +91,7 @@ export function Onboarding({
               {t("Orbit gives you accurate prayer times, the Qibla and the Hijri calendar, with a live sky that shows where the day is. A few quick choices and you're set.")}
             </p>
             <Segmented
-              className="mt-6"
+              className="mt-6 shrink-0"
               value={settings.language}
               onChange={(language) => onUpdate({ language })}
               options={[
@@ -105,7 +105,7 @@ export function Onboarding({
             </div>
             <div className="mt-4 text-xs tracking-[0.12em] text-o-faint uppercase">{t("How much do you want to see?")}</div>
             <Segmented
-              className="mt-2"
+              className="mt-2 shrink-0"
               value={settings.simpleMode ? "simple" : "full"}
               onChange={(value) =>
                 onUpdate({
@@ -211,7 +211,7 @@ export function Onboarding({
             </div>
             <div className="mt-6 text-xs tracking-[0.12em] text-o-faint uppercase">{t("Asr")}</div>
             <Segmented
-              className="mt-2"
+              className="mt-2 shrink-0"
               value={settings.madhab}
               onChange={(value) => onUpdate({ madhab: value })}
               options={[

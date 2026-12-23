@@ -5,6 +5,8 @@ import { Haptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { StatusBar, Style } from "@capacitor/status-bar";
 
+import { setBarColors } from "@/services/nativeBridge";
+
 const isNative = () => Capacitor.isNativePlatform();
 
 /* ---------- Back button ---------- */
@@ -89,13 +91,15 @@ export function haptic(pattern: number | number[]) {
 
 /* ---------- Status bar & splash ---------- */
 
-export function applyNativeTheme(theme: "dark" | "light", background = theme === "dark" ? "#0b0d12" : "#f5f4f0") {
+export function applyNativeTheme(theme: "dark" | "light", background: string, bottom: string) {
   if (!isNative()) return;
   // Style.Dark = light text for a dark background.
   void StatusBar.setStyle({ style: theme === "dark" ? Style.Dark : Style.Light }).catch(() => {});
   if (Capacitor.getPlatform() === "android") {
     // The status bar takes the palette's background, so it blends into the app.
     void StatusBar.setBackgroundColor({ color: background }).catch(() => {});
+    // Android 15 and up ignores that; there the app paints the strips itself.
+    setBarColors(background, bottom);
   }
 }
 

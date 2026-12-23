@@ -25,6 +25,7 @@ type OrbitNativePlugin = {
   cancelSilent(): Promise<void>;
   showCountdown(options: { title: string; body: string; at: number; channelName?: string }): Promise<void>;
   hideCountdown(): Promise<void>;
+  setBarColors(options: { top: string; bottom: string }): Promise<void>;
   setVolumeKeys(options: { enabled: boolean }): Promise<void>;
   openWallpaperPicker(): Promise<void>;
   addListener(event: "volumeKey", handler: (data: { direction: "up" | "down" }) => void): Promise<PluginListenerHandle>;
@@ -227,4 +228,9 @@ export async function openSkyWallpaper() {
   } catch (error) {
     logError("wallpaper", error);
   }
+}
+
+/** Android: colours the strips behind the status and navigation bars, where the page doesn't reach them. */
+export function setBarColors(top: string, bottom: string) {
+  void OrbitNative.setBarColors({ top, bottom }).catch(() => {});
 }

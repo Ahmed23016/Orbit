@@ -31,10 +31,8 @@ export function useSkyAtTop(ref: RefObject<HTMLElement | null>, onSkyAtTop?: (at
       rootMargin: "0px 0px -92% 0px",
     });
     observer.observe(element);
-    return () => {
-      observer.disconnect();
-      onSkyAtTop(false);
-    };
+    // The next screen reports its own sky. Saying "no sky" in between would flash the status bar's icons.
+    return () => observer.disconnect();
   }, [ref, onSkyAtTop]);
 }
 

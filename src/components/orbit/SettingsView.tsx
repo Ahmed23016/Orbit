@@ -868,7 +868,7 @@ export function SettingsView({
                       dark={look.dark}
                       onChange={(horizon) => onUpdate({ horizon })}
                     />
-                    <PalettePicker value={settings.palette} onChange={(palette) => onUpdate({ palette })} />
+                    <PalettePicker dark={look.dark} value={settings.palette} onChange={(palette) => onUpdate({ palette })} />
                     <Row label={t("Text size")}>
                       <Segmented
                         value={settings.textSize}
