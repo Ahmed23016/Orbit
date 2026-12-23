@@ -19,7 +19,7 @@ type DayPrayersProps = {
   /** Leave out when a row has nothing to open. */
   onSelect?: (key: PrayerKey) => void;
   /** Leave out to hide the ticks. */
-  prayed?: { done: FardKey[]; onToggle: (key: FardKey) => void };
+  prayed?: { done: FardKey[]; paused?: FardKey[]; onToggle: (key: FardKey) => void };
 };
 
 /** The day's times as a quiet list: tap a name for its details, tap the circle to mark it prayed. */
@@ -68,12 +68,14 @@ export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, on
                 <button
                   type="button"
                   aria-pressed={done}
-                  aria-label={t("{prayer} prayed", { prayer: name })}
+                  aria-label={`${t("{prayer} prayed", { prayer: name })}${!done && prayed.paused?.includes(key) ? `${t(", ")}${t("paused")}` : ""}`}
                   onClick={() => prayed.onToggle(key)}
                   className="-me-3 grid h-12 w-12 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:scale-90"
                 >
                   {done ? (
                     <Check className="orbit-pop h-[1.125rem] w-[1.125rem] text-o-accent" strokeWidth={2.2} />
+                  ) : prayed.paused?.includes(key) ? (
+                    <span className="h-0.5 w-3 rounded-full bg-o-faint" />
                   ) : (
                     <span className="h-4 w-4 rounded-full border-[1.5px] border-o-faint" />
                   )}

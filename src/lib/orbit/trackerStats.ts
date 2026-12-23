@@ -45,9 +45,14 @@ export type TrackerStats = {
   sunnahWeek: number;
 };
 
-const runBack = (from: Date, test: (day: Date) => boolean, limit: number) => {
+/** Counts days back while `test` holds; days it answers "skip" (a pause) neither count nor break it. */
+const runBack = (from: Date, test: (day: Date) => boolean | "skip", limit: number) => {
   let count = 0;
-  for (let index = 0; index < limit && test(shiftDay(from, -index)); index += 1) count += 1;
+  for (let index = 0; index < limit; index += 1) {
+    const result = test(shiftDay(from, -index));
+    if (!result) break;
+    if (result !== "skip") count += 1;
+  }
   return count;
 };
 
@@ -64,22 +69,39 @@ export function getTrackerStats(
     heatmapDays = 84,
     getQuality = () => "ontime",
     getSunnah = () => [],
+    getPaused = () => [],
   }: {
     periodDays?: number;
     historyDays?: number;
     heatmapDays?: number;
     getQuality?: (day: Date, prayer: FardKey) => PrayerQuality;
     getSunnah?: (day: Date) => readonly string[];
+    /** Prayers in a pause: not expected, so they don't count against anyone. */
+    getPaused?: (day: Date) => FardKey[];
   } = {}
 ): TrackerStats {
   const count = (day: Date) => getDone(day).length;
-  const isFull = (day: Date) => count(day) >= FARD_KEYS.length;
+  /** Paused prayers of a day that weren't prayed anyway. */
+  const excused = (day: Date) => {
+    const paused = getPaused(day);
+    if (paused.length === 0) return paused;
+    const done = getDone(day);
+    return paused.filter((prayer) => !done.includes(prayer));
+  };
+  const isFull = (day: Date): boolean | "skip" => {
+    const free = excused(day).length;
+    return free === FARD_KEYS.length ? "skip" : count(day) + free >= FARD_KEYS.length;
+  };
 
   // Streaks: today counts once it is complete; until then the streak runs to yesterday.
   const streakStart = isFull(today) ? today : shiftDay(today, -1);
   const currentStreak = runBack(streakStart, isFull, historyDays);
   const fajrStart = getDone(today).includes("fajr") ? today : shiftDay(today, -1);
-  const fajrStreak = runBack(fajrStart, (day) => getDone(day).includes("fajr"), historyDays);
+  const fajrStreak = runBack(
+    fajrStart,
+    (day) => getDone(day).includes("fajr") || (excused(day).includes("fajr") && "skip"),
+    historyDays
+  );
 
   let bestStreak = 0;
   let run = 0;
@@ -87,13 +109,15 @@ export function getTrackerStats(
   for (let index = historyDays - 1; index >= 0; index -= 1) {
     const day = shiftDay(today, -index);
     if (firstLogged < 0 && count(day) > 0) firstLogged = index;
-    run = isFull(day) ? run + 1 : 0;
+    const full = isFull(day);
+    if (full !== "skip") run = full ? run + 1 : 0;
     bestStreak = Math.max(bestStreak, run);
   }
 
   // Judge only the days since logging began.
   const days = firstLogged < 0 ? 0 : Math.min(periodDays, firstLogged + 1);
   const perPrayer = Object.fromEntries(FARD_KEYS.map((key) => [key, { done: 0, rate: 0 }])) as TrackerStats["perPrayer"];
+  const expected = Object.fromEntries(FARD_KEYS.map((key) => [key, days])) as Record<FardKey, number>;
   let prayed = 0;
   let fullDays = 0;
   let late = 0;
@@ -102,7 +126,9 @@ export function getTrackerStats(
     const day = shiftDay(today, -index);
     const done = getDone(day);
     prayed += done.length;
-    if (done.length >= FARD_KEYS.length) fullDays += 1;
+    const free = excused(day);
+    for (const key of free) expected[key] -= 1;
+    if (isFull(day) === true) fullDays += 1;
     for (const key of done) {
       perPrayer[key].done += 1;
       const quality = getQuality(day, key);
@@ -112,18 +138,17 @@ export function getTrackerStats(
   }
   let sunnahWeek = 0;
   for (let index = 0; index < 7; index += 1) sunnahWeek += getSunnah(shiftDay(today, -index)).length;
-  for (const key of FARD_KEYS) perPrayer[key].rate = days ? perPrayer[key].done / days : 0;
+  for (const key of FARD_KEYS) perPrayer[key].rate = expected[key] ? perPrayer[key].done / expected[key] : 0;
 
-  const sorted = [...FARD_KEYS].sort((a, b) => perPrayer[a].done - perPrayer[b].done);
-  const weakest =
-    days >= 3 && perPrayer[sorted[0]].done < perPrayer[sorted[1]].done ? sorted[0] : null;
+  const sorted = FARD_KEYS.filter((key) => expected[key] >= 3).sort((a, b) => perPrayer[a].rate - perPrayer[b].rate);
+  const weakest = sorted.length > 1 && perPrayer[sorted[0]].rate < perPrayer[sorted[1]].rate ? sorted[0] : null;
 
   const heatmap = Array.from({ length: heatmapDays }, (_, index) => {
     const day = shiftDay(today, index - heatmapDays + 1);
     return { day, count: count(day) };
   });
 
-  const possible = days * FARD_KEYS.length;
+  const possible = FARD_KEYS.reduce((sum, key) => sum + expected[key], 0);
   return {
     currentStreak,
     bestStreak,
@@ -173,7 +198,8 @@ export function summarizePeriod(
   days: Date[],
   getDone: (day: Date) => FardKey[],
   getQuality: (day: Date, prayer: FardKey) => PrayerQuality,
-  getSunnah: (day: Date) => SunnahKey[]
+  getSunnah: (day: Date) => SunnahKey[],
+  getPaused: (day: Date) => FardKey[] = () => []
 ): PeriodSummary {
   const summary: PeriodSummary = { days: days.length, loggedDays: 0, prayed: 0, fullDays: 0, jamaah: 0, late: 0, sunnah: 0 };
   for (const day of days) {
@@ -181,7 +207,8 @@ export function summarizePeriod(
     const sunnah = getSunnah(day).length;
     if (done.length || sunnah) summary.loggedDays += 1;
     summary.prayed += done.length;
-    if (done.length === FARD_KEYS.length) summary.fullDays += 1;
+    const free = getPaused(day).filter((prayer) => !done.includes(prayer)).length;
+    if (done.length > 0 && done.length + free >= FARD_KEYS.length) summary.fullDays += 1;
     for (const prayer of done) {
       const quality = getQuality(day, prayer);
       if (quality === "jamaah") summary.jamaah += 1;

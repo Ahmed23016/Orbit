@@ -46,7 +46,10 @@ export function CheckIn({
   const [answered, setAnswered] = useState<MissedSlot[]>([]);
   const [unfolded, setUnfolded] = useState(false);
 
-  const open = unmarkedPrayers(tracker.getDone, prayerDay, now, calc, qada.fromTracker, 2).filter(
+  const open = unmarkedPrayers(tracker.getDone, prayerDay, now, calc, qada.fromTracker, 2, {
+    getPaused: tracker.getPaused,
+    combining: tracker.combining,
+  }).filter(
     (slot) => !tracker.saidNo(slot.day, slot.prayer)
   );
   const keys = new Set(answered.map((slot) => slot.key));

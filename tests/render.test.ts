@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import type { FardKey } from "../src/lib/orbit/schedule";
 import type { HorizonKey } from "../src/lib/orbit/horizon";
 
-(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.3.0";
+(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.4.0";
 
 const { ensureLanguage, setLanguage } = await import("../src/lib/i18n");
 const { DEFAULT_SETTINGS } = await import("../src/lib/orbit/settings");
@@ -106,6 +106,11 @@ const tracker = {
   setQuality: noop,
   getSunnah: () => [],
   toggleSunnah: noop,
+  getPaused: () => [] as FardKey[],
+  pauses: [],
+  savePauses: noop,
+  resume: noop,
+  combining: false,
   onOpen: noop,
 };
 // A tracker with every kind of day in it: full, partly prayed, late, in congregation and empty.
@@ -188,6 +193,14 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
       [`Qibla, ${key} ${dark ? "dark" : "light"}`, h(QiblaView, { ...qiblaProps(), look: look(key, dark) })],
     ])
   ),
+  [
+    "Your prayers, paused",
+    h(PrayersView, {
+      ...prayersProps(),
+      tracker: { ...tracker, getPaused: () => ["fajr", "dhuhr", "asr", "maghrib", "isha"] as FardKey[], pauses: [{ from: { day: "2026-1-5", prayer: "asr" as const }, until: null }] },
+    }),
+    /Paused since/,
+  ],
   ["Your prayers, nothing marked", h(PrayersView, { ...prayersProps(), tracker })],
   // Right by the Kaʿbah, in the far north (no sunset in summer) and just east of the date line.
   ["Qibla, Makkah", h(QiblaView, { ...qiblaProps(), latitude: 21.42, longitude: 39.83 })],

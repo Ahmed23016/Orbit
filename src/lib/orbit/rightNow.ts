@@ -8,6 +8,9 @@ import { shiftDay, type PrayerCalculator } from "./schedule";
 import { getHijriParts } from "./time";
 import type { HijriMethodKey } from "./types";
 
+/** "fasted" is not a moment but a question about yesterday, put away the same way. */
+export type HiddenId = MomentId | "fasted";
+
 export type MomentId = "last-hour" | "fast" | "morning" | "evening" | "kahf";
 
 export type Moment = {
@@ -32,7 +35,7 @@ export type MomentInput = {
   done: MomentId[];
   /** Halfway through: this stays in front until it is finished. */
   begun?: MomentId[];
-  hidden: MomentId[];
+  hidden: HiddenId[];
 };
 
 const HOUR = 3600000;

@@ -235,6 +235,11 @@ export function TodayView({
   })();
   const currentDone = currentIsFard && doneToday.includes(current.key as FardKey);
   const week = Array.from({ length: 7 }, (_, index) => shiftDay(prayerDay, index - 6));
+  const pausedInWeek = week.reduce(
+    (sum, onDay) => sum + tracker.getPaused(onDay).filter((prayer) => !tracker.getDone(onDay).includes(prayer)).length,
+    0,
+  );
+  const paused = tracker.enabled && currentIsFard && !currentDone && tracker.getPaused(prayerDay).includes(current.key as FardKey);
 
   const placeButton = (
     <button
@@ -349,7 +354,11 @@ export function TodayView({
                     {currentStatus.text}
                   </span>
                 </h2>
-                {currentStatus.note ? (
+                {paused ? (
+                  <p className="mt-0.5 text-sm leading-relaxed text-o-muted lg:mt-1.5 lg:text-[0.9375rem]">
+                    {t("Your prayers are paused.")}
+                  </p>
+                ) : currentStatus.note ? (
                   <p className="mt-0.5 text-sm leading-relaxed text-o-muted lg:mt-1.5 lg:text-[0.9375rem]">
                     {currentStatus.note}
                   </p>
@@ -358,15 +367,15 @@ export function TodayView({
               {tracker.enabled && currentIsFard ? (
                 <button
                   type="button"
-                  onClick={() => tracker.toggle(prayerDay, current.key as FardKey)}
-                  aria-pressed={currentDone}
+                  onClick={() => (paused ? tracker.resume() : tracker.toggle(prayerDay, current.key as FardKey))}
+                  aria-pressed={paused ? undefined : currentDone}
                   className={cn(
                     "flex h-10 shrink-0 items-center gap-1.5 rounded-[0.625rem] px-4 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent focus-visible:ring-offset-2 focus-visible:ring-offset-o-bg active:scale-95 lg:mt-4",
-                    currentDone ? "bg-o-surface-2 text-o-text" : "bg-o-accent text-o-on-accent",
+                    currentDone || paused ? "bg-o-surface-2 text-o-text" : "bg-o-accent text-o-on-accent",
                   )}
                 >
                   {currentDone ? <Check className="orbit-pop h-4 w-4 text-o-accent" strokeWidth={2.4} /> : null}
-                  {currentDone ? t("Prayed") : t("Mark prayed")}
+                  {currentDone ? t("Prayed") : paused ? t("I pray again") : t("Mark prayed")}
                 </button>
               ) : null}
             </div>
@@ -382,7 +391,7 @@ export function TodayView({
                 onClick={tracker.onOpen}
                 className="-mx-3 mt-1 block w-full max-w-80 rounded-xl px-3 pt-2 pb-2 text-start outline-none transition hover:bg-o-surface-2/60 focus-visible:ring-2 focus-visible:ring-o-accent"
               >
-                <WeekDots week={week} getDone={tracker.getDone} />
+                <WeekDots week={week} getDone={tracker.getDone} getPaused={tracker.getPaused} />
                 <span className="mt-3 flex items-center gap-1 text-[0.9375rem] text-o-muted">
                   {t("See your prayers")}
                   <ChevronRight className="h-4 w-4 rtl:rotate-180" />
@@ -419,6 +428,7 @@ export function TodayView({
           jumuah={jumuah.enabled}
           weeklyFasts={weeklyFasts}
           tracker={tracker}
+          paused={paused}
           afterPrayer={afterPrayer}
           onDismissAfterPrayer={onDismissAfterPrayer}
           onStartTasbih={onStartTasbih}
@@ -465,7 +475,7 @@ export function TodayView({
                 onSelect={setSheet}
                 prayed={
                   tracker.enabled && !rolledOver
-                    ? { done: tracker.getDone(day), onToggle: (key) => tracker.toggle(day, key) }
+                    ? { done: tracker.getDone(day), paused: tracker.getPaused(day), onToggle: (key) => tracker.toggle(day, key) }
                     : undefined
                 }
               />
@@ -480,10 +490,11 @@ export function TodayView({
                 <span className="min-w-0 flex-1">
                   <span className="block text-[1.0625rem] font-medium">{t("Your prayers")}</span>
                   <span className="block text-sm text-o-muted tabular-nums">
-                    {week.reduce((sum, onDay) => sum + tracker.getDone(onDay).length, 0)} {t("of 35 this week")}
+                    {week.reduce((sum, onDay) => sum + tracker.getDone(onDay).length, 0)}{" "}
+                    {pausedInWeek ? t("of {total}, the rest paused", { total: 35 - pausedInWeek }) : t("of 35 this week")}
                   </span>
                 </span>
-                <WeekDots small week={week} getDone={tracker.getDone} />
+                <WeekDots small week={week} getDone={tracker.getDone} getPaused={tracker.getPaused} />
                 <ChevronRight className="h-4 w-4 shrink-0 text-o-muted rtl:rotate-180" />
               </button>
             ) : null}
@@ -512,6 +523,7 @@ export function TodayView({
               lookUp={cards.lookUp === true}
               qiblaSun={qiblaSun}
               onOpenSky={() => setSkyOpen(true)}
+              getPaused={tracker.getPaused}
             />
 
             {cards.reminder ? (

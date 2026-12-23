@@ -37,6 +37,7 @@ const IN_USE_DAYS = 3;
  * Prayers in the last `days` days whose time is fully over and that were never marked. A day with
  * nothing marked counts too if the tracker was in use just before it (a whole day was forgotten);
  * after a longer silence it most likely means the tracker wasn't used, so nothing is asked.
+ * Prayers in a pause are never missed, and a traveller's combined prayers wait for the later one.
  */
 export function unmarkedPrayers(
   getDone: (day: Date) => FardKey[],
@@ -44,7 +45,8 @@ export function unmarkedPrayers(
   now: Date,
   calc: PrayerCalculator,
   skip: string[],
-  days = 7
+  days = 7,
+  { getPaused = () => [], combining = false }: { getPaused?: (day: Date) => FardKey[]; combining?: boolean } = {}
 ): MissedSlot[] {
   const skipped = new Set(skip);
   const out: MissedSlot[] = [];
@@ -52,12 +54,13 @@ export function unmarkedPrayers(
     const day = shiftDay(prayerDay, -offset);
     const done = getDone(day);
     const inUse = Array.from({ length: IN_USE_DAYS + 1 }, (_, back) => shiftDay(day, -back)).some(
-      (near) => getDone(near).length > 0
+      (near) => getDone(near).length > 0 || getPaused(near).length > 0
     );
     if (!inUse) continue;
+    const paused = getPaused(day);
     for (const prayer of FARD_KEYS) {
-      if (done.includes(prayer)) continue;
-      if (!isPrayerOver(day, prayer, now, calc)) continue;
+      if (done.includes(prayer) || paused.includes(prayer)) continue;
+      if (!isPrayerOver(day, prayer, now, calc, combining)) continue;
       const key = `${dayKey(day)}:${prayer}`;
       if (!skipped.has(key)) out.push({ day, prayer, key });
     }
@@ -92,14 +95,16 @@ export function unmarkedRamadanFasts(
   kept: string[],
   checked: number[],
   hijriMethod: HijriMethodKey,
-  hijriAdjustment: number
+  hijriAdjustment: number,
+  /** Days answered "not fasted": the tracker was used, also if no fast was kept. */
+  answeredNo: string[] = []
 ): { year: number; days: number; kept: number } | null {
   const hijri = getHijriParts(today, hijriMethod, hijriAdjustment);
   // The Ramadan that ended most recently: this year's once it is over, else last year's.
   const year = hijri.month > 9 ? hijri.year : hijri.year - 1;
   if (checked.includes(year)) return null;
   const keptThatYear = kept.filter((entry) => entry.startsWith(`${year}:`));
-  if (keptThatYear.length === 0) return null;
+  if (keptThatYear.length === 0 && !answeredNo.some((entry) => entry.startsWith(`${year}:`))) return null;
   const days = ramadanDaysOf(year, today, hijriMethod, hijriAdjustment);
   if (days.length === 0) return null;
   const keptDays = new Set(keptThatYear.map((entry) => entry.slice(entry.indexOf(":") + 1)));

@@ -21,7 +21,7 @@ import { flightPrayers, greatCirclePoint, nextKaabaTransits, qiblaSunMoments, sk
 import { qadaPlan } from "../src/lib/orbit/trackerStats";
 import { EMPTY_QADA, addMissedPrayers, ramadanDaysOf, unmarkedPrayers, unmarkedRamadanFasts } from "../src/lib/orbit/qada";
 import type { FardKey } from "../src/lib/orbit/schedule";
-import { isPrayerOver, markPrayers, unmarkPrayers } from "../src/lib/orbit/record";
+import { combinedWith, isPrayerOver, markPrayers, unmarkPrayers } from "../src/lib/orbit/record";
 import { prune } from "../src/hooks/orbit/usePrayerTracker";
 import { appToday, setAppTimeZone } from "../src/lib/orbit/time";
 import { parseTimetable, withTimetable } from "../src/lib/orbit/timetable";
@@ -682,10 +682,10 @@ for (const [name, lat, lng, bearing, km] of [
   const calcR = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
   const at = (date: Date, minutes: number) => new Date(date.getTime() + minutes * 60000);
   const ids = (now: Date, today: Date, extra: Partial<Parameters<typeof momentsNow>[0]> = {}) =>
-    momentsNow({ now, today, calc: calcR, hijriMethod: "umalqura" as never, hijriAdjustment: 0, jumuah: true, weeklyFasts: false, done: [], hidden: [], ...extra })
+    momentsNow({ now, today, calc: calcR, hijriMethod: "ummalqura", hijriAdjustment: 0, jumuah: true, weeklyFasts: false, done: [], hidden: [], ...extra })
       .map((moment) => moment.id)
       .join();
-  const hijriDay = (date: Date) => getHijriParts(date, "umalqura" as never, 0);
+  const hijriDay = (date: Date) => getHijriParts(date, "ummalqura", 0);
   // A plain Wednesday, away from the white days.
   let plain = new Date(2026, 10, 1, 12);
   while (plain.getDay() !== 3 || hijriDay(plain).day < 17 || hijriDay(plain).day > 28) plain = shiftDay(plain, 1);
@@ -700,7 +700,7 @@ for (const [name, lat, lng, bearing, km] of [
   check("now: what is half done stays in front", ids(at(t.isha, 1), plain, { weeklyFasts: true, begun: ["evening"] }) === "evening,fast");
   check("now: before Isha the evening adhkār come first", ids(at(t.maghrib, 1), plain, { weeklyFasts: true }) === "evening,fast");
   const thursday = shiftDay(plain, 1);
-  const suhoor = momentsNow({ now: at(calcR(thursday).fajr, -60), today: thursday, calc: calcR, hijriMethod: "umalqura" as never, hijriAdjustment: 0, jumuah: true, weeklyFasts: true, done: [], hidden: [] });
+  const suhoor = momentsNow({ now: at(calcR(thursday).fajr, -60), today: thursday, calc: calcR, hijriMethod: "ummalqura", hijriAdjustment: 0, jumuah: true, weeklyFasts: true, done: [], hidden: [] });
   check("now: before Fajr the fast is today's", suhoor[0]?.id === "fast" && dayKey(suhoor[0].fastDay!) === dayKey(thursday) && +suhoor[0].until === +calcR(thursday).fajr);
   const friday = shiftDay(plain, 2);
   const f = calcR(friday);
@@ -775,6 +775,75 @@ for (const [name, lat, lng, bearing, km] of [
   }
   for (const group of DUA_GROUPS) for (const dua of group.duas) compare(dua.id, dua.arabic, DUA_LATIN[dua.id]);
   compare("iftar", IFTAR_DUA.arabic, IFTAR_DUA.latin);
+}
+
+// ---------- Fair records: pauses, travel, Jumuʿah, yesterday's fast ----------
+{
+  const { isValidPause, latestPause, pausedOn, releasePaused } = await import("../src/lib/orbit/pause");
+  const { recordFast } = await import("../src/lib/orbit/ramadan");
+  const { prayerLabel, setAttendsJumuah } = await import("../src/lib/orbit/schedule");
+  const calcR = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const ALL: FardKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+  const day = new Date(2026, 11, 22, 12);
+  const at = (date: Date, minutes: number) => new Date(date.getTime() + minutes * 60000);
+  const point = (back: number, prayer: FardKey) => ({ day: dayKey(shiftDay(day, -back)), prayer });
+  // From Asr six days ago until Dhuhr yesterday.
+  const pause = { from: point(6, "asr"), until: point(1, "dhuhr") };
+  const paused = (date: Date) => pausedOn([pause], date);
+  check("pause: covers its first prayer, not the one prayed again", paused(shiftDay(day, -6)).join() === "asr,maghrib,isha" && paused(shiftDay(day, -1)).join() === "fajr" && paused(day).length === 0);
+  check("pause: whole days in between", paused(shiftDay(day, -3)).length === 5);
+  check("pause: runs on while it isn't ended", pausedOn([{ ...pause, until: null }], day).length === 5);
+  check("pause: over a new year", pausedOn([{ from: { day: "2026-12-31", prayer: "isha" }, until: { day: "2027-1-1", prayer: "dhuhr" } }], new Date(2027, 0, 1, 12)).join() === "fajr");
+  check("pause: the end comes after the start", isValidPause(pause) && !isValidPause({ from: pause.until, until: pause.from }) && !isValidPause({ from: pause.from, until: pause.from }));
+  check("pause: the latest one is offered", latestPause([pause, { from: point(40, "fajr"), until: point(35, "fajr") }]) === pause);
+
+  // A full record around the pause.
+  const log = (date: Date): FardKey[] => (date > day ? [] : ALL.filter((prayer) => !paused(date).includes(prayer)));
+  const noon = at(calcR(day).isha, 10);
+  const asked = (getPaused?: typeof paused) => unmarkedPrayers(log, day, noon, calcR, [], 7, { getPaused }).length;
+  check("pause: nothing is asked about it", asked(paused) === 0 && asked() > 0);
+  const resumed = (date: Date) => (date >= shiftDay(day, -1) ? [] : log(date));
+  check("pause: a prayer forgotten right after it is still asked", unmarkedPrayers(resumed, day, noon, calcR, [], 2, { getPaused: paused }).some((slot) => slot.prayer === "dhuhr"));
+
+  const start = shiftDay(day, -20);
+  const history = (date: Date) => (date < start ? [] : log(date));
+  const stats = getTrackerStats(history, day, { getPaused: paused });
+  // 21 days, 4 of them fully paused.
+  check("pause: the streak carries over it", stats.currentStreak === 17 && stats.bestStreak === 17, `${stats.currentStreak} / ${stats.bestStreak}`);
+  check("pause: doesn't lower the figures", stats.rate === 1 && ALL.every((prayer) => stats.perPrayer[prayer].rate === 1) && stats.weakest === null);
+  check("pause: without it the same record is broken", getTrackerStats(history, day).currentStreak < 3);
+  const broken = getTrackerStats((date) => (dayKey(date) === dayKey(shiftDay(day, -8)) ? [] : history(date)), day, { getPaused: paused });
+  check("pause: a day missed outside it still breaks the streak", broken.currentStreak === 4, String(broken.currentStreak));
+
+  // Entered afterwards: what was already added to qaḍāʾ comes off again.
+  const owed = addMissedPrayers(EMPTY_QADA, unmarkedPrayers(log, day, noon, calcR, []));
+  const total = (store: typeof EMPTY_QADA) => ALL.reduce((sum, prayer) => sum + store.owed[prayer], 0);
+  const released = releasePaused(owed, [pause]);
+  check("pause: entered later, it takes its prayers off qaḍāʾ", total(owed) > 0 && total(released) === 0 && released.fromTracker.length === 0);
+  check("pause: leaves other qaḍāʾ alone", total(releasePaused({ ...owed, owed: { ...owed.owed, fajr: owed.owed.fajr + 7 } }, [pause])) === 7);
+
+  // Travelling: Dhuhr can be prayed with Asr, so it isn't over when Asr begins.
+  const t = calcR(day);
+  check("travel: Dhuhr lasts until Asr is over", !isPrayerOver(day, "dhuhr", at(t.asr, 5), calcR, true) && isPrayerOver(day, "dhuhr", at(t.maghrib, 1), calcR, true));
+  check("travel: Maghrib lasts as long as Isha", !isPrayerOver(day, "maghrib", at(t.isha, 5), calcR, true));
+  check("travel: either of the two offers the other", combinedWith("asr") === "dhuhr" && combinedWith("maghrib") === "isha" && combinedWith("fajr") === undefined);
+  check("travel: Fajr and Asr stay as they are", isPrayerOver(day, "fajr", at(t.sunrise, 1), calcR, true) && isPrayerOver(day, "asr", at(t.maghrib, 1), calcR, true));
+  const travelling = (combining: boolean) => unmarkedPrayers((date) => (date < day ? ALL : ["fajr"]), day, at(t.asr, 5), calcR, [], 1, { combining }).length;
+  check("travel: a combined prayer isn't asked about too early", travelling(true) === 0 && travelling(false) === 1);
+
+  const friday = new Date(2026, 11, 25, 12);
+  const jumuah = prayerLabel("dhuhr", friday);
+  setAttendsJumuah(false);
+  check("jumuʿah: Dhuhr for people who don't attend", prayerLabel("dhuhr", friday) === prayerLabel("dhuhr", day) && jumuah !== prayerLabel("dhuhr", friday));
+  setAttendsJumuah(true);
+
+  const entry = "1448:2027-2-15";
+  const no = recordFast({ kept: [] }, entry, false);
+  const yes = recordFast(no, entry, true);
+  check("fast: an answer can be changed and taken back", no.missed!.length === 1 && yes.kept.length === 1 && yes.missed!.length === 0 && recordFast(yes, entry, null).kept.length === 0);
+  const shawwal = new Date(2026, 3, 1, 12);
+  const year = getHijriParts(shawwal, "ummalqura", 0).year;
+  check("fast: only \"no\" answers still count as using the tracker", unmarkedRamadanFasts(shawwal, [], [], "ummalqura", 0, [`${year}:2026-3-1`])!.days >= 29);
 }
 
 // ---------- Content in Arabic ----------

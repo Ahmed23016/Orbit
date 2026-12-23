@@ -545,6 +545,9 @@ export function JumuahSettingsPanel({
         >
           <Switch label={t("Friday card")} checked={jumuah.enabled} onChange={(enabled) => onUpdate({ jumuah: { enabled } })} />
         </Row>
+        <Row label={t("I pray Jumuʿah")} hint={t("When off, the midday prayer on Friday is called Dhuhr. While travelling it always is.")}>
+          <Switch label={t("I pray Jumuʿah")} checked={jumuah.attends} onChange={(attends) => onUpdate({ jumuah: { attends } })} />
+        </Row>
         <Row label={t("al-Kahf reminder")} hint={hint ? <Refused text={hint} /> : t("A notification on Friday morning, two hours after sunrise.")}>
           <Switch label={t("al-Kahf reminder")} checked={jumuah.kahfReminder} onChange={(enabled) => void toggleKahf(enabled)} />
         </Row>

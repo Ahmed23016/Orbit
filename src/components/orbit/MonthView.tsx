@@ -20,7 +20,7 @@ import {
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
 import { formatClock, formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
-import { getRamadanCalendar } from "@/lib/orbit/ramadan";
+import { getRamadanCalendar, recordFast, type FastStore } from "@/lib/orbit/ramadan";
 import type { RamadanSettings } from "@/lib/orbit/settings";
 import { getCrescentWatch } from "@/lib/orbit/sighting";
 import type { HijriMethodKey } from "@/lib/orbit/types";
@@ -47,6 +47,7 @@ type MonthViewProps = {
   locationLabel: string;
   /** The tracker, to show what was prayed on past days. */
   getDone?: (day: Date) => FardKey[];
+  getPaused?: (day: Date) => FardKey[];
   /** Marks or un-marks a prayer. */
   onToggle?: (day: Date, prayer: FardKey) => void;
 };
@@ -247,12 +248,13 @@ export function MonthView({
   ramadan,
   locationLabel,
   getDone,
+  getPaused,
   onToggle,
 }: MonthViewProps) {
   const [ref, { width }] = useSize({ width: 375, height: 300 });
   useSkyAtTop(ref, onSkyAtTop);
   const wide = width >= 1024;
-  const [fastStore, setFastStore] = useStoredState<{ kept: string[] }>("orbit:fasts", { kept: [] });
+  const [fastStore, setFastStore] = useStoredState<FastStore>("orbit:fasts", { kept: [] });
   const keptFasts = useMemo(
     () => new Set(fastStore.kept.map((entry) => entry.slice(entry.indexOf(":") + 1))),
     [fastStore.kept],
@@ -373,12 +375,11 @@ export function MonthView({
   const inRamadan = isRamadan(selectedEntry.hijri);
   const canFast = started && (inRamadan || fastReason !== null || fastKept);
   const toggleFast = () =>
-    setFastStore((current) => ({
-      ...current,
-      kept: fastKept
-        ? current.kept.filter((entry) => entry.slice(entry.indexOf(":") + 1) !== selectedKey)
-        : [...current.kept, `${inRamadan ? selectedEntry.hijri.year : "sunnah"}:${selectedKey}`].slice(-400),
-    }));
+    setFastStore((current) =>
+      fastKept
+        ? { ...current, kept: current.kept.filter((entry) => entry.slice(entry.indexOf(":") + 1) !== selectedKey) }
+        : recordFast(current, `${inRamadan ? selectedEntry.hijri.year : "sunnah"}:${selectedKey}`, true),
+    );
   const crescent = useMemo(() => {
     const sunset = calc(selectedEntry.date).maghrib;
     if (Number.isNaN(sunset.getTime())) return null;
@@ -605,6 +606,7 @@ export function MonthView({
                     started && getDone && onToggle
                       ? {
                           done: getDone(selectedEntry.date),
+                          paused: getPaused?.(selectedEntry.date),
                           onToggle: (prayer) => onToggle(selectedEntry.date, prayer),
                         }
                       : undefined

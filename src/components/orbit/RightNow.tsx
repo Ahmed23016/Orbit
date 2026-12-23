@@ -9,9 +9,10 @@ import { isRtl, pronunciationShown, t, tRef } from "@/lib/i18n";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
 import { isRamadan } from "@/lib/orbit/events";
 import { IFTAR_DUA } from "@/lib/orbit/pronunciation";
-import { getFastState } from "@/lib/orbit/ramadan";
-import { momentsNow, type Moment, type MomentId } from "@/lib/orbit/rightNow";
-import { dayKey, prayerLabel, shiftDay, type FardKey, type PrayerCalculator } from "@/lib/orbit/schedule";
+import { getFastState, recordFast, type FastStore } from "@/lib/orbit/ramadan";
+import { momentsNow, type HiddenId, type Moment, type MomentId } from "@/lib/orbit/rightNow";
+import { combinedWith } from "@/lib/orbit/record";
+import { dayKey, isJumuah, prayerLabel, shiftDay, type FardKey, type PrayerCalculator } from "@/lib/orbit/schedule";
 import type { RamadanSettings } from "@/lib/orbit/settings";
 import { formatClock, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
@@ -35,6 +36,8 @@ type RightNowProps = {
   jumuah: boolean;
   weeklyFasts: boolean;
   tracker: TrackerActions;
+  /** The prayer it is time for falls in a pause. */
+  paused: boolean;
   /** The prayer just marked in its own time. */
   afterPrayer: FardKey | null;
   onDismissAfterPrayer?: () => void;
@@ -96,10 +99,11 @@ export function RightNow(props: RightNowProps) {
   const [adhkar, , adhkarLoaded] = useStoredState<{ day: string; counts: Record<string, number> }>("orbit:adhkar", { day: "", counts: {} });
   const [log, , logLoaded] = useStoredState<Record<AdhkarSession, string[]>>("orbit:adhkar-log", { morning: [], evening: [] });
   const [friday, setFriday, fridayLoaded] = useStoredState<{ day: string; done: string[] }>("orbit:jumuah", { day: "", done: [] });
-  const [put, setPut, putLoaded] = useStoredState<{ day: string; hidden: MomentId[] }>("orbit:right-now", { day: "", hidden: [] });
+  const [put, setPut, putLoaded] = useStoredState<{ day: string; hidden: HiddenId[] }>("orbit:right-now", { day: "", hidden: [] });
+  const [fasts, setFasts, fastsLoaded] = useStoredState<FastStore>("orbit:fasts", { kept: [] });
   // Which prayer was answered with "alone": until then neither answer is shown as chosen.
   const [alone, setAlone] = useState("");
-  if (!adhkarLoaded || !logLoaded || !fridayLoaded || !putLoaded) return null;
+  if (!adhkarLoaded || !logLoaded || !fridayLoaded || !putLoaded || !fastsLoaded) return null;
 
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
   const hidden = put.day === stamp ? put.hidden : [];
@@ -110,10 +114,34 @@ export function RightNow(props: RightNowProps) {
   const counts = adhkar.day === stamp ? adhkar.counts : {};
   const begunIn = (session: AdhkarSession) => Object.entries(counts).some(([key, count]) => count > 0 && key.startsWith(`${session}:`));
   const begun = (["morning", "evening"] as const).filter(begunIn);
+  // Someone who isn't praying now isn't fasting tomorrow either, as far as anyone knows.
+  if (props.paused) done.push("fast");
   const moment = momentsNow({ ...props, done, hidden, begun })[0];
   const fast = fastMoment(props);
 
-  const hide = (id: MomentId) => {
+  // Yesterday's Ramadan fast, when it was never answered: asked once the day itself is over.
+  const yesterday = shiftDay(today, -1);
+  const yesterdayHijri = getHijriParts(yesterday, props.hijriMethod, props.hijriAdjustment);
+  const fastEntry = `${yesterdayHijri.year}:${dayKey(yesterday)}`;
+  const askFast =
+    props.ramadan.enabled &&
+    isRamadan(yesterdayHijri) &&
+    !hidden.includes("fasted") &&
+    !fasts.kept.includes(fastEntry) &&
+    !fasts.missed?.includes(fastEntry) &&
+    !tracker.getPaused(yesterday).some((prayer) => prayer !== "maghrib" && prayer !== "isha");
+  const answerFast = (fasted: boolean) => {
+    const before = fasts;
+    vibrate(8);
+    setFasts((current) => recordFast(current, fastEntry, fasted));
+    showToast({
+      text: fasted ? t("Fast marked as kept") : t("Noted. After Ramadan, Orbit asks whether to add it to your fasts to make up."),
+      actionLabel: t("Undo"),
+      onAction: () => setFasts(before),
+    });
+  };
+
+  const hide = (id: HiddenId) => {
     const before = put;
     setPut({ day: stamp, hidden: [...hidden, id] });
     showToast({ text: t("Put away for today"), actionLabel: t("Undo"), onAction: () => setPut(before) });
@@ -188,9 +216,11 @@ export function RightNow(props: RightNowProps) {
   const inJamaah = afterPrayer ? tracker.getQuality(prayerDay, afterPrayer) === "jamaah" : false;
   const chosen = (value: boolean) => (value ? inJamaah : !inJamaah && alone === slot);
   // Jumuʿah is always in congregation, so there is nothing to ask.
-  const askHow = afterPrayer !== null && !(afterPrayer === "dhuhr" && prayerDay.getDay() === 5);
+  const askHow = afterPrayer !== null && !isJumuah(afterPrayer, prayerDay);
+  const partner = afterPrayer && tracker.combining ? combinedWith(afterPrayer) : undefined;
+  const canCombine = partner !== undefined && !tracker.getDone(prayerDay).includes(partner);
 
-  if (!fast && !afterPrayer && !moment) return null;
+  if (!fast && !afterPrayer && !moment && !askFast) return null;
   return (
     <section aria-label={t("Right now")} className="orbit-fade divide-y divide-o-line rounded-2xl bg-o-accent-soft lg:max-w-2xl">
       {fast ? (
@@ -222,6 +252,23 @@ export function RightNow(props: RightNowProps) {
         )
       ) : null}
 
+      {askFast ? (
+        <Line
+          title={t("Did you fast yesterday?")}
+          action={
+            <div className="flex gap-1.5">
+              <button type="button" onClick={() => answerFast(true)} className={cn(BUTTON, "bg-o-surface-2 text-o-text")}>
+                {t("Yes")}
+              </button>
+              <button type="button" onClick={() => answerFast(false)} className={cn(BUTTON, "bg-o-surface-2 text-o-text")}>
+                {t("No")}
+              </button>
+            </div>
+          }
+          onHide={() => hide("fasted")}
+        />
+      ) : null}
+
       {afterPrayer ? (
         <div className="flex items-start gap-2 py-3.5 ps-4 pe-2">
           <div className="grid min-w-0 flex-1 gap-3 pe-1">
@@ -250,6 +297,16 @@ export function RightNow(props: RightNowProps) {
                     </button>
                   ))}
                 </div>
+              </div>
+            ) : null}
+            {canCombine ? (
+              <div className="flex items-center justify-between gap-4">
+                <p className="min-w-0 text-[0.9375rem] text-o-muted">
+                  {t("Travelling: combined with {prayer}?", { prayer: prayerLabel(partner, prayerDay) })}
+                </p>
+                <button type="button" onClick={() => tracker.mark(prayerDay, [partner])} className={cn(BUTTON, "bg-o-surface-2 text-o-text")}>
+                  {t("Mark {prayer} too", { prayer: prayerLabel(partner, prayerDay) })}
+                </button>
               </div>
             ) : null}
             <div className="flex items-center justify-between gap-4">

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
+import { PausePanel } from "@/components/orbit/PausePanel";
 import { LinkRow, Segmented } from "@/components/orbit/primitives";
 import { QuietHero } from "@/components/orbit/QuietHero";
 import { showToast } from "@/components/orbit/Toast";
@@ -9,11 +10,14 @@ import { useNow } from "@/hooks/orbit/useNow";
 import { useWide } from "@/hooks/orbit/useScene";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { isRtl, t, tn } from "@/lib/i18n";
+import type { Pause } from "@/lib/orbit/pause";
 import { addMissedPrayers, EMPTY_QADA, ramadanDaysOf, unmarkedPrayers, type QadaStore } from "@/lib/orbit/qada";
+import { COMBINES } from "@/lib/orbit/record";
 import {
   dayKey,
   FARD_KEYS,
   getPrayerDay,
+  getPrayerTimeline,
   isSameDay,
   prayerLabel,
   shiftDay,
@@ -47,6 +51,15 @@ export type TrackerActions = {
   setQuality: (day: Date, prayer: FardKey, quality: PrayerQuality) => void;
   getSunnah: (day: Date) => SunnahKey[];
   toggleSunnah: (day: Date, sunnah: SunnahKey) => void;
+  /** The prayers of a day that fall in a pause (days someone doesn't pray). */
+  getPaused: (day: Date) => FardKey[];
+  pauses: Pause[];
+  /** Replaces the pauses, with Undo; `text` says what happened. */
+  savePauses: (next: Pause[], text: string) => void;
+  /** Ends the running pause with the prayer it is time for now. */
+  resume: () => void;
+  /** Travelling: Dhuhr may be joined with Asr, and Maghrib with Isha. */
+  combining: boolean;
   /** Simple mode: no statistics. */
   simple?: boolean;
   /** Prayer alerts, so the statistics can offer one for the prayer you log least. */
@@ -114,8 +127,9 @@ const rangeLabel = (from: Date, to: Date) =>
     : `${formatDay(from, { day: "numeric", month: "short" })} – ${formatDay(to, { day: "numeric", month: "short" })}`;
 
 /** One prayer: filled when prayed, half when late, ringed when prayed in congregation. */
-function PrayerDot({ state }: { state: PrayerQuality | "open" | "coming" }) {
+function PrayerDot({ state }: { state: PrayerQuality | "open" | "coming" | "paused" }) {
   if (state === "coming") return <span className="h-1 w-1 rounded-full bg-o-faint/60" />;
+  if (state === "paused") return <span className="h-0.5 w-3 rounded-full bg-o-faint" />;
   if (state === "open") return <span className="h-3 w-3 rounded-full border-[1.5px] border-o-faint" />;
   if (state === "late")
     return (
@@ -153,7 +167,7 @@ export function PrayersView({
   const today = getDateInTimeZone(now, timeZone);
   // Between midnight and Fajr the prayer day is still yesterday (its Isha is not over yet).
   const prayerDay = getPrayerDay(now, today, calc);
-  const { getDone, getQuality, getSunnah } = tracker;
+  const { getDone, getQuality, getSunnah, getPaused } = tracker;
 
   const [weeksBack, setWeeksBack] = useState(0);
   const [picked, setPicked] = useState<{ day: Date; prayer: FardKey | null }>({ day: prayerDay, prayer: null });
@@ -167,17 +181,31 @@ export function PrayersView({
   const done = getDone(selected);
   const focus = isSameDay(selected, picked.day) && picked.prayer && done.includes(picked.prayer) ? picked.prayer : null;
   const total = week.reduce((sum, day) => sum + getDone(day).length, 0);
+  // A traveller may pray Asr in Dhuhr's time and Isha in Maghrib's.
+  const beginsWith = (prayer: FardKey) =>
+    (tracker.combining && FARD_KEYS.find((key) => COMBINES[key] === prayer)) || prayer;
   const isComing = (day: Date, prayer: FardKey) =>
-    isSameDay(day, prayerDay) && calc(day)[prayer].getTime() > now.getTime();
+    isSameDay(day, prayerDay) && calc(day)[beginsWith(prayer)].getTime() > now.getTime();
+  const pausedInWeek = week.reduce(
+    (sum, day) => sum + getPaused(day).filter((prayer) => !getDone(day).includes(prayer)).length,
+    0
+  );
+  const running = getPrayerTimeline(now, today, calc);
+  const currentPrayer: FardKey = running.current.key === "sunrise" ? "dhuhr" : running.current.key;
   const qualities = week.flatMap((day) => getDone(day).map((prayer) => getQuality(day, prayer)));
 
   const [qada, setQada] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const owed = FARD_KEYS.reduce((sum, key) => sum + (qada.owed[key] ?? 0), 0);
   // Prayers left unmarked while the tracker was in use: prayed and not ticked, or missed.
-  const missed = unmarkedPrayers(getDone, prayerDay, now, calc, qada.fromTracker);
+  const missed = unmarkedPrayers(getDone, prayerDay, now, calc, qada.fromTracker, 7, {
+    getPaused,
+    combining: tracker.combining,
+  });
 
   // Marking the whole day leaves out prayers whose time hasn't come.
-  const markable = FARD_KEYS.filter((key) => !isComing(selected, key));
+  const markable = FARD_KEYS.filter(
+    (key) => !isComing(selected, key) && (done.includes(key) || !getPaused(selected).includes(key))
+  );
   const allDone = markable.length > 0 && markable.every((key) => done.includes(key));
 
   const goToWeek = (back: number) => {
@@ -206,7 +234,13 @@ export function PrayersView({
       <div className="orbit-page grid grid-cols-1 items-start gap-10 pt-2 lg:grid-cols-[1.25fr_1fr] lg:gap-24 lg:pt-4">
         <div className="grid grid-cols-1 gap-6">
           <dl className="flex flex-wrap items-baseline gap-x-10 gap-y-2">
-            <Figure value={total} label={weeksBack ? t("of 35 that week") : t("of 35 this week")} />
+            <Figure value={total} label={
+                pausedInWeek
+                  ? t("of {total}, the rest paused", { total: 35 - pausedInWeek })
+                  : weeksBack
+                    ? t("of 35 that week")
+                    : t("of 35 this week")
+              } />
             {owed > 0 ? <Figure value={owed} label={t("qaḍāʾ left")} /> : null}
           </dl>
 
@@ -261,11 +295,12 @@ export function PrayersView({
                     {week.map((day) => {
                       const prayed = getDone(day).includes(prayer);
                       const coming = !prayed && isComing(day, prayer);
+                      const paused = !prayed && !coming && getPaused(day).includes(prayer);
                       const active = isSameDay(day, selected);
-                      const name = t("{prayer}, {day}", {
+                      const name = `${t("{prayer}, {day}", {
                         prayer: prayerLabel(prayer, day),
                         day: formatDay(day, { weekday: "long" }),
-                      });
+                      })}${paused ? `${t(", ")}${t("paused")}` : ""}`;
                       return (
                         <td key={dayKey(day)} className="p-0">
                           <button
@@ -286,7 +321,7 @@ export function PrayersView({
                               !coming && "active:scale-90",
                             )}
                           >
-                            <PrayerDot state={prayed ? getQuality(day, prayer) : coming ? "coming" : "open"} />
+                            <PrayerDot state={prayed ? getQuality(day, prayer) : coming ? "coming" : paused ? "paused" : "open"} />
                           </button>
                         </td>
                       );
@@ -313,7 +348,7 @@ export function PrayersView({
                 {focus ? `${prayerLabel(focus, selected)}${t(", ")}` : null}
                 {formatDay(selected, { weekday: "long", day: "numeric", month: focus ? "short" : "long" })}
               </h2>
-              <button
+              {focus || markable.length > 0 ? <button
                 type="button"
                 onClick={() => {
                   if (focus) tracker.notPrayed(selected, [focus]);
@@ -327,7 +362,7 @@ export function PrayersView({
                 )}
               >
                 {focus ? t("Not prayed") : allDone ? t("Clear") : t("Mark all")}
-              </button>
+              </button> : null}
             </div>
             {focus ? (
               <Segmented
@@ -404,6 +439,8 @@ export function PrayersView({
               })}
             </div>
           </section>
+
+          <PausePanel tracker={tracker} current={{ day: dayKey(prayerDay), prayer: currentPrayer }} />
 
           <div className="border-t border-o-line">
             <LinkRow
@@ -517,12 +554,12 @@ function Statistics({
   hijriMethod: HijriMethodKey;
   hijriAdjustment: number;
 }) {
-  const { getDone, getQuality, getSunnah, alerts } = tracker;
+  const { getDone, getQuality, getSunnah, getPaused, alerts } = tracker;
   // The day object is new on every render; its time isn't.
   const day = today.getTime();
   const stats = useMemo(
-    () => getTrackerStats(getDone, new Date(day), { getQuality, getSunnah }),
-    [getDone, getQuality, getSunnah, day],
+    () => getTrackerStats(getDone, new Date(day), { getQuality, getSunnah, getPaused }),
+    [getDone, getQuality, getSunnah, getPaused, day],
   );
   if (stats.days === 0) return null;
   const { weakest } = stats;
@@ -588,7 +625,7 @@ function Statistics({
 
 /** The Hijri year so far, and the latest Ramadan. */
 function PeriodReview({
-  tracker: { getDone, getQuality, getSunnah },
+  tracker: { getDone, getQuality, getSunnah, getPaused },
   today,
   hijriMethod,
   hijriAdjustment,
@@ -619,8 +656,8 @@ function PeriodReview({
     });
     return { hijri, yearDays, ramadanYear, ramadanDays };
   }, [time, hijriMethod, hijriAdjustment]);
-  const year = summarizePeriod(yearDays, getDone, getQuality, getSunnah);
-  const ramadan = summarizePeriod(ramadanDays, getDone, getQuality, getSunnah);
+  const year = summarizePeriod(yearDays, getDone, getQuality, getSunnah, getPaused);
+  const ramadan = summarizePeriod(ramadanDays, getDone, getQuality, getSunnah, getPaused);
   const fastsKept = fasts.kept.filter((entry) => entry.startsWith(`${ramadanYear}:`)).length;
   const hasRamadan = ramadan.loggedDays > 0 || fastsKept > 0;
   if (year.loggedDays === 0 && !hasRamadan) return null;

@@ -6,8 +6,8 @@ import { Panel } from "@/components/orbit/primitives";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { getIslamicEvents, isRamadan, isWhiteDay } from "@/lib/orbit/events";
 import { getCombinedWindows, type TravelInfo } from "@/lib/orbit/insights";
-import { dayKey, isSameDay, shiftDay, type PrayerCalculator } from "@/lib/orbit/schedule";
-import { getFastState, isOddLastTenNight } from "@/lib/orbit/ramadan";
+import { dayKey, isSameDay, shiftDay, type FardKey, type PrayerCalculator } from "@/lib/orbit/schedule";
+import { getFastState, isOddLastTenNight, recordFast, type FastStore } from "@/lib/orbit/ramadan";
 import type { JumuahSettings, RamadanSettings } from "@/lib/orbit/settings";
 import { getCrescentWatch } from "@/lib/orbit/sighting";
 import { formatClock, getHijriParts } from "@/lib/orbit/time";
@@ -38,6 +38,8 @@ type DayBannersProps = {
   /** Set while the traveller's card should show. */
   travel?: { info: TravelInfo; homeLabel: string } | null;
   onOpenSky: () => void;
+  /** Prayers of a day that are paused; there is no fast to mark then. */
+  getPaused?: (day: Date) => FardKey[];
   /** Opt-in: on clear evenings, suggest looking at the moon (checks cloud cover online). */
   lookUp?: boolean;
   /** Rasd al-Qibla card: whether its daily reminder is on, and how to switch it. */
@@ -45,8 +47,6 @@ type DayBannersProps = {
 };
 
 type Banner = { key: string; icon: LucideIcon; title: string; body: string; strong?: boolean };
-
-type FastStore = { kept: string[] };
 
 function RamadanCard({
   now,
@@ -58,7 +58,8 @@ function RamadanCard({
   hijriAdjustment,
   ramadan,
   ramadanDay,
-}: Pick<DayBannersProps, "now" | "today" | "calc" | "timeZone" | "hour12" | "hijriMethod" | "hijriAdjustment"> & {
+  getPaused,
+}: Pick<DayBannersProps, "getPaused" | "now" | "today" | "calc" | "timeZone" | "hour12" | "hijriMethod" | "hijriAdjustment"> & {
   ramadan: RamadanSettings;
   ramadanDay: number | null;
 }) {
@@ -74,18 +75,18 @@ function RamadanCard({
   const afterIftar = ramadanDay !== null && nowMs >= todayTimes.maghrib.getTime();
 
   // The fast that can be marked: today's, from Fajr until midnight.
-  const markDay = ramadanDay !== null && (state.fasting || afterIftar) ? today : null;
-  const markKey = markDay ? dayKey(markDay) : null;
+  const markable = ramadanDay !== null && (state.fasting || afterIftar) ? today : null;
+  const markKey = markable ? dayKey(markable) : null;
   const ramadanYear = complete ? hijri.year : fastHijri.year;
   const keptThisYear = fasts.kept.filter((key) => key.startsWith(`${ramadanYear}:`)).length;
   const marked = markKey ? fasts.kept.includes(`${ramadanYear}:${markKey}`) : false;
+  // A pause that touches the day (up to Maghrib) means it isn't fasted.
+  const markDay = marked || !getPaused?.(today).some((prayer) => prayer !== "isha" && prayer !== "maghrib") ? markable : null;
   const toggleFast = () => {
     if (!markKey) return;
     const entry = `${ramadanYear}:${markKey}`;
     vibrate(marked ? 8 : [12, 40, 18]);
-    setFasts({
-      kept: marked ? fasts.kept.filter((key) => key !== entry) : [...fasts.kept, entry].slice(-400),
-    });
+    setFasts((current) => recordFast(current, entry, marked ? null : true));
   };
 
   const oddNight = ramadanDay !== null && isOddLastTenNight(ramadanDay);
@@ -250,7 +251,7 @@ export function DayBanners(props: DayBannersProps) {
   }
 
   // From Maghrib the fast of the day is over; the coming one is in the "right now" spot.
-  if (isWhiteDay(hijri) && props.now.getTime() < props.calc(today).maghrib.getTime()) {
+  if (isWhiteDay(hijri) && !props.getPaused?.(today).length && props.now.getTime() < props.calc(today).maghrib.getTime()) {
     banners.push({
       key: "white-day",
       icon: UtensilsCrossed,

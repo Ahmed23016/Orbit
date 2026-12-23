@@ -101,6 +101,8 @@ export type TravelSettings = {
 export type JumuahSettings = {
   /** Friday card on Today with the sunnahs of Jumuʿah. */
   enabled: boolean;
+  /** Prays Jumuʿah on Fridays; when off, Friday's prayer is called Dhuhr. */
+  attends: boolean;
   /** Friday-morning reminder to read Sūrat al-Kahf. */
   kahfReminder: boolean;
 };
@@ -242,7 +244,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ramadan: { enabled: true, imsakMinutes: 10, suhoorReminder: false, suhoorMinutes: 45, iftarAlert: false },
   // 80 km is close to the classical distance for shortening prayers (about 48 miles / 4 burud).
   travel: { enabled: false, home: null, thresholdKm: 80 },
-  jumuah: { enabled: true, kahfReminder: false },
+  jumuah: { enabled: true, attends: true, kahfReminder: false },
   language: "en",
   savedPlaces: [],
   textSize: "standard",

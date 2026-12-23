@@ -2,7 +2,7 @@
  * What to know about each prayer: its rakʿahs, its window, what to avoid and one narration on its
  * virtue. Kept madhab-neutral; where the schools differ the text says so briefly.
  */
-import type { PrayerKey } from "@/lib/orbit/schedule";
+import { isJumuah, type PrayerKey } from "@/lib/orbit/schedule";
 
 export type Narration = {
   arabic: string;
@@ -121,5 +121,5 @@ export const JUMUAH_GUIDE: PrayerGuide = {
 };
 
 export function guideFor(key: PrayerKey, day: Date): PrayerGuide {
-  return key === "dhuhr" && day.getDay() === 5 ? JUMUAH_GUIDE : PRAYER_GUIDE[key];
+  return isJumuah(key, day) ? JUMUAH_GUIDE : PRAYER_GUIDE[key];
 }

@@ -11,6 +11,8 @@ import type { PracticeSection } from "@/components/orbit/PracticeView";
 import type { ToolKey } from "@/components/orbit/Tools";
 import { TabBar, type TabKey } from "@/components/orbit/TabBar";
 import { showToast, ToastHost } from "@/components/orbit/Toast";
+import { getTravelInfo } from "@/lib/orbit/insights";
+import { isValidPause, latestPause, pausedOn, releasePaused, type Pause } from "@/lib/orbit/pause";
 import { isPrayerOver, markPrayers, unmarkPrayers } from "@/lib/orbit/record";
 import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
 import type { PrayerQuality } from "@/lib/orbit/trackerStats";
@@ -33,6 +35,7 @@ import {
   getPrayerDay,
   getPrayerTimeline,
   prayerLabel,
+  setAttendsJumuah,
   type FardKey,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
@@ -48,6 +51,7 @@ import { elevationMinutes } from "@/lib/orbit/settings";
 import { canOpenAppSettings, openAppSettings, syncCountdown } from "@/services/nativeBridge";
 
 const MAX_RECENT_LOCATIONS = 4;
+const NO_PAUSES: Pause[] = [];
 
 // Today loads first; the other tabs load on first visit.
 // Only on a fresh install.
@@ -133,6 +137,11 @@ export default function App() {
   const [tasbihStart, setTasbihStart] = useState<number | undefined>(undefined);
   const tracker = usePrayerTracker();
   const [qada, setQada, qadaLoaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
+  const [pauses, setPauses] = useStoredState<Pause[]>("orbit:pauses", NO_PAUSES);
+  const getPaused = useCallback((day: Date) => pausedOn(pauses, day), [pauses]);
+  const [settingsPage, setSettingsPage] = useState<"location" | null>(null);
+  // Changes to bring the open tab back to its first page.
+  const [tabVisit, setTabVisit] = useState(0);
   const prayedPlaces = usePrayedPlaces();
 
   const resolvedTheme =
@@ -146,6 +155,9 @@ export default function App() {
         : locationPresets[settings.selectedLocation],
     [settings.selectedLocation, settings.customCoords]
   );
+  const traveling =
+    settings.travel.enabled && getTravelInfo(settings.travel.home, coords, settings.travel.thresholdKm)?.traveling === true;
+  setAttendsJumuah(settings.jumuah.attends && !traveling);
   // Daily counters (adhkār, tasbīḥ, Name of the day) follow the selected place's calendar.
   setAppTimeZone(coords.timeZone);
 
@@ -348,7 +360,7 @@ export default function App() {
 
     const now = new Date();
     const isCurrentDay = dayKey(day) === dayKey(getPrayerDay(now, getDateInTimeZone(now, coords.timeZone), calc));
-    const running = isCurrentDay ? added.find((prayer) => !isPrayerOver(day, prayer, now, calc)) : undefined;
+    const running = isCurrentDay ? added.find((prayer) => !isPrayerOver(day, prayer, now, calc, traveling)) : undefined;
     if (running) {
       // Only a prayer marked in its own time is recorded where you are, and followed by the tasbīḥ:
       // filling in the past doesn't mean you prayed it here or just now.
@@ -367,7 +379,7 @@ export default function App() {
     showToast({
       text: returned.length > 0 ? `${text}${t(", and taken off your qaḍāʾ")}` : text,
       choice:
-        !quality && added.length === 1 && isPrayerOver(day, first, now, calc)
+        !quality && added.length === 1 && isPrayerOver(day, first, now, calc, traveling)
           ? { label: t("It was late"), onAction: () => tracker.setQuality(day, first, "late") }
           : undefined,
       actionLabel: t("Undo"),
@@ -396,6 +408,37 @@ export default function App() {
       actionLabel: t("Undo"),
       onAction: () => tracker.setDay(day, before),
     });
+  };
+
+  /** Pauses can be entered afterwards, so what they cover also comes off qaḍāʾ. */
+  const savePauses = (next: Pause[], text: string) => {
+    const before = { pauses, qada };
+    const released = releasePaused(qada, next);
+    setPauses(next);
+    if (released !== qada) setQada(released);
+    showToast({
+      text: released !== qada ? `${text}${t(", and taken off your qaḍāʾ")}` : text,
+      actionLabel: t("Undo"),
+      onAction: () => {
+        setPauses(before.pauses);
+        if (released !== qada) setQada(before.qada);
+      },
+    });
+  };
+  const resumePrayers = () => {
+    const last = latestPause(pauses);
+    if (!last || last.until) return;
+    const now = new Date();
+    const today = getDateInTimeZone(now, coords.timeZone);
+    const { current } = getPrayerTimeline(now, today, calc);
+    const until = {
+      day: dayKey(getPrayerDay(now, today, calc)),
+      prayer: current.key === "sunrise" ? ("dhuhr" as const) : current.key,
+    };
+    const others = pauses.filter((pause) => pause !== last);
+    // Ended before a single prayer passed: there was no pause.
+    const next = { ...last, until };
+    savePauses(isValidPause(next) ? [...others, next] : others, t("Your prayers count again from {prayer}", { prayer: prayerLabel(until.prayer) }));
   };
 
   const togglePrayer = (day: Date, prayer: FardKey) =>
@@ -457,6 +500,7 @@ export default function App() {
       setAdhkarSession(null);
       setPracticeTool(null);
     }
+    setSettingsPage(null);
     setPrayersOpen(false);
     setTab((current) => {
       if (current !== next) setSlide(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(current) ? "next" : "prev");
@@ -543,6 +587,11 @@ export default function App() {
     setQuality: tracker.setQuality,
     getSunnah: tracker.getSunnah,
     toggleSunnah: tracker.toggleSunnah,
+    getPaused,
+    pauses,
+    savePauses,
+    resume: resumePrayers,
+    combining: traveling,
     simple: settings.simpleMode,
     alerts: {
       isOn: (prayer: FardKey) => settings.notifications.enabled && settings.notifications[prayer],
@@ -659,7 +708,10 @@ export default function App() {
             hijriAdjustment={settings.hijriAdjustment}
             hour12={hour12}
             isLocating={isLocating}
-            onOpenLocation={() => changeTab("settings")}
+            onOpenLocation={() => {
+              changeTab("settings");
+              setSettingsPage("location");
+            }}
             cards={settings.todayCards}
             qiblaSun={settings.simpleMode ? undefined : {
               reminder: settings.qiblaSunReminder,
@@ -716,6 +768,7 @@ export default function App() {
             ramadan={settings.ramadan}
             locationLabel={t(coords.label)}
             getDone={settings.showTracker ? tracker.getDone : undefined}
+            getPaused={getPaused}
             onToggle={togglePrayer}
           />
         ) : tab === "practice" ? (
@@ -771,6 +824,8 @@ export default function App() {
           />
         ) : (
           <SettingsView
+            key={tabVisit}
+            initialPage={settingsPage}
             locationNotice={methodCard}
             look={look}
             onSkyAtTop={setSkyAtTop}
@@ -792,7 +847,17 @@ export default function App() {
         </Suspense>
       </main>
 
-      <TabBar value={tab} onChange={changeTab} overSky={tab !== "practice" && horizon !== "plain"} />
+      <TabBar
+        value={tab}
+        onChange={(next) => {
+          // The tab you are on leads back to its first page.
+          if (next === tab) {
+            setPracticeSection("tasbih");
+            setTabVisit((n) => n + 1);
+          }
+          changeTab(next);
+        }}
+        overSky={tab !== "practice" && horizon !== "plain"} />
       <ToastHost />
 
       {!settings.onboarded ? (

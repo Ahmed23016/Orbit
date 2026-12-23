@@ -3,6 +3,22 @@ import { isValidTime, shiftDay, type PrayerCalculator } from "./schedule";
 import { getHijriParts, type HijriParts } from "./time";
 import type { HijriMethodKey } from "./types";
 
+/**
+ * Fasts, as "1448:2027-2-15" entries: the Hijri year (or "sunnah") and the day. `kept` were fasted,
+ * `missed` were answered with "no" (added in 2.4, so it can be absent).
+ */
+export type FastStore = { kept: string[]; missed?: string[] };
+
+/** Writes down the answer for one day; null takes it back. */
+export function recordFast(store: FastStore, entry: string, fasted: boolean | null): FastStore {
+  const others = (list: string[] = []) => list.filter((item) => item !== entry);
+  return {
+    ...store,
+    kept: fasted === true ? [...others(store.kept), entry].slice(-400) : others(store.kept),
+    missed: fasted === false ? [...others(store.missed), entry].slice(-400) : others(store.missed),
+  };
+}
+
 export type RamadanDay = {
   /** Local-noon day object of the fast. */
   day: Date;

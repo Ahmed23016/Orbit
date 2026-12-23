@@ -7,10 +7,12 @@ import { cn } from "@/lib/utils";
 export function WeekDots({
   week,
   getDone,
+  getPaused,
   small = false,
 }: {
   week: Date[];
   getDone: (day: Date) => FardKey[];
+  getPaused?: (day: Date) => FardKey[];
   /** Without the names of the days. */
   small?: boolean;
 }) {
@@ -18,6 +20,7 @@ export function WeekDots({
     <span className={cn("grid grid-cols-7", small ? "gap-x-1.5" : "w-full max-w-72")} role="list">
       {week.map((day) => {
         const done = getDone(day);
+        const paused = getPaused?.(day) ?? [];
         const weekday = formatDay(day, { weekday: "short" });
         return (
           <span
@@ -31,8 +34,19 @@ export function WeekDots({
                 key={key}
                 className={cn(
                   "rounded-full",
-                  small ? "h-[0.3125rem] w-[0.3125rem]" : "h-2 w-2",
-                  done.includes(key) ? "bg-o-accent" : small ? "bg-o-faint/40" : "border border-o-faint/70",
+                  small ? "w-[0.3125rem]" : "w-2",
+                  !done.includes(key) && paused.includes(key)
+                    ? small
+                      ? "my-[0.09375rem] h-0.5"
+                      : "my-[0.1875rem] h-0.5"
+                    : small
+                      ? "h-[0.3125rem]"
+                      : "h-2",
+                  done.includes(key)
+                    ? "bg-o-accent"
+                    : paused.includes(key)
+                      ? "bg-o-faint"
+                      : small ? "bg-o-faint/40" : "border border-o-faint/70",
                 )}
               />
             ))}

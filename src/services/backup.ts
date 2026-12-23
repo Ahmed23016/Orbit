@@ -17,6 +17,7 @@ export const BACKUP_KEYS = [
   "orbit:fasts",
   "orbit:names-learned",
   "orbit:tracker-detail",
+  "orbit:pauses",
   "orbit:zakat",
   "orbit:tasbih-volume",
   "orbit:qibla-haptics",

@@ -19,8 +19,19 @@ export const FARD_KEYS = ["fajr", "dhuhr", "asr", "maghrib", "isha"] as const;
 export type FardKey = (typeof FARD_KEYS)[number];
 
 /** Dhuhr is Jumuʿah on Fridays. */
+let attendsJumuah = true;
+
+/** Whether Friday's midday prayer is Jumuʿah for this person; App sets it (at home or travelling it is Dhuhr). */
+export function setAttendsJumuah(attends: boolean) {
+  attendsJumuah = attends;
+}
+
+export function isJumuah(key: PrayerKey, day?: Date) {
+  return attendsJumuah && key === "dhuhr" && day?.getDay() === 5;
+}
+
 export function prayerLabel(key: PrayerKey, day?: Date) {
-  return t(key === "dhuhr" && day?.getDay() === 5 ? "Jumuʿah" : PRAYER_LABELS[key]);
+  return t(isJumuah(key, day) ? "Jumuʿah" : PRAYER_LABELS[key]);
 }
 
 export function isValidTime(date: Date) {

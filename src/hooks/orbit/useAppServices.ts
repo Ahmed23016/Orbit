@@ -196,9 +196,9 @@ export function useAlertSync({
               })
             : undefined,
       }),
-    // `language` changes the alert texts.
+    // `language` and `jumuah.attends` change the alert texts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, language, quietHours, fastingReminders, zakatHawl, eclipseDays, qiblaSunReminder]
+    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, jumuah.attends, language, quietHours, fastingReminders, zakatHawl, eclipseDays, qiblaSunReminder]
   );
   useForegroundSync(isReady, syncAlerts);
 

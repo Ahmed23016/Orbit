@@ -35,10 +35,10 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Today now shows one thing that fits the moment: adhkār, the Friday sunnahs, a coming fast, or iftar and suhoor in Ramadan.",
-  "After marking a prayer you can say whether it was in jamāʿah.",
-  "Adhkār and duʿāʾs show how they are pronounced. You can turn this off in Settings → Appearance.",
-  "Evening adhkār and your tasbīḥ count continue past midnight, until Fajr.",
+  "Your prayers can be paused for days you don't pray, such as during menstruation. Look under Your prayers.",
+  "Travelling: Orbit waits for the later prayer before asking, and you can mark combined prayers together.",
+  "In Ramadan, Orbit asks about yesterday's fast if you didn't mark it.",
+  "If you pray Dhuhr on Fridays, you can say so in Settings → Ramadan & Jumuʿah.",
 ];
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */

@@ -5,6 +5,7 @@ import { Panel } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { t, tn } from "@/lib/i18n";
+import type { FastStore } from "@/lib/orbit/ramadan";
 import { EMPTY_QADA, unmarkedRamadanFasts, type QadaStore } from "@/lib/orbit/qada";
 import { dayKey } from "@/lib/orbit/schedule";
 import { appToday, getHijriParts } from "@/lib/orbit/time";
@@ -24,15 +25,15 @@ export function RamadanFastsOffer({
   hijriAdjustment: number;
   seasonal?: boolean;
 }) {
-  const [fasts, , fastsLoaded] = useStoredState<{ kept: string[] }>("orbit:fasts", { kept: [] });
+  const [fasts, , fastsLoaded] = useStoredState<FastStore>("orbit:fasts", { kept: [] });
   const [qada, setQada, qadaLoaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const today = appToday();
   const todayKey = dayKey(today);
   const offer = useMemo(
-    () => (fastsLoaded && qadaLoaded ? unmarkedRamadanFasts(today, fasts.kept, qada.ramadanChecked, hijriMethod, hijriAdjustment) : null),
+    () => (fastsLoaded && qadaLoaded ? unmarkedRamadanFasts(today, fasts.kept, qada.ramadanChecked, hijriMethod, hijriAdjustment, fasts.missed) : null),
     // today is derived from todayKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [todayKey, fasts.kept, qada.ramadanChecked, hijriMethod, hijriAdjustment, fastsLoaded, qadaLoaded]
+    [todayKey, fasts.kept, fasts.missed, qada.ramadanChecked, hijriMethod, hijriAdjustment, fastsLoaded, qadaLoaded]
   );
   if (!offer) return null;
   if (seasonal) {

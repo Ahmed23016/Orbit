@@ -59,6 +59,8 @@ type SettingsViewProps = {
   location: LocationPreset;
   onUpdate: (patch: SettingsPatch) => void;
   onReset: () => void;
+  /** Opens on this page (the place name on Today leads to Location). */
+  initialPage?: SettingsPage | null;
   onPresetChange: (key: PresetKey) => void;
   onCoordsChange: (location: LocationPreset) => void;
   onLocateMe: () => void;
@@ -164,7 +166,7 @@ const SETTINGS_GROUPS: Array<{
     key: "seasons",
     title: "Ramadan & Jumuʿah",
     hint: "Ramadan mode, suhoor and iftar, the Friday card",
-    keywords: ["Ramadan mode", "Imsak", "Suhoor reminder", "Iftar alert", "Friday card", "al-Kahf reminder", "Rasd al-Qibla"],
+    keywords: ["Ramadan mode", "Imsak", "Suhoor reminder", "Iftar alert", "Friday card", "I pray Jumuʿah", "al-Kahf reminder", "Rasd al-Qibla"],
   },
   {
     key: "mosque",
@@ -302,10 +304,11 @@ export function SettingsView({
   isLocating,
   locationStatusMessage,
   locationErrorMessage,
+  initialPage = null,
 }: SettingsViewProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const wide = useWide();
-  const [picked, setPageState] = useState<SettingsPage | null>(null);
+  const [picked, setPageState] = useState<SettingsPage | null>(initialPage);
   // A wide screen always shows a page beside the list; a phone starts with the list.
   const page = picked ?? (wide ? "location" : null);
   const setPage = (next: SettingsPage | null) => {
@@ -672,8 +675,6 @@ export function SettingsView({
             {page === "alerts" ? (
               <>
                 <AlertCoverage enabled={notifications.enabled} />
-                <LiveCountdownSettings settings={settings} onUpdate={onUpdate} />
-                {notifications.enabled ? <QuietHoursSettings settings={settings} onUpdate={onUpdate} /> : null}
                 <div>
                   <SectionLabel>{t("Reminders & tracker")}</SectionLabel>
                   <Panel className="divide-y divide-o-line">
@@ -843,6 +844,8 @@ export function SettingsView({
                   </Panel>
                 </div>
 
+                {notifications.enabled ? <QuietHoursSettings settings={settings} onUpdate={onUpdate} /> : null}
+                <LiveCountdownSettings settings={settings} onUpdate={onUpdate} />
                 <QuietSettings settings={settings} onUpdate={onUpdate} />
               </>
             ) : null}
@@ -942,7 +945,7 @@ export function SettingsView({
                     confirmReset ? "text-o-danger" : "text-o-muted",
                   )}
                 >
-                  {confirmReset ? t("Tap again to reset everything") : t("Reset settings")}
+                  {confirmReset ? t("Tap again to reset the settings. Your prayers and other records stay.") : t("Reset settings")}
                 </button>
               </>
             ) : null}

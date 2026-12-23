@@ -15,15 +15,27 @@ export type DayRecord = {
   n: FardKey[];
 };
 
+/** The later prayer a traveller may join each one with. */
+export const COMBINES: Partial<Record<FardKey, FardKey>> = { dhuhr: "asr", maghrib: "isha" };
+
+/** The prayer combined with this one, whichever of the two comes first. */
+export function combinedWith(prayer: FardKey): FardKey | undefined {
+  return COMBINES[prayer] ?? (Object.keys(COMBINES) as FardKey[]).find((key) => COMBINES[key] === prayer);
+}
+
 export const EMPTY_DAY: DayRecord = { done: [], q: {}, n: [] };
 
-/** When a prayer's time is over. Isha lasts until the next Fajr; midnight only ends its best time. */
-export function prayerEnd(day: Date, prayer: FardKey, calc: PrayerCalculator) {
+/**
+ * When a prayer's time is over. Isha lasts until the next Fajr; midnight only ends its best time.
+ * A traveller may join Dhuhr with Asr and Maghrib with Isha, so those last as long as the later one.
+ */
+export function prayerEnd(day: Date, prayer: FardKey, calc: PrayerCalculator, combining = false): Date {
+  if (combining && COMBINES[prayer]) return prayerEnd(day, COMBINES[prayer], calc);
   return prayer === "isha" ? calc(shiftDay(day, 1)).fajr : getPrayerWindows(day, calc)[prayer];
 }
 
-export function isPrayerOver(day: Date, prayer: FardKey, now: Date, calc: PrayerCalculator) {
-  return now.getTime() >= prayerEnd(day, prayer, calc).getTime();
+export function isPrayerOver(day: Date, prayer: FardKey, now: Date, calc: PrayerCalculator, combining = false) {
+  return now.getTime() >= prayerEnd(day, prayer, calc, combining).getTime();
 }
 
 const without = <T,>(list: T[], remove: T[]) => list.filter((item) => !remove.includes(item));
