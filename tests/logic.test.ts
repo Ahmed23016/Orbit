@@ -1,5 +1,6 @@
 // Logic checks for Orbit's prayer, calendar and astronomy code. Run with:
 //   npm test
+import { placeArcLabel } from "../src/lib/orbit/sky";
 import { createPrayerCalculator, dayKey, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
 import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "../src/lib/orbit/time";
 import { getUpcomingEvents } from "../src/lib/orbit/events";
@@ -714,6 +715,30 @@ for (const [name, lat, lng, bearing, km] of [
     "guide: Friday Dhuhr is Jumuʿah",
     guideFor("dhuhr", new Date(2026, 10, 27, 12)) === JUMUAH_GUIDE && guideFor("dhuhr", day) === PRAYER_GUIDE.dhuhr
   );
+}
+
+// The Today card: the sun or moon never sits on a prayer's name, wherever it is on the arc.
+{
+  const at = (t: number) => ({ x: 160 - 136 * Math.cos(Math.PI * t), y: 96 - 78 * Math.sin(Math.PI * t) });
+  let hits = 0;
+  let outside = 0;
+  for (const name of ["Isha", "Fajr", "Dhuhr", "Maghrib", "العشاء"]) {
+    for (let m = 0.04; m <= 0.96; m += 0.01) {
+      for (let b = 0; b <= 1; b += 0.005) {
+        const body = at(b);
+        const label = placeArcLabel(at(m), name, body);
+        const half = name.length * 2.6;
+        const dx = Math.max(0, Math.abs(body.x - label.x) - half);
+        const dy = Math.max(0, label.y - 7 - body.y, body.y - (label.y + 2));
+        if (Math.hypot(dx, dy) < 7) hits += 1;
+        if (label.x - half < 0 || label.x + half > 320 || label.y < 7) outside += 1;
+      }
+    }
+  }
+  check("arc labels: never under the sun or moon", hits === 0, `${hits}`);
+  check("arc labels: always inside the card", outside === 0, `${outside}`);
+  const dot = at(0.5);
+  check("arc labels: under the dot when nothing is near", placeArcLabel(dot, "Dhuhr", at(0.1)).y === dot.y + 14);
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

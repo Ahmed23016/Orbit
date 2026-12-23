@@ -3,7 +3,7 @@ import { Check, ChevronRight } from "lucide-react";
 
 import { prayerLabel, type PrayerMoment } from "@/lib/orbit/schedule";
 import type { Season } from "@/lib/orbit/seasons";
-import { SKY_GRADIENTS, type SkyArc, type SkyPhase } from "@/lib/orbit/sky";
+import { placeArcLabel, SKY_GRADIENTS, type SkyArc, type SkyPhase } from "@/lib/orbit/sky";
 import { formatClock } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
@@ -239,15 +239,13 @@ export function SkyHero({
 
           {arc.markers.map((marker) => {
             const point = arcPoint(marker.t);
-            // Hide a label the sun/moon is sitting on.
-            const covered = Math.abs(marker.t - arc.t) < 0.07;
+            const label = placeArcLabel(point, marker.label, body);
             return (
               <g key={marker.label} opacity={marker.t <= arc.t ? 0.55 : 0.85}>
                 <circle cx={point.x} cy={point.y} r="2.5" fill="#fff" />
                 <text
-                  opacity={covered ? 0 : 1}
-                  x={point.x}
-                  y={point.y + 14}
+                  x={label.x}
+                  y={label.y}
                   textAnchor="middle"
                   fill="#fff"
                   fontSize="9"

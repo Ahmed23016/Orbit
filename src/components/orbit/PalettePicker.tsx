@@ -38,7 +38,7 @@ export function PalettePicker({
   if (compact) {
     return (
       <div>
-        <div className="flex justify-between gap-1.5" role="radiogroup" aria-label={t("Colours")}>
+        <div className="flex justify-between gap-1 px-1" role="radiogroup" aria-label={t("Colours")}>
           {PALETTES.map((palette) => {
             const active = palette.key === value;
             return (
@@ -50,7 +50,7 @@ export function PalettePicker({
                 aria-label={t(palette.name)}
                 onClick={() => onChange(palette.key)}
                 className={cn(
-                  "grid h-12 w-12 place-items-center rounded-full transition active:scale-90",
+                  "grid h-12 w-12 min-w-0 place-items-center rounded-full transition active:scale-90",
                   active ? "ring-2 ring-o-accent ring-offset-2 ring-offset-o-bg" : ""
                 )}
               >

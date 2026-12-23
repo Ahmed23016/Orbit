@@ -123,3 +123,30 @@ export function getSkyArc(now: Date, today: Date, calc: PrayerCalculator): SkyAr
       .map((marker) => ({ ...marker, t: position(marker.time) })),
   };
 }
+
+/**
+ * Where to write a prayer's name on the Today card's arc (320 wide, 9px text centred on x): under its
+ * dot, or beside/above it when the sun or moon would cover it there.
+ */
+export function placeArcLabel(
+  dot: { x: number; y: number },
+  label: string,
+  body: { x: number; y: number } | null
+): { x: number; y: number } {
+  const half = label.length * 2.6;
+  const below = { x: dot.x, y: dot.y + 14 };
+  const covered = (at: { x: number; y: number }) => {
+    if (!body) return false;
+    const dx = Math.max(0, Math.abs(body.x - at.x) - half);
+    const dy = Math.max(0, at.y - 7 - body.y, body.y - (at.y + 2));
+    return Math.hypot(dx, dy) < 8;
+  };
+  if (!covered(below)) return below;
+  const inward = dot.x < 160 ? 1 : -1;
+  const beside = { x: dot.x + inward * (11 + half), y: dot.y + 3 };
+  const above = { x: dot.x, y: dot.y - 10 };
+  // Near the ends the arc is steep and would run through a label above the dot; near the top, beside it.
+  const steep = Math.abs(dot.x - 160) > 100;
+  const options = steep ? [beside, above] : [above, beside];
+  return options.find((option) => !covered(option)) ?? options[0];
+}
