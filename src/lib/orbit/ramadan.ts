@@ -4,7 +4,7 @@ import { getHijriParts, type HijriParts } from "./time";
 import type { HijriMethodKey } from "./types";
 
 /**
- * Fasts, as "1448:2027-2-15" entries: the Hijri year (or "sunnah") and the day. `kept` were fasted,
+ * Fasts, as "1448:2027-2-15" entries: the Hijri year (or "sunnah", or "qada" for one made up) and the day. `kept` were fasted,
  * `missed` were answered with "no" (added in 2.4, so it can be absent).
  */
 export type FastStore = { kept: string[]; missed?: string[] };
@@ -17,6 +17,18 @@ export function recordFast(store: FastStore, entry: string, fasted: boolean | nu
     kept: fasted === true ? [...others(store.kept), entry].slice(-400) : others(store.kept),
     missed: fasted === false ? [...others(store.missed), entry].slice(-400) : others(store.missed),
   };
+}
+
+/** What a fast on `day` was marked as ("1448", "sunnah" or "qada"), or null. */
+export function fastKindOn(store: FastStore, day: string): string | null {
+  const entry = store.kept.find((item) => item.slice(item.indexOf(":") + 1) === day);
+  return entry ? entry.slice(0, entry.indexOf(":")) : null;
+}
+
+/** Marks a fast (replacing what the day was marked as), or takes it away with null. */
+export function markFast(store: FastStore, day: string, kind: string | null): FastStore {
+  const others = { ...store, kept: store.kept.filter((item) => item.slice(item.indexOf(":") + 1) !== day) };
+  return kind === null ? others : recordFast(others, `${kind}:${day}`, true);
 }
 
 export type RamadanDay = {

@@ -3,6 +3,8 @@ package com.orbit.prayertimes;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.os.Build;
 import android.content.Context;
 import android.content.Intent;
@@ -185,6 +187,48 @@ public class OrbitNativePlugin extends Plugin {
             call.resolve();
         } catch (Exception error) {
             call.reject("Wallpaper picker unavailable", error);
+        }
+    }
+
+    /** Asks the home screen to add one of Orbit's widgets; it shows its own question. */
+    @PluginMethod
+    public void pinWidget(PluginCall call) {
+        final Class<?> provider;
+        switch (call.getString("name", "")) {
+            case "PrayerWidgetProvider": provider = PrayerWidgetProvider.class; break;
+            case "SkyWidgetProvider": provider = SkyWidgetProvider.class; break;
+            case "RingWidgetProvider": provider = RingWidgetProvider.class; break;
+            case "HijriWidgetProvider": provider = HijriWidgetProvider.class; break;
+            default:
+                call.reject("Unknown widget");
+                return;
+        }
+        boolean asked = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            AppWidgetManager manager = getContext().getSystemService(AppWidgetManager.class);
+            asked = manager != null && manager.isRequestPinAppWidgetSupported()
+                && manager.requestPinAppWidget(new ComponentName(getContext(), provider), null, null);
+        }
+        JSObject result = new JSObject();
+        result.put("asked", asked);
+        call.resolve(result);
+    }
+
+    /** Hands a text (a duʿāʾ) to another app. */
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String text = call.getString("text");
+        if (text == null) {
+            call.reject("Missing text");
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+        Intent chooser = Intent.createChooser(send, call.getString("title", ""));
+        try {
+            getContext().startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Could not share", error);
         }
     }
 

@@ -16,7 +16,7 @@ import { isValidPause, latestPause, pausedOn, releasePaused, type Pause } from "
 import { isPrayerOver, markPrayers, unmarkPrayers } from "@/lib/orbit/record";
 import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
 import type { PrayerQuality } from "@/lib/orbit/trackerStats";
-import { ExactAlarmCard, MethodCard } from "@/components/orbit/TodayNotices";
+import { AlertsBlockedCard, ExactAlarmCard, MethodCard, ZakatCard, ZoneNotice } from "@/components/orbit/TodayNotices";
 import { useMethodHint } from "@/hooks/orbit/useMethodHint";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { YEAR_NIGHT } from "@/components/orbit/YearBand";
@@ -139,7 +139,7 @@ export default function App() {
   const [qada, setQada, qadaLoaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const [pauses, setPauses] = useStoredState<Pause[]>("orbit:pauses", NO_PAUSES);
   const getPaused = useCallback((day: Date) => pausedOn(pauses, day), [pauses]);
-  const [settingsPage, setSettingsPage] = useState<"location" | null>(null);
+  const [settingsPage, setSettingsPage] = useState<"location" | "mosque" | null>(null);
   // Changes to bring the open tab back to its first page.
   const [tabVisit, setTabVisit] = useState(0);
   const prayedPlaces = usePrayedPlaces();
@@ -396,7 +396,7 @@ export default function App() {
     const before = tracker.getDay(day);
     const removed = prayers.filter((prayer) => before.done.includes(prayer));
     // "Not prayed" is only an answer once the time is over; before that it can still be prayed.
-    const isAnswer = notPrayed && prayers.every((prayer) => isPrayerOver(day, prayer, new Date(), calc));
+    const isAnswer = notPrayed && prayers.every((prayer) => isPrayerOver(day, prayer, new Date(), calc, traveling));
     tracker.setDay(day, unmarkPrayers(before, prayers, isAnswer));
     if (removed.length === 0) return;
     setAfterPrayer(null);
@@ -575,6 +575,15 @@ export default function App() {
     hijriMethod: settings.hijriMethod,
     hijriAdjustment: settings.hijriAdjustment,
   };
+  const openTool = (tool: ToolKey) => {
+    changeTab("practice");
+    setPracticeTool(tool);
+    setPracticeSection("more");
+  };
+  const openSettingsPage = (page: "location" | "mosque") => {
+    changeTab("settings");
+    setSettingsPage(page);
+  };
   const showPrayers = tab === "today" && prayersOpen && settings.showTracker;
   const trackerActions = {
     getDone: tracker.getDone,
@@ -668,7 +677,23 @@ export default function App() {
             </button>
           </div>
             ) : null}
+            {moved === null && !isLocating ? (
+              <ZoneNotice place={coords.label} timeZone={coords.timeZone} now={skyNow} onChange={() => openSettingsPage("location")} />
+            ) : null}
             {methodCard}
+            <AlertsBlockedCard
+              enabled={settings.notifications.enabled}
+              onAllow={async () => {
+                if ((await requestNotificationPermission()) !== "granted") {
+                  askForNotifications();
+                  return false;
+                }
+                syncAlerts();
+                return true;
+              }}
+              onTurnOff={() => void updateSettings({ notifications: { enabled: false } })}
+            />
+            <ZakatCard settings={settings} onOpen={() => openTool("zakat")} />
             <ExactAlarmCard needed={settings.notifications.enabled} />
             </>}
             latitude={coords.latitude}
@@ -708,10 +733,7 @@ export default function App() {
             hijriAdjustment={settings.hijriAdjustment}
             hour12={hour12}
             isLocating={isLocating}
-            onOpenLocation={() => {
-              changeTab("settings");
-              setSettingsPage("location");
-            }}
+            onOpenLocation={() => openSettingsPage("location")}
             cards={settings.todayCards}
             qiblaSun={settings.simpleMode ? undefined : {
               reminder: settings.qiblaSunReminder,
@@ -789,6 +811,7 @@ export default function App() {
               hour12,
               fajrAngle: methodInfo.fajrAngle,
               ishaAngle: methodInfo.ishaAngle,
+              onOpenMosqueSettings: () => openSettingsPage("mosque"),
             }}
             section={practiceSection}
             onSectionChange={setPracticeSection}
@@ -808,11 +831,7 @@ export default function App() {
             onOpenMosques={
               settings.simpleMode
                 ? undefined
-                : () => {
-                    changeTab("practice");
-                    setPracticeTool("mosques");
-                    setPracticeSection("more");
-                  }
+                : () => openTool("mosques")
             }
             latitude={coords.latitude}
             longitude={coords.longitude}
@@ -826,6 +845,7 @@ export default function App() {
           <SettingsView
             key={tabVisit}
             initialPage={settingsPage}
+            onFindMosque={() => openTool("mosques")}
             locationNotice={methodCard}
             look={look}
             onSkyAtTop={setSkyAtTop}
@@ -853,6 +873,7 @@ export default function App() {
           // The tab you are on leads back to its first page.
           if (next === tab) {
             setPracticeSection("tasbih");
+            setPracticeTool(null);
             setTabVisit((n) => n + 1);
           }
           changeTab(next);

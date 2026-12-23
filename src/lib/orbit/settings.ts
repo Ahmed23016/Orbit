@@ -167,7 +167,7 @@ export type AppSettings = {
   /** Keep the app calm: hide the extra tools and stats until switched off. */
   simpleMode: boolean;
   /** Zakāt: the Hijri date the zakāt year (ḥawl) completes, for a reminder. */
-  zakatHawl: { month: number; day: number } | null;
+  zakatHawl: { month: number; day: number; since?: string } | null;
   /** In Arabic mode, show the English meaning under āyāt, ḥadīth, duʿāʾs and the Names. */
   showMeanings: boolean;
   /** Show how adhkār and duʿāʾs are pronounced, in Latin letters. */

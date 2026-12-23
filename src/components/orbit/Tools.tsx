@@ -12,16 +12,20 @@ import {
 } from "lucide-react";
 
 import { EmptyState, NativeSelect, Panel, Row, SectionLabel, Segmented } from "@/components/orbit/primitives";
+import { CitySearch } from "@/components/orbit/CitySearch";
+import { showToast } from "@/components/orbit/Toast";
+import { useCompletedHawl } from "@/hooks/orbit/useCompletedHawl";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { t } from "@/lib/i18n";
 import { bearingToCompassPoint, distanceKm } from "@/lib/orbit/astronomy";
-import { KNOWN_CITIES, resolveTimeZone } from "@/lib/orbit/location";
-import { nextHijriOccurrence } from "@/lib/orbit/reminders";
+import { nextHijriOccurrence, type Hawl } from "@/lib/orbit/reminders";
 import { PRAYER_LABELS } from "@/lib/orbit/schedule";
 import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
-import { appToday, formatClock, formatDay, getHijriParts, hijriMonthName } from "@/lib/orbit/time";
+import { appToday, formatClock, formatDay, getDateInTimeZone, getHijriParts, hijriMonthName, pad } from "@/lib/orbit/time";
+import type { LocationPreset } from "@/lib/orbit/types";
 import { flightPrayers, upcomingEclipses, zakatDue } from "@/lib/orbit/tools";
 import { cn } from "@/lib/utils";
+import { useBackHandler } from "@/services/native";
 import { logError } from "@/services/errorLog";
 
 export type ToolsContext = {
@@ -34,6 +38,8 @@ export type ToolsContext = {
   hour12: boolean;
   fajrAngle: number;
   ishaAngle: number;
+  /** Settings → Mosque, where its jamāʿah times are entered. */
+  onOpenMosqueSettings: () => void;
 };
 
 export type ToolKey = "zakat" | "eclipses" | "mosques" | "flight";
@@ -51,6 +57,7 @@ const inputClass =
 /** Worship → Tools: a list, each opening in place with a Back button. */
 export function ToolsHub({ initialTool = null, ...ctx }: ToolsContext & { initialTool?: ToolKey | null }) {
   const [open, setOpen] = useState<ToolKey | null>(initialTool);
+  useBackHandler(open ? () => setOpen(null) : null);
   if (open) {
     const tool = TOOLS.find((item) => item.key === open)!;
     return (
@@ -101,6 +108,9 @@ function NumberField({ label, value, onChange }: { label: string; value: string;
 
 type ZakatStore = { cash: string; gold: string; investments: string; owedToYou: string; debts: string; price: string; basis: "gold" | "silver" };
 
+/** A local day as a date field writes it. */
+const isoDay = (day: Date) => `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+
 function ZakatTool({ settings, onUpdate }: ToolsContext) {
   const [form, setForm] = useStoredState<ZakatStore>("orbit:zakat", {
     cash: "",
@@ -125,6 +135,8 @@ function ZakatTool({ settings, onUpdate }: ToolsContext) {
   const today = appToday();
   const hijriToday = getHijriParts(today, settings.hijriMethod, settings.hijriAdjustment);
   const hawl = settings.zakatHawl;
+  const [draft, setDraft] = useState<Hawl | null>(null);
+  const { completed, settle, undo } = useCompletedHawl(settings);
   const nextHawl = hawl ? nextHijriOccurrence(hawl.month, hawl.day, today, settings.hijriMethod, settings.hijriAdjustment) : null;
 
   return (
@@ -164,7 +176,27 @@ function ZakatTool({ settings, onUpdate }: ToolsContext) {
         </div>
       </Panel>
 
-      <Panel>
+      {completed ? (
+        <Panel className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="min-w-0 flex-[1_1_12rem] text-[0.9375rem] leading-relaxed">
+            {t("Your zakāt year completed on {date}.", {
+              date: formatDay(completed.date, { day: "numeric", month: "long", year: "numeric" }),
+            })}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              settle();
+              showToast({ text: t("Zakāt noted for this year"), actionLabel: t("Undo"), onAction: undo });
+            }}
+            className="min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
+          >
+            {t("Taken care of")}
+          </button>
+        </Panel>
+      ) : null}
+
+      <Panel className="divide-y divide-o-line">
         <Row
           label={t("Your zakāt year")}
           hint={
@@ -176,20 +208,83 @@ function ZakatTool({ settings, onUpdate }: ToolsContext) {
               : t("Set the day your savings first reached the niṣāb to get a yearly reminder.")
           }
         >
-          {hawl ? (
-            <button type="button" onClick={() => onUpdate({ zakatHawl: null })} className="text-sm font-medium text-o-muted">
-              {t("Clear")}
-            </button>
-          ) : (
+          {draft ? null : (
             <button
               type="button"
-              onClick={() => onUpdate({ zakatHawl: { month: hijriToday.month, day: hijriToday.day } })}
-              className="text-sm font-medium text-o-accent"
+              onClick={() => setDraft(hawl ?? { month: hijriToday.month, day: hijriToday.day, since: isoDay(today) })}
+              className="min-h-10 shrink-0 text-sm font-medium text-o-accent"
             >
-              {t("Start today")}
+              {hawl ? t("Change") : t("Set the day")}
             </button>
           )}
         </Row>
+        {draft ? (
+          <div className="grid gap-4 p-4">
+            <label className="grid gap-1 text-[0.875rem] text-o-muted">
+              {t("The day your savings first reached the niṣāb")}
+              <input
+                type="date"
+                max={isoDay(today)}
+                value={draft.since ?? ""}
+                onChange={(event) => {
+                  const since = event.target.value;
+                  if (!since || since > isoDay(today)) return;
+                  const [year, month, day] = since.split("-").map(Number);
+                  const hijri = getHijriParts(new Date(year, month - 1, day, 12), settings.hijriMethod, settings.hijriAdjustment);
+                  setDraft({ month: hijri.month, day: hijri.day, since });
+                }}
+                className={inputClass}
+              />
+            </label>
+            <div className="grid gap-1 text-[0.875rem] text-o-muted">
+              {t("Or the Hijri date, if that is what you know")}
+              <div className="flex gap-2">
+                <NativeSelect
+                  label={t("Hijri day")}
+                  className="max-w-none min-w-0 flex-1"
+                  value={String(draft.day)}
+                  onChange={(day) => setDraft({ month: draft.month, day: Number(day) })}
+                  options={Array.from({ length: 30 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))}
+                />
+                <NativeSelect
+                  label={t("Hijri month")}
+                  className="max-w-none min-w-0 flex-[2]"
+                  value={String(draft.month)}
+                  onChange={(month) => setDraft({ month: Number(month), day: draft.day })}
+                  options={Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), label: hijriMonthName(index + 1) }))}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdate({ zakatHawl: draft });
+                  setDraft(null);
+                }}
+                className="min-h-10 rounded-[0.625rem] bg-o-accent px-3.5 text-sm font-medium text-o-on-accent"
+              >
+                {t("Save")}
+              </button>
+              <button type="button" onClick={() => setDraft(null)} className="min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium">
+                {t("Cancel")}
+              </button>
+              {hawl ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdate({ zakatHawl: null });
+                    setDraft(null);
+                    showToast({ text: t("Zakāt year removed"), actionLabel: t("Undo"), onAction: () => onUpdate({ zakatHawl: hawl }) });
+                  }}
+                  className="min-h-10 px-3.5 text-sm font-medium text-o-muted"
+                >
+                  {t("Remove")}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </Panel>
       <p className="text-[0.8125rem] leading-relaxed text-o-muted">
         {t("A simple guide for wealth held a full lunar year. Ask a scholar about business assets, property and other special cases.")}
@@ -249,7 +344,7 @@ function EclipsesTool({ latitude, longitude, timeZone, hour12 }: ToolsContext) {
 
 type Mosque = { id: string; name: string; latitude: number; longitude: number; distance: number; bearing: number };
 
-function MosquesTool({ latitude, longitude, onUpdate, settings }: ToolsContext) {
+function MosquesTool({ latitude, longitude, onUpdate, settings, onOpenMosqueSettings }: ToolsContext) {
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [mosques, setMosques] = useState<Mosque[]>([]);
 
@@ -290,6 +385,16 @@ function MosquesTool({ latitude, longitude, onUpdate, settings }: ToolsContext) 
     }
   };
 
+  const chooseMosque = (name: string) => {
+    const before = settings.jamaah.mosqueName;
+    onUpdate({ jamaah: { mosqueName: name } });
+    showToast({
+      text: name ? t("{mosque} is now your mosque", { mosque: name }) : t("No longer your mosque"),
+      actionLabel: t("Undo"),
+      onAction: () => onUpdate({ jamaah: { mosqueName: before } }),
+    });
+  };
+
   const mapLink = (mosque: Mosque) =>
     Capacitor.getPlatform() === "android"
       ? `geo:${mosque.latitude},${mosque.longitude}?q=${mosque.latitude},${mosque.longitude}(${encodeURIComponent(mosque.name)})`
@@ -313,6 +418,25 @@ function MosquesTool({ latitude, longitude, onUpdate, settings }: ToolsContext) 
         {state === "error" ? <p className="text-xs text-o-danger">{t("Couldn't reach OpenStreetMap. Try again in a moment.")}</p> : null}
       </Panel>
 
+      {settings.jamaah.mosqueName ? (
+        <Panel className="grid gap-1 p-4">
+          <p className="text-[0.875rem] text-o-muted">{t("My mosque")}</p>
+          <p className="text-base font-medium">{settings.jamaah.mosqueName}</p>
+          <p className="text-[0.875rem] leading-relaxed text-o-muted">
+            {settings.jamaah.enabled
+              ? t("Its jamāʿah times show next to the adhan.")
+              : t("OpenStreetMap doesn't know its jamāʿah times. Enter them once and they show next to the adhan.")}
+          </p>
+          <button
+            type="button"
+            onClick={onOpenMosqueSettings}
+            className="mt-2 min-h-10 justify-self-start rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
+          >
+            {settings.jamaah.enabled ? t("Change its times") : t("Enter its times")}
+          </button>
+        </Panel>
+      ) : null}
+
       {state === "done" && mosques.length === 0 ? (
         <Panel>
           <EmptyState icon={Building2} title={t("No mosques found")} body={t("OpenStreetMap lists none within 5 km of here.")} />
@@ -332,9 +456,10 @@ function MosquesTool({ latitude, longitude, onUpdate, settings }: ToolsContext) 
               </a>
               <button
                 type="button"
-                onClick={() => onUpdate({ jamaah: { mosqueName: mosque.name } })}
+                onClick={() => chooseMosque(settings.jamaah.mosqueName === mosque.name ? "" : mosque.name)}
+                aria-pressed={settings.jamaah.mosqueName === mosque.name}
                 className={cn(
-                  "h-8 shrink-0 rounded-full px-3 text-xs font-medium",
+                  "min-h-10 shrink-0 rounded-[0.625rem] px-3 text-sm font-medium",
                   settings.jamaah.mosqueName === mosque.name ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-muted"
                 )}
               >
@@ -350,23 +475,61 @@ function MosquesTool({ latitude, longitude, onUpdate, settings }: ToolsContext) 
 
 /* ---------- Prayer in flight ---------- */
 
-function FlightTool({ settings, timeZone, hour12, fajrAngle, ishaAngle }: ToolsContext) {
-  const [fromName, setFromName] = useState("Amsterdam");
-  const [toName, setToName] = useState("Dubai");
-  const [departure, setDeparture] = useState("");
-  const [hours, setHours] = useState("6");
-  const [mins, setMins] = useState("30");
-  const [result, setResult] = useState<{ rows: ReactNode[]; distance: number } | null>(null);
-  const cityOptions = KNOWN_CITIES.map((city) => ({ value: city.name, label: `${city.name}, ${city.country}` }));
+/** One end of the flight: the chosen place, or a search for another. */
+function FlightPlace({ label, place, onPick }: { label: string; place: LocationPreset | null; onPick: (place: LocationPreset) => void }) {
+  const [searching, setSearching] = useState(false);
+  return (
+    <div className="grid gap-2">
+      <span className="text-[0.875rem] text-o-muted">{label}</span>
+      {place ? (
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <span className="min-w-0 truncate text-base font-medium">{t(place.label)}</span>
+          <button type="button" onClick={() => setSearching(!searching)} className="min-h-10 shrink-0 text-sm font-medium text-o-accent">
+            {searching ? t("Cancel") : t("Change")}
+          </button>
+        </div>
+      ) : null}
+      {!place || searching ? (
+        <CitySearch
+          onPick={(picked) => {
+            setSearching(false);
+            onPick(picked);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
 
-  const calculate = async () => {
-    const from = KNOWN_CITIES.find((city) => city.name === fromName);
-    const to = KNOWN_CITIES.find((city) => city.name === toName);
-    if (!from || !to || !departure) return;
-    const [fromZone, toZone] = await Promise.all([
-      resolveTimeZone(from.latitude, from.longitude).catch(() => timeZone),
-      resolveTimeZone(to.latitude, to.longitude).catch(() => timeZone),
-    ]);
+/** Typical time in the air: cruising speed, plus the climb and the approach. */
+const flightMinutes = (km: number) => Math.round((30 + (km / 850) * 60) / 5) * 5;
+
+function FlightTool({ settings, latitude, longitude, locationLabel, timeZone, hour12, fajrAngle, ishaAngle }: ToolsContext) {
+  const [from, setFrom] = useState<LocationPreset>({ label: locationLabel, latitude, longitude, timeZone });
+  const [to, setTo] = useState<LocationPreset | null>(null);
+  const [departure, setDeparture] = useState("");
+  const [hours, setHours] = useState("");
+  const [mins, setMins] = useState("");
+  const [result, setResult] = useState<{ rows: ReactNode[]; distance: number } | null>(null);
+  const total = Number(hours || 0) * 60 + Number(mins || 0);
+  const apart = to ? distanceKm(from.latitude, from.longitude, to.latitude, to.longitude) : 0;
+
+  const setRoute = (nextFrom: LocationPreset, nextTo: LocationPreset | null) => {
+    setFrom(nextFrom);
+    setTo(nextTo);
+    setResult(null);
+    if (!nextTo) return;
+    const minutes = flightMinutes(distanceKm(nextFrom.latitude, nextFrom.longitude, nextTo.latitude, nextTo.longitude));
+    setHours(String(Math.floor(minutes / 60)));
+    setMins(String(minutes % 60));
+  };
+
+  const calculate = () => {
+    if (!to || !departure) return;
+    const fromZone = from.timeZone;
+    const toZone = to.timeZone;
+    const dayIn = (time: Date, zone: string) =>
+      formatDay(getDateInTimeZone(time, zone), { weekday: "short", day: "numeric", month: "short" });
     // The departure is entered in the departure city's local time.
     const [date, time] = departure.split("T");
     const [y, m, d] = date.split("-").map(Number);
@@ -386,7 +549,7 @@ function FlightTool({ settings, timeZone, hour12, fajrAngle, ishaAngle }: ToolsC
     const zoneOffset =
       Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour) % 24, Number(parts.minute)) - guess.getTime();
     const depart = new Date(guess.getTime() - zoneOffset);
-    const minutes = Math.max(10, Number(hours) * 60 + Number(mins));
+    const minutes = Math.min(1440, Math.max(10, total || flightMinutes(apart)));
     const { events, distanceKm: distance } = flightPrayers({
       from,
       to,
@@ -406,12 +569,12 @@ function FlightTool({ settings, timeZone, hour12, fajrAngle, ishaAngle }: ToolsC
               {t("Qibla {deg}° {dir} from the plane", { deg: Math.round(event.qibla), dir: bearingToCompassPoint(event.qibla) })}
             </span>
           </span>
-          <span className="text-end text-xs tabular-nums">
+          <span className="max-w-[55%] text-end text-sm tabular-nums">
             <span className="block font-medium">
-              {formatClock(event.time, fromZone, hour12)} {t("at departure")}
+              {dayIn(event.time, fromZone)}{t(", ")}{formatClock(event.time, fromZone, hour12)}
             </span>
             <span className="block text-o-muted">
-              {formatClock(event.time, toZone, hour12)} {t("at arrival")}
+              {t("in {place}", { place: t(to.label) })}{": "}{dayIn(event.time, toZone)}{t(", ")}{formatClock(event.time, toZone, hour12)}
             </span>
           </span>
         </div>
@@ -422,12 +585,8 @@ function FlightTool({ settings, timeZone, hour12, fajrAngle, ishaAngle }: ToolsC
   return (
     <div className="grid gap-4">
       <Panel className="grid gap-3 p-4">
-        <Row label={t("From")}>
-          <NativeSelect label={t("From")} value={fromName} onChange={setFromName} options={cityOptions} />
-        </Row>
-        <Row label={t("To")}>
-          <NativeSelect label={t("To")} value={toName} onChange={setToName} options={cityOptions} />
-        </Row>
+        <FlightPlace label={t("From")} place={from} onPick={(place) => setRoute(place, to)} />
+        <FlightPlace label={t("To")} place={to} onPick={(place) => setRoute(from, place)} />
         <label className="grid gap-1 text-[0.875rem] text-o-muted">
           {t("Departure (local time at departure)")}
           <input type="datetime-local" value={departure} onChange={(event) => setDeparture(event.target.value)} className={inputClass} />
@@ -438,8 +597,8 @@ function FlightTool({ settings, timeZone, hour12, fajrAngle, ishaAngle }: ToolsC
         </div>
         <button
           type="button"
-          onClick={() => void calculate()}
-          disabled={!departure || fromName === toName}
+          onClick={calculate}
+          disabled={!departure || apart < 50}
           className="flex h-11 items-center justify-center gap-2 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent disabled:opacity-50"
         >
           <Plane className="h-4 w-4" />

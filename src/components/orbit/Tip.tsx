@@ -35,10 +35,10 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Your prayers can be paused for days you don't pray, such as during menstruation. Look under Your prayers.",
-  "Travelling: Orbit waits for the later prayer before asking, and you can mark combined prayers together.",
-  "In Ramadan, Orbit asks about yesterday's fast if you didn't mark it.",
-  "If you pray Dhuhr on Fridays, you can say so in Settings → Ramadan & Jumuʿah.",
+  "Forgot something? Unmarked prayers from the last five weeks stay in view, and a finished zakāt year waits until it's taken care of.",
+  "Mark a fast on any day in Calendar, also one you are making up.",
+  "Keep favourite duʿāʾs, copy or share them, and add your own dhikr to the tasbīḥ.",
+  "New phone? Restore a backup from the welcome screen.",
 ];
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */

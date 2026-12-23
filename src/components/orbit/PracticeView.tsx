@@ -63,6 +63,7 @@ export function PracticeView({
   tasbihStart?: number;
 }) {
   const wide = useWide();
+  const [favourites] = useStoredState<string[]>("orbit:dua-favourites", []);
   const [learned] = useStoredState<number[]>("orbit:names-learned", []);
   const [qada] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const owed = FARD_KEYS.reduce((sum, key) => sum + (qada.owed[key] ?? 0), 0);
@@ -80,12 +81,12 @@ export function PracticeView({
   const values: Record<PracticeSection, string> = {
     tasbih: t("After prayer and free"),
     adhkar: adhkarSession === "morning" ? t("Morning") : t("Evening"),
-    duas: t("By occasion"),
+    duas: favourites.length ? t("By occasion, and your favourites") : t("By occasion"),
     names: t("{n}/99 learned", { n: learned.length }),
     qada: owed > 0 ? t("{n} left", { n: owed }) : t("Nothing left"),
     more: t("Zakāt, eclipses, mosques"),
   };
-  const sections = SECTIONS.filter(({ key }) => !(simple && key === "more"));
+  const sections = SECTIONS.filter(({ key }) => !(simple && key === "more" && section !== "more"));
   const title = t(SECTIONS.find(({ key }) => key === section)!.title);
 
   const content = (

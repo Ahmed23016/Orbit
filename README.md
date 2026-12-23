@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.4.0-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.5.0-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -43,14 +43,17 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 
 - Each prayer can be marked as prayed (on time, late or in jamāʿah), along with the sunnah prayers.
   Stats show streaks, a 12-week overview and a summary of the current Hijri year and of Ramadan.
-- Prayers that were not marked on days the tracker was used can be added to the qaḍāʾ list.
+- Prayers that were not marked on days the tracker was used can be added to the qaḍāʾ list. They
+  stay in view for five weeks.
 - A pause covers days someone doesn't pray, such as during menstruation: from one prayer to the first
   one prayed again. Nothing is asked or added to qaḍāʾ in it and streaks carry over. It can also be
   entered or corrected afterwards (Today → Your prayers → Pause).
 - While travelling (Settings → set a home), Dhuhr is only asked about once Asr is over, and Maghrib
   once Isha is, since they may be combined.
 - The qaḍāʾ section counts prayers and fasts to make up, with a daily pace and an estimate of the
-  finish date. In Ramadan, Today asks about yesterday's fast if it wasn't marked. After Ramadan, days that were not marked as fasted can be added as fasts to make up.
+  finish date. In Ramadan, Today asks about yesterday's fast if it wasn't marked. After Ramadan, days
+  that were not marked as fasted can be added as fasts to make up. Any day can be marked as fasted in
+  Calendar, also as one that is made up.
 
 ### Qibla
 
@@ -67,9 +70,9 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
   al-Kursī.
 - Morning and evening adhkār with sources and their reward. Adhkār and duʿāʾs are also written in
   Latin letters (Settings → Appearance & language → Pronunciation).
-- Everyday duʿāʾs (a selection from Ḥiṣn al-Muslim) and the 99 Names with explanations.
-- A tasbīḥ counter. On Android the volume keys can be used to count.
-- Tools: a zakāt calculator with a reminder for the zakāt year, upcoming eclipses with the eclipse
+- Everyday duʿāʾs (a selection from Ḥiṣn al-Muslim), with favourites, and the 99 Names with explanations.
+- A tasbīḥ counter, also for a dhikr and number of your own. On Android the volume keys can be used to count.
+- Tools: a zakāt calculator with a reminder for the zakāt year (which can have started earlier), upcoming eclipses with the eclipse
   prayer, mosques nearby (OpenStreetMap) and prayer times during a flight.
 
 ### Calendar and seasons
@@ -94,7 +97,8 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 ## Using the app
 
 **First launch.** Choose the language, colours and whether to start in simple mode. Then allow
-location access or pick a city; Orbit suggests the calculation method used in that region. Alerts can
+location access or pick a city; Orbit suggests the calculation method used in that region. A backup from
+another phone can be restored on the first screen. Alerts can
 be switched on at the end or later in Settings.
 
 **Daily use**

@@ -21,11 +21,15 @@ const rank = (key: string) => {
   return index === -1 ? PRIORITY.length : index;
 };
 
+/** Days on which fasting is not allowed: both Eids and the days of tashrīq. */
+export function isFastForbidden(hijri: HijriParts) {
+  return (hijri.month === 10 && hijri.day === 1) || (hijri.month === 12 && hijri.day >= 10 && hijri.day <= 13);
+}
+
 /** Why tomorrow is a recommended (sunnah) fast, or null. Ramadan and Eid days are excluded. */
 export function sunnahFastReason(tomorrow: Date, hijri: HijriParts): string | null {
   if (hijri.month === 9) return null; // Ramadan is obligatory, not a reminder.
-  if (hijri.month === 10 && hijri.day === 1) return null; // Eid al-Fitr: fasting is forbidden.
-  if (hijri.month === 12 && hijri.day >= 10 && hijri.day <= 13) return null; // Eid al-Adha, tashrīq.
+  if (isFastForbidden(hijri)) return null;
   if (hijri.month === 12 && hijri.day === 9) return t("The Day of Arafah");
   if (hijri.month === 1 && (hijri.day === 9 || hijri.day === 10)) return t("ʿĀshūrāʾ (the 9th and 10th of Muḥarram)");
   if (hijri.day >= 13 && hijri.day <= 15) return t("A white day (13th–15th)");
@@ -57,6 +61,35 @@ export function nextHijriOccurrence(
   return null;
 }
 
+/** The day a zakāt year completes; `since` ("2026-03-01") is when the first one began, if known. */
+export type Hawl = { month: number; day: number; since?: string };
+
+/** How long a completed zakāt year stays in view until it is taken care of. */
+const HAWL_DAYS = 60;
+
+/** The zakāt year that completed lately and wasn't settled yet (`settled` holds Hijri years). */
+export function completedHawl(
+  hawl: Hawl | null,
+  today: Date,
+  hijriMethod: HijriMethodKey,
+  hijriAdjustment: number,
+  settled: number[]
+): { date: Date; year: number } | null {
+  if (!hawl) return null;
+  for (let offset = 0; offset <= HAWL_DAYS; offset += 1) {
+    const date = shiftDay(today, -offset);
+    if (!nextHijriOccurrence(hawl.month, hawl.day, date, hijriMethod, hijriAdjustment, 0)) continue;
+    // The day the savings first reached the niṣāb begins a year, it doesn't complete one.
+    if (hawl.since) {
+      const [year, month, day] = hawl.since.split("-").map(Number);
+      if (date.getTime() < shiftDay(new Date(year, month - 1, day, 12), 340).getTime()) return null;
+    }
+    const { year } = getHijriParts(date, hijriMethod, hijriAdjustment);
+    return settled.includes(year) ? null : { date, year };
+  }
+  return null;
+}
+
 export function buildDayReminders({
   calc,
   hijriMethod,
@@ -70,7 +103,7 @@ export function buildDayReminders({
   hijriMethod: HijriMethodKey;
   hijriAdjustment: number;
   fasting: boolean;
-  hawl: { month: number; day: number } | null;
+  hawl: Hawl | null;
   /** Local day keys (Y-M-D) with a visible eclipse, mapped to a one-line description. */
   eclipseDays?: Map<string, string>;
   /** Daily: when the sun points to the Qibla here; yearly: the sun over the Kaʿbah. */
@@ -80,7 +113,6 @@ export function buildDayReminders({
   return (day: Date): DayReminder[] => {
     const out: DayReminder[] = [];
     const times = calc(day);
-    const hijri = getHijriParts(day, hijriMethod, hijriAdjustment);
     const tomorrow = shiftDay(day, 1);
     const hijriTomorrow = getHijriParts(tomorrow, hijriMethod, hijriAdjustment);
     const morning = new Date(times.sunrise.getTime() + 90 * 60000);
@@ -98,11 +130,11 @@ export function buildDayReminders({
       }
     }
 
-    if (hawl && hawl.month === hijri.month && hawl.day === hijri.day) {
+    if (hawl && nextHijriOccurrence(hawl.month, hawl.day, day, hijriMethod, hijriAdjustment, 0)) {
       out.push({
         key: "hawl",
         title: t("Your zakāt year is complete"),
-        body: t("Check your savings against the niṣāb in Orbit → Worship → More → Zakāt."),
+        body: t("Check your savings against the niṣāb in Orbit → Worship → Tools → Zakāt."),
         at: morning,
       });
     }

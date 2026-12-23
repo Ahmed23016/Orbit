@@ -4,7 +4,7 @@ import { Download, Upload } from "lucide-react";
 import { Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
 import { JAMAAH_LABELS } from "@/lib/orbit/jamaah";
 import { elevationMinutes, type AppSettings, type JamaahKey, type SettingsPatch } from "@/lib/orbit/settings";
-import { getSilentAccess, openSilentAccessSettings, supportsNativeExtras } from "@/services/nativeBridge";
+import { getSilentAccess, openSilentAccessSettings, pinWidget, supportsNativeExtras, type WidgetName } from "@/services/nativeBridge";
 import {
   getAlertStatus,
   type AlertStatus,
@@ -14,14 +14,11 @@ import { buildFeedbackReport, clearErrors, getErrors, logError } from "@/service
 import {
   exportBackup,
   shareTextFile,
-  parseBackup,
-  restoreBackup,
-  summarizeBackup,
-  type Backup,
 } from "@/services/backup";
+import { RestoreBackup } from "@/components/orbit/RestoreBackup";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
-import { t, tn } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { parseTimetable, type ParsedTimetable } from "@/lib/orbit/timetable";
 import { formatDay } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
@@ -51,9 +48,11 @@ function Refused({ text }: { text: string }) {
 export function MosqueSettings({
   settings,
   onUpdate,
+  onFindMosque,
 }: {
   settings: AppSettings;
   onUpdate: (patch: SettingsPatch) => void;
+  onFindMosque?: () => void;
 }) {
   const jamaah = settings.jamaah;
 
@@ -71,9 +70,7 @@ export function MosqueSettings({
           />
         </Row>
 
-        {jamaah.enabled ? (
-          <>
-            <div className="px-4 py-3">
+            <div className="grid gap-1 px-4 py-3">
               <input
                 value={jamaah.mosqueName}
                 onChange={(event) => onUpdate({ jamaah: { mosqueName: event.target.value } })}
@@ -81,7 +78,17 @@ export function MosqueSettings({
                 aria-label={t("Mosque name")}
                 className="h-11 w-full rounded-xl bg-o-surface-2 px-3.5 text-sm outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent"
               />
+              {onFindMosque ? (
+                <button type="button" onClick={onFindMosque} className="min-h-10 justify-self-start text-sm font-medium text-o-accent">
+                  {t("Find a mosque nearby")}
+                </button>
+              ) : null}
             </div>
+        {jamaah.enabled ? (
+          <>
+            <p className="px-4 py-3 text-[0.8125rem] leading-relaxed text-o-muted">
+              {t("Enter your mosque's own times. The minutes shown first are only an example.")}
+            </p>
             {JAMAAH_KEYS.map((key) => {
               const entry = jamaah.prayers[key];
               const update = (patch: Partial<typeof entry>) =>
@@ -356,12 +363,8 @@ export function RamadanSettingsPanel({
   );
 }
 
-type Pending = { backup: Backup; summary: ReturnType<typeof summarizeBackup> };
-
 export function BackupSettings() {
-  const fileRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
 
   const onExport = async () => {
@@ -377,90 +380,79 @@ export function BackupSettings() {
     }
   };
 
-  const onFile = async (file: File | undefined) => {
-    setMessage(null);
-    setPending(null);
-    if (!file) return;
-    try {
-      const backup = parseBackup(await file.text());
-      setPending({ backup, summary: summarizeBackup(backup) });
-    } catch (error) {
-      setMessage({ tone: "error", text: error instanceof Error ? error.message : "Couldn't read that file." });
-    }
-  };
-
   return (
     <div>
       <SectionLabel>{t("Backup")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
-        <div className="grid grid-cols-2 gap-2 p-3">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void onExport()}
-            className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-o-accent-soft text-sm font-medium text-o-accent transition active:scale-[0.98] disabled:opacity-60"
-          >
-            <Upload className="h-4 w-4" />
-            {t("Save backup")}
-          </button>
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-o-surface-2 text-sm font-medium transition active:scale-[0.98]"
-          >
-            <Download className="h-4 w-4" />
-            {t("Restore")}
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            className="hidden"
-            onChange={(event) => {
-              void onFile(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-          />
-        </div>
-
-        {pending ? (
-          <div className="grid gap-3 px-4 py-4">
-            <div className="text-base">
-              {t("Backup from")}{" "}
-              <span className="font-medium">
-                {pending.summary.createdAt.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
-              </span>
-              : {tn("{n} prayer logged", "{n} prayers logged", pending.summary.prayersLogged)},{" "}
-              {tn("{n} place", "{n} places", pending.summary.places)}
-              {pending.summary.hasSettings ? t(", settings") : ""}.
-            </div>
-            <p className="text-[0.8125rem] text-o-muted">{t("Restoring replaces what is on this device now.")}</p>
-            <div className="grid grid-cols-2 gap-2">
+        <RestoreBackup
+          idle={
+            <p
+              className={
+                message?.tone === "error" ? "px-4 py-3 text-xs text-o-danger" : "px-4 py-3 text-[0.8125rem] text-o-muted"
+              }
+            >
+              {message?.text ??
+                t("Your prayer log, qaḍāʾ count, fasts, Qibla places, tasbīḥ totals and settings, in one file.")}
+            </p>
+          }
+        >
+          {(choose) => (
+            <div className="grid grid-cols-2 gap-2 p-3">
               <button
                 type="button"
-                onClick={() => setPending(null)}
-                className="h-10 rounded-xl bg-o-surface-2 text-sm font-medium"
+                disabled={busy}
+                onClick={() => void onExport()}
+                className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-o-accent-soft text-sm font-medium text-o-accent transition active:scale-[0.98] disabled:opacity-60"
               >
-                {t("Cancel")}
+                <Upload className="h-4 w-4" />
+                {t("Save backup")}
               </button>
               <button
                 type="button"
-                onClick={() => void restoreBackup(pending.backup)}
-                className="h-10 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent"
+                onClick={choose}
+                className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-o-surface-2 text-sm font-medium transition active:scale-[0.98]"
               >
+                <Download className="h-4 w-4" />
                 {t("Restore")}
               </button>
             </div>
-          </div>
-        ) : (
-          <p
-            className={
-              message?.tone === "error" ? "px-4 py-3 text-xs text-o-danger" : "px-4 py-3 text-[0.8125rem] text-o-muted"
-            }
-          >
-            {message?.text ??
-              t("Your prayer log, qaḍāʾ count, fasts, Qibla places, tasbīḥ totals and settings, in one file.")}
-          </p>
-        )}
+          )}
+        </RestoreBackup>
+      </Panel>
+    </div>
+  );
+}
+
+const WIDGETS: Array<{ name: WidgetName; title: string; hint: string }> = [
+  { name: "PrayerWidgetProvider", title: "Next prayer", hint: "Its time, with a live countdown" },
+  { name: "SkyWidgetProvider", title: "Sky", hint: "The sun and moon on their arc" },
+  { name: "RingWidgetProvider", title: "Countdown", hint: "A ring that fills up toward the next prayer" },
+  { name: "HijriWidgetProvider", title: "Hijri date", hint: "Today's Hijri and Gregorian date" },
+];
+
+/** Android's home-screen widgets, which nothing else in the app points to. */
+export function WidgetSettings() {
+  const [manual, setManual] = useState(false);
+  if (!supportsNativeExtras()) return null;
+  return (
+    <div>
+      <SectionLabel>{t("Home screen widgets")}</SectionLabel>
+      <Panel className="divide-y divide-o-line">
+        {WIDGETS.map(({ name, title, hint }) => (
+          <Row key={name} label={t(title)} hint={t(hint)}>
+            <button
+              type="button"
+              aria-label={t("Add the widget {name}", { name: t(title) })}
+              onClick={() => void pinWidget(name).then((asked) => setManual(!asked))}
+              className="min-h-10 shrink-0 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
+            >
+              {t("Add")}
+            </button>
+          </Row>
+        ))}
+        <p role="status" className={cn("px-4 py-3 text-[0.8125rem] leading-relaxed", manual ? "text-o-text" : "text-o-muted")}>
+          {t("Or hold an empty spot on your home screen, tap Widgets and look for Orbit.")}
+        </p>
       </Panel>
     </div>
   );

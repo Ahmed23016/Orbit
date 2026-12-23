@@ -4,6 +4,8 @@ import { CalendarPlus, Check, ChevronLeft, ChevronRight, Sparkles } from "lucide
 import { DayPrayers } from "@/components/orbit/DayPrayers";
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { Segmented } from "@/components/orbit/primitives";
+import { showToast } from "@/components/orbit/Toast";
+import { EMPTY_QADA, makeUpFast, type QadaStore } from "@/lib/orbit/qada";
 import { PlaceAndDate } from "@/components/orbit/QuietHero";
 import { YEAR_NIGHT, YearBand } from "@/components/orbit/YearBand";
 import { useSize, useSkyAtTop } from "@/hooks/orbit/useScene";
@@ -20,7 +22,7 @@ import {
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
 import { formatClock, formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
-import { getRamadanCalendar, recordFast, type FastStore } from "@/lib/orbit/ramadan";
+import { fastKindOn, getRamadanCalendar, markFast, type FastStore } from "@/lib/orbit/ramadan";
 import type { RamadanSettings } from "@/lib/orbit/settings";
 import { getCrescentWatch } from "@/lib/orbit/sighting";
 import type { HijriMethodKey } from "@/lib/orbit/types";
@@ -31,7 +33,7 @@ import { shareTextFile } from "@/services/backup";
 import { logError } from "@/services/errorLog";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { nextKaabaTransits, upcomingEclipses, type VisibleEclipse } from "@/lib/orbit/tools";
-import { sunnahFastReason } from "@/lib/orbit/reminders";
+import { isFastForbidden, sunnahFastReason } from "@/lib/orbit/reminders";
 
 type MonthViewProps = {
   look: HorizonLook;
@@ -255,6 +257,7 @@ export function MonthView({
   useSkyAtTop(ref, onSkyAtTop);
   const wide = width >= 1024;
   const [fastStore, setFastStore] = useStoredState<FastStore>("orbit:fasts", { kept: [] });
+  const [qada, setQada] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const keptFasts = useMemo(
     () => new Set(fastStore.kept.map((entry) => entry.slice(entry.indexOf(":") + 1))),
     [fastStore.kept],
@@ -373,13 +376,31 @@ export function MonthView({
   const daylight = selectedEntry.times.maghrib.getTime() - selectedEntry.times.sunrise.getTime();
   // A Ramadan fast is kept under its Hijri year, where the Ramadan card counts it; others under "sunnah".
   const inRamadan = isRamadan(selectedEntry.hijri);
-  const canFast = started && (inRamadan || fastReason !== null || fastKept);
-  const toggleFast = () =>
+  // Any day can be fasted, except the days it isn't allowed and those someone doesn't pray.
+  const pausedFast = (getPaused?.(selectedEntry.date) ?? []).some((prayer) => prayer !== "maghrib" && prayer !== "isha");
+  const canFast = fastKept || (started && !isFastForbidden(selectedEntry.hijri) && !pausedFast);
+  const madeUp = fastKindOn(fastStore, selectedKey) === "qada";
+  const canMakeUp = !fastKept && !inRamadan && qada.fastsOwed > 0;
+  const makeUpToday = () => {
+    const before = { fastStore, qada };
+    setFastStore((current) => markFast(current, selectedKey, "qada"));
+    setQada((current) => makeUpFast(current, 1));
+    showToast({
+      text: t("One fast made up. May Allah accept it."),
+      actionLabel: t("Undo"),
+      onAction: () => {
+        setFastStore(before.fastStore);
+        setQada(before.qada);
+      },
+    });
+  };
+  const toggleFast = () => {
+    // Taking back a fast that was made up means it is owed again.
+    if (madeUp) setQada((current) => makeUpFast(current, -1));
     setFastStore((current) =>
-      fastKept
-        ? { ...current, kept: current.kept.filter((entry) => entry.slice(entry.indexOf(":") + 1) !== selectedKey) }
-        : recordFast(current, `${inRamadan ? selectedEntry.hijri.year : "sunnah"}:${selectedKey}`, true),
+      markFast(current, selectedKey, fastKept ? null : inRamadan ? String(selectedEntry.hijri.year) : "sunnah"),
     );
+  };
   const crescent = useMemo(() => {
     const sunset = calc(selectedEntry.date).maghrib;
     if (Number.isNaN(sunset.getTime())) return null;
@@ -643,6 +664,7 @@ export function MonthView({
                 {fastReason ? <Note title={t("Sunnah fast")}>{fastReason}</Note> : null}
                 {crescent ? <Note title={t("The new crescent")}>{t(crescent.title)}</Note> : null}
                 {canFast ? (
+                  <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     aria-pressed={fastKept}
@@ -654,8 +676,14 @@ export function MonthView({
                     )}
                   >
                     {fastKept ? <Check className="h-4 w-4" strokeWidth={2.4} /> : null}
-                    {fastKept ? t("Fast kept") : t("I fasted")}
+                    {madeUp ? t("Fast made up") : fastKept ? t("Fast kept") : t("I fasted")}
                   </button>
+                  {canMakeUp ? (
+                    <button type="button" onClick={makeUpToday} className={cn(BUTTON, "bg-o-surface-2 text-o-text")}>
+                      {tn("To make up one ({n} left)", "To make up one ({n} left)", qada.fastsOwed)}
+                    </button>
+                  ) : null}
+                  </div>
                 ) : null}
               </div>
             </section>

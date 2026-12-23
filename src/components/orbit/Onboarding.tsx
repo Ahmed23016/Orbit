@@ -9,6 +9,7 @@ import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
 import type { LocationPreset, MethodKey, PresetKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { CitySearch } from "@/components/orbit/CitySearch";
+import { RestoreBackup } from "@/components/orbit/RestoreBackup";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
 import { getExactAlarmState, requestNotificationPermission } from "@/services/prayerNotifications";
@@ -114,7 +115,7 @@ export function Onboarding({
       <div key={step} className="orbit-fade mt-10 flex min-h-0 flex-1 flex-col overflow-y-auto">
         {step === 0 ? (
           <>
-            <span className="grid h-16 w-16 place-items-center rounded-3xl bg-o-accent text-o-on-accent">
+            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-3xl bg-o-accent text-o-on-accent">
               <MoonStar className="h-8 w-8" />
             </span>
             <h1 tabIndex={-1} data-step-heading className="mt-6 text-3xl font-semibold tracking-tight outline-none">{t("Assalāmu ʿalaykum")}</h1>
@@ -325,6 +326,15 @@ export function Onboarding({
             <ChevronRight className="h-4 w-4" />
           </button>
         )}
+        {step === 0 ? (
+          <RestoreBackup className="py-2">
+            {(choose) => (
+              <button type="button" onClick={choose} className="h-11 text-sm font-medium text-o-muted">
+                {t("Used Orbit before? Restore a backup")}
+              </button>
+            )}
+          </RestoreBackup>
+        ) : null}
         {step > 0 && step < 3 ? (
           <button type="button" onClick={() => setStep(step - 1)} className="h-11 text-sm text-o-muted">
             {t("Back")}

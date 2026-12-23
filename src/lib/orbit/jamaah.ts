@@ -1,4 +1,4 @@
-import type { FardKey } from "./schedule";
+import { isJumuah, type FardKey } from "./schedule";
 import type { JamaahKey, JamaahSettings } from "./settings";
 import { getTimeZoneOffsetMinutes } from "./time";
 
@@ -37,7 +37,7 @@ export function getJamaahTime(
   }
 
   const entryKey: JamaahKey =
-    key === "dhuhr" && day.getDay() === 5 && settings.prayers.jumuah.mode !== "off" ? "jumuah" : key;
+    isJumuah(key, day) && settings.prayers.jumuah.mode !== "off" ? "jumuah" : key;
   const entry = settings.prayers[entryKey];
 
   if (entry.mode === "offset") {

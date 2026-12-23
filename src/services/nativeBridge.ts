@@ -19,6 +19,9 @@ import type { HijriMethodKey } from "@/lib/orbit/types";
 /** Orbit's page in the phone's settings, or its notifications there. */
 export type SettingsScreen = "app" | "notifications";
 
+/** The home-screen widgets, by their provider class. */
+export type WidgetName = "PrayerWidgetProvider" | "SkyWidgetProvider" | "RingWidgetProvider" | "HijriWidgetProvider";
+
 /** Implemented natively in android/app/src/main/java/com/orbit/prayertimes/OrbitNativePlugin.java */
 type OrbitNativePlugin = {
   updateWidget(options: { data: string }): Promise<void>;
@@ -31,6 +34,7 @@ type OrbitNativePlugin = {
   setBarColors(options: { top: string; bottom: string }): Promise<void>;
   setVolumeKeys(options: { enabled: boolean }): Promise<void>;
   openWallpaperPicker(): Promise<void>;
+  pinWidget(options: { name: WidgetName }): Promise<{ asked: boolean }>;
   openAppSettings(options: { screen: SettingsScreen }): Promise<void>;
   addListener(event: "volumeKey", handler: (data: { direction: "up" | "down" }) => void): Promise<PluginListenerHandle>;
 };
@@ -231,6 +235,16 @@ export async function openSkyWallpaper() {
     await OrbitNative.openWallpaperPicker();
   } catch (error) {
     logError("wallpaper", error);
+  }
+}
+
+/** Android: asks the home screen to add a widget. False when this home screen can't be asked. */
+export async function pinWidget(name: WidgetName) {
+  try {
+    return (await OrbitNative.pinWidget({ name })).asked;
+  } catch (error) {
+    logError("widget", error);
+    return false;
   }
 }
 

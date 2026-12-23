@@ -846,6 +846,62 @@ for (const [name, lat, lng, bearing, km] of [
   check("fast: only \"no\" answers still count as using the tracker", unmarkedRamadanFasts(shawwal, [], [], "ummalqura", 0, [`${year}:2026-3-1`])!.days >= 29);
 }
 
+// ---------- No dead ends: zakāt year, fasts on any day, older gaps ----------
+{
+  const { completedHawl, isFastForbidden } = await import("../src/lib/orbit/reminders");
+  const { fastKindOn, markFast } = await import("../src/lib/orbit/ramadan");
+  const { makeUpFast } = await import("../src/lib/orbit/qada");
+  const { getJamaahTime } = await import("../src/lib/orbit/jamaah");
+  const { setAttendsJumuah } = await import("../src/lib/orbit/schedule");
+  const today = new Date(2026, 11, 24, 12);
+  const hijri = (day: Date) => getHijriParts(day, "ummalqura", 0);
+  const hawlOn = (day: Date, since?: string) => ({ month: hijri(day).month, day: hijri(day).day, since });
+  const completed = (hawl: ReturnType<typeof hawlOn> | null, settled: number[] = []) => completedHawl(hawl, today, "ummalqura", 0, settled);
+  const lastWeek = shiftDay(today, -7);
+  check("zakāt: a missed day still shows a week later", completed(hawlOn(lastWeek))?.date.getTime() === lastWeek.getTime());
+  check("zakāt: also on the day itself", completed(hawlOn(today))?.date.getTime() === today.getTime());
+  check("zakāt: taken care of, it is gone for that year", completed(hawlOn(lastWeek), [hijri(lastWeek).year]) === null);
+  check("zakāt: last year's answer doesn't cover this year", completed(hawlOn(lastWeek), [hijri(lastWeek).year - 1]) !== null);
+  check("zakāt: starting today completes nothing yet", completed(hawlOn(today, "2026-12-24")) === null && completed(hawlOn(lastWeek, "2026-12-17")) === null);
+  const lunarYearAgo = shiftDay(today, -354);
+  const since = `${lunarYearAgo.getFullYear()}-${String(lunarYearAgo.getMonth() + 1).padStart(2, "0")}-${String(lunarYearAgo.getDate()).padStart(2, "0")}`;
+  check("zakāt: a start one lunar year back is complete", completed(hawlOn(lunarYearAgo, since)) !== null);
+  check("zakāt: not before its day, nor without one", completed(hawlOn(shiftDay(today, 5))) === null && completed(null) === null);
+  // A 30th falls on the 29th in a short month: the year may not be skipped.
+  let short = today;
+  while (!(hijri(short).day === 29 && hijri(shiftDay(short, 1)).day === 1)) short = shiftDay(short, -1);
+  check("zakāt: a 30th in a month of 29 days", completedHawl({ month: hijri(short).month, day: 30 }, short, "ummalqura", 0, [])?.date.getTime() === short.getTime());
+
+  const empty = { kept: [] as string[] };
+  const madeUp = markFast(empty, "2026-12-24", "qada");
+  check("fasts: a day holds one mark, which can be replaced or removed", fastKindOn(madeUp, "2026-12-24") === "qada" && markFast(madeUp, "2026-12-24", "sunnah").kept.join() === "sunnah:2026-12-24" && markFast(madeUp, "2026-12-24", null).kept.length === 0);
+  const owing = { ...EMPTY_QADA, fastsOwed: 2 };
+  const one = makeUpFast(owing, 1);
+  check("fasts: making one up counts it off, taking it back returns it", one.fastsOwed === 1 && one.fastsMadeUp === 1 && makeUpFast(one, -1).fastsOwed === 2 && makeUpFast(one, -1).fastsMadeUp === 0);
+  check("fasts: a made-up fast isn't counted as a Ramadan one", unmarkedRamadanFasts(new Date(2026, 3, 1, 12), madeUp.kept, [], "ummalqura", 0) === null);
+  const on = (month: number, day: number) => isFastForbidden({ month, day } as ReturnType<typeof hijri>);
+  check("fasts: not on the Eids and tashrīq", on(10, 1) && on(12, 10) && on(12, 13) && !on(10, 2) && !on(12, 9) && !on(12, 14));
+
+  // Tracker used daily, with one prayer forgotten three weeks ago.
+  const calcN = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const gap = dayKey(shiftDay(today, -21));
+  const five: FardKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+  const used = (day: Date): FardKey[] => (day > today || day < shiftDay(today, -60) ? [] : dayKey(day) === gap ? five.slice(1) : five);
+  const open = (days: number) => unmarkedPrayers(used, today, new Date(calcN(today).isha.getTime() + 60000), calcN, [], days);
+  check("older gaps: a prayer from three weeks ago is still found", open(7).length === 0 && open(35).map((slot) => slot.key).join() === `${gap}:fajr`);
+
+  const kept = parseBackup(JSON.stringify({ app: "orbit", version: 1, data: { "orbit:tasbih-volume": false, "orbit:tasbih-own": [{ id: "own-1", text: "x", target: 7 }] } }));
+  check("backup: on/off preferences come back too", kept.data["orbit:tasbih-volume"] === false && Array.isArray(kept.data["orbit:tasbih-own"]));
+
+  const friday = new Date(2026, 11, 25, 12);
+  const mosque = { ...DEFAULT_SETTINGS.jamaah, enabled: true };
+  const at = () => getJamaahTime("dhuhr", friday, calcN(friday).dhuhr, mosque, "Europe/Amsterdam")!.getTime();
+  const withJumuah = at();
+  setAttendsJumuah(false);
+  check("jamāʿah: someone praying Dhuhr on Friday gets its time, not Jumuʿah's", at() !== withJumuah);
+  setAttendsJumuah(true);
+}
+
 // ---------- Content in Arabic ----------
 {
   const { ADHKAR } = await import("../src/lib/orbit/adhkar");

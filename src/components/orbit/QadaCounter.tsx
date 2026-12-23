@@ -263,6 +263,11 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
               ? t("{n} remaining · {done} made up", { n: store.fastsOwed, done: store.fastsMadeUp })
               : t("{n} remaining", { n: store.fastsOwed })}
           </div>
+          {store.fastsOwed > 0 ? (
+            <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-o-muted">
+              {t("Or mark the day in Calendar; it is taken off here.")}
+            </div>
+          ) : null}
         </div>
         <button
           type="button"

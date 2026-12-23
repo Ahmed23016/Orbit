@@ -74,6 +74,15 @@ export function addMissedPrayers(store: QadaStore, slots: MissedSlot[]): QadaSto
   return { ...store, owed, fromTracker: [...store.fromTracker, ...slots.map((slot) => slot.key)].slice(-500) };
 }
 
+/** A fast made up (`count` 1), or taken back again (-1). */
+export function makeUpFast(store: QadaStore, count: 1 | -1): QadaStore {
+  return {
+    ...store,
+    fastsOwed: Math.max(0, store.fastsOwed - count),
+    fastsMadeUp: Math.max(0, store.fastsMadeUp + count),
+  };
+}
+
 /** The Gregorian days of Ramadan in Hijri `year`, looking back from `today` (at most 400 days). */
 export function ramadanDaysOf(year: number, today: Date, hijriMethod: HijriMethodKey, hijriAdjustment: number): string[] {
   const keys: string[] = [];

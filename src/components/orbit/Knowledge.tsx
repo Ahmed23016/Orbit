@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpenText, Check, ChevronRight, Search, X } from "lucide-react";
+import { Bookmark, BookOpenText, Check, ChevronRight, Copy, Search, Share2, X } from "lucide-react";
 
 import { Disclosure, Panel, SectionLabel } from "@/components/orbit/primitives";
+import { showToast } from "@/components/orbit/Toast";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
-import { DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor } from "@/lib/orbit/knowledge";
+import { DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor, type Dua } from "@/lib/orbit/knowledge";
 import { guideFor } from "@/lib/orbit/prayerGuide";
 import { prayerLabel, type PrayerKey } from "@/lib/orbit/schedule";
 import { formatClock } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
+import { canShareText, shareText } from "@/services/backup";
 import { useBackHandler } from "@/services/native";
 import { DUA_LATIN } from "@/lib/orbit/pronunciation";
 import { isRtl, nameMeaning, pronunciationShown, showEnglishMeanings, t, tRef } from "@/lib/i18n";
@@ -197,7 +199,78 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
 /** Arabic without its vowel marks, so a search for "رب" finds "رَبِّ". */
 const stripMarks = (text: string) => text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "");
 
+const DUA_BUTTON =
+  "flex min-h-10 items-center gap-1.5 rounded-[0.625rem] bg-o-surface-2 px-3 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
+
+function DuaRow({
+  dua,
+  favourite,
+  onFavourite,
+  defaultOpen = false,
+}: {
+  dua: Dua;
+  favourite: boolean;
+  onFavourite: () => void;
+  defaultOpen?: boolean;
+}) {
+  // What is shown is what is copied.
+  const text = [
+    dua.arabic,
+    pronunciationShown() ? DUA_LATIN[dua.id] : "",
+    showEnglishMeanings() ? dua.meaning : "",
+    tRef(dua.source),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast({ text: t("Copied") });
+    } catch {
+      showToast({ text: t("Couldn't copy it here.") });
+    }
+  };
+  return (
+    <Disclosure title={t(dua.title)} defaultOpen={defaultOpen}>
+      <Arabic>{dua.arabic}</Arabic>
+      {pronunciationShown() ? <p className="mt-2 text-[1rem] leading-relaxed italic">{DUA_LATIN[dua.id]}</p> : null}
+      {showEnglishMeanings() ? <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">{dua.meaning}</p> : null}
+      {dua.note ? <p className="mt-2 text-[0.875rem] leading-relaxed text-o-muted" dir="auto">{t(dua.note)}</p> : null}
+      <p className="mt-2 text-[0.8125rem] text-o-muted">{tRef(dua.source)}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" aria-pressed={favourite} onClick={onFavourite} className={cn(DUA_BUTTON, favourite && "text-o-accent")}>
+          <Bookmark className="h-4 w-4" fill={favourite ? "currentColor" : "none"} />
+          {t("Favourite")}
+        </button>
+        <button type="button" onClick={() => void copy()} className={DUA_BUTTON}>
+          <Copy className="h-4 w-4" />
+          {t("Copy")}
+        </button>
+        {canShareText() ? (
+          <button type="button" onClick={() => void shareText(text, t(dua.title))} className={DUA_BUTTON}>
+            <Share2 className="h-4 w-4" />
+            {t("Share")}
+          </button>
+        ) : null}
+      </div>
+    </Disclosure>
+  );
+}
+
 export function DuaList() {
+  const [favourites, setFavourites] = useStoredState<string[]>("orbit:dua-favourites", []);
+  const all = DUA_GROUPS.flatMap((group) => group.duas);
+  const saved = favourites.flatMap((id) => all.find((dua) => dua.id === id) ?? []);
+  const toggle = (id: string) => {
+    const before = favourites;
+    const has = before.includes(id);
+    setFavourites(has ? before.filter((item) => item !== id) : [...before, id]);
+    showToast({
+      text: has ? t("Taken out of your favourites") : t("Added to your favourites, at the top"),
+      actionLabel: t("Undo"),
+      onAction: () => setFavourites(before),
+    });
+  };
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const groups = DUA_GROUPS.map((group) => ({
@@ -223,18 +296,29 @@ export function DuaList() {
 
       {groups.length === 0 ? <p className="px-1 text-sm text-o-muted">{t("No duʿāʾ matches “{query}”.", { query })}</p> : null}
 
+      {!q && saved.length > 0 ? (
+        <div>
+          <SectionLabel>{t("Your favourites")}</SectionLabel>
+          <Panel className="divide-y divide-o-line overflow-hidden">
+            {saved.map((dua) => (
+              <DuaRow key={dua.id} dua={dua} favourite onFavourite={() => toggle(dua.id)} />
+            ))}
+          </Panel>
+        </div>
+      ) : null}
+
       {groups.map((group) => (
         <div key={group.id}>
           <SectionLabel>{t(group.title)}</SectionLabel>
           <Panel className="divide-y divide-o-line overflow-hidden">
             {group.duas.map((dua) => (
-              <Disclosure key={`${dua.id}-${q.length > 0}`} title={t(dua.title)} defaultOpen={q.length > 0}>
-                <Arabic>{dua.arabic}</Arabic>
-                {pronunciationShown() ? <p className="mt-2 text-[1rem] leading-relaxed italic">{DUA_LATIN[dua.id]}</p> : null}
-                {showEnglishMeanings() ? (<p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">{dua.meaning}</p>) : null}
-                {dua.note ? <p className="mt-2 text-[0.875rem] leading-relaxed text-o-muted" dir="auto">{t(dua.note)}</p> : null}
-                <p className="mt-2 text-[0.8125rem] text-o-muted">{tRef(dua.source)}</p>
-              </Disclosure>
+              <DuaRow
+                key={`${dua.id}-${q.length > 0}`}
+                dua={dua}
+                defaultOpen={q.length > 0}
+                favourite={favourites.includes(dua.id)}
+                onFavourite={() => toggle(dua.id)}
+              />
             ))}
           </Panel>
         </div>

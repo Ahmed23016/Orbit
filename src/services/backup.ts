@@ -19,6 +19,9 @@ export const BACKUP_KEYS = [
   "orbit:tracker-detail",
   "orbit:pauses",
   "orbit:zakat",
+  "orbit:zakat-settled",
+  "orbit:dua-favourites",
+  "orbit:tasbih-own",
   "orbit:tasbih-volume",
   "orbit:qibla-haptics",
   "orbit:adhkar-log",
@@ -34,6 +37,7 @@ export const NOT_BACKED_UP = [
   "orbit:tips",
   "orbit:seen-version",
   "orbit:method-settled",
+  "orbit:zone-settled",
   "orbit:compass-granted",
   "orbit:alert-status",
   "orbit:errors",
@@ -57,6 +61,7 @@ export type BackupSummary = {
 
 type SharePlugin = {
   shareFile(options: { name: string; content: string; mimeType: string; title?: string }): Promise<void>;
+  shareText(options: { text: string; title: string }): Promise<void>;
 };
 
 const OrbitNative = registerPlugin<SharePlugin>("OrbitNative");
@@ -80,7 +85,22 @@ export function backupFileName(date = new Date()) {
   return `orbit-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`;
 }
 
-/** Android: the share sheet (save to Files, Drive, send to yourself…). Elsewhere: share or download. */
+/** Whether this device can hand a text to another app. */
+export function canShareText() {
+  return Capacitor.getPlatform() === "android" || typeof navigator.share === "function";
+}
+
+/** Hands a text to another app through the share sheet. */
+export async function shareText(text: string, title: string) {
+  try {
+    if (Capacitor.getPlatform() === "android") await OrbitNative.shareText({ text, title });
+    else await navigator.share({ text, title });
+  } catch (error) {
+    // Closing the share sheet is not an error.
+    if ((error as Error).name !== "AbortError") logError("share text", error);
+  }
+}
+
 /**
  * Hands a text file to the user: the share sheet on Android (save to Files/Drive, send to someone),
  * the system share sheet on iOS, a download on the web. Used by backups, feedback and calendar export.
@@ -134,7 +154,7 @@ export function parseBackup(text: string): Backup {
   const data: Backup["data"] = {};
   for (const key of BACKUP_KEYS) {
     const value = (candidate.data as Record<string, unknown>)[key];
-    if (value !== undefined && value !== null && typeof value === "object") data[key] = value;
+    if (value !== undefined && value !== null && (typeof value === "object" || typeof value === "boolean")) data[key] = value;
   }
 
   return {

@@ -1,10 +1,15 @@
+import { showToast } from "@/components/orbit/Toast";
+import { useAlertsBlocked } from "@/hooks/orbit/useAlertsBlocked";
+import { useCompletedHawl } from "@/hooks/orbit/useCompletedHawl";
 import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { t } from "@/lib/i18n";
 import { calculationMethods } from "@/lib/orbit/constants";
+import type { AppSettings } from "@/lib/orbit/settings";
+import { formatDay, formatDuration, getTimeZoneOffsetMinutes } from "@/lib/orbit/time";
 import type { MethodKey } from "@/lib/orbit/types";
 
-/** Something that affects whether the times or alerts are right, with one way to fix it and one to leave it. */
+/** Something that affects whether the times or alerts are right, with one way to fix it and one to leave it. One shows at a time. */
 function Notice({
   title,
   text,
@@ -23,7 +28,7 @@ function Notice({
   const button =
     "min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
   return (
-    <div role="note" className="orbit-fade rounded-2xl border border-o-line bg-o-accent-soft p-4">
+    <div role="note" data-notice className="orbit-fade rounded-2xl border border-o-line bg-o-accent-soft p-4 lg:max-w-2xl [[data-notice]~&]:hidden">
       <p className="text-[0.9375rem] font-semibold">{title}</p>
       <p className="mt-0.5 text-sm leading-relaxed text-o-muted">{text}</p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -62,6 +67,72 @@ export function MethodCard({
       onAction={onUse}
       dismiss={t("Keep mine")}
       onDismiss={onKeep}
+    />
+  );
+}
+
+/** A zakāt year completed: stays until it is taken care of, so a missed day isn't a missed year. */
+export function ZakatCard({ settings, onOpen }: { settings: AppSettings; onOpen: () => void }) {
+  const { completed, settle, undo } = useCompletedHawl(settings);
+  if (!completed) return null;
+  return (
+    <Notice
+      title={t("Your zakāt year is complete")}
+      text={t("It completed on {date}. If your savings still reach the niṣāb, zakāt is due.", {
+        date: formatDay(completed.date, { day: "numeric", month: "long" }),
+      })}
+      action={t("Work it out")}
+      onAction={onOpen}
+      dismiss={t("Taken care of")}
+      onDismiss={() => {
+        settle();
+        showToast({ text: t("Zakāt noted for this year"), actionLabel: t("Undo"), onAction: undo });
+      }}
+    />
+  );
+}
+
+/** Alerts are on in Orbit, but the phone doesn't let them through. */
+export function AlertsBlockedCard({ enabled, onAllow, onTurnOff }: { enabled: boolean; onAllow: () => Promise<boolean>; onTurnOff: () => void }) {
+  const { blocked, clear } = useAlertsBlocked(enabled);
+  if (!blocked) return null;
+  return (
+    <Notice
+      title={t("Your alerts can't reach you")}
+      text={t("Prayer alerts are on in Orbit, but this device doesn't allow its notifications.")}
+      action={t("Allow")}
+      onAction={() => void onAllow().then((allowed) => allowed && clear())}
+      dismiss={t("Turn alerts off")}
+      onDismiss={onTurnOff}
+    />
+  );
+}
+
+/**
+ * The chosen place keeps another time than this device: either you travelled and the times are
+ * still for the old place, or you chose a faraway one. Asked once, then a line keeps saying it.
+ */
+export function ZoneNotice({ place, timeZone, now, onChange }: { place: string; timeZone: string; now: Date; onChange: () => void }) {
+  const [settled, setSettled, loaded] = useStoredState<string[]>("orbit:zone-settled", []);
+  const ahead = getTimeZoneOffsetMinutes(now, timeZone) + now.getTimezoneOffset();
+  if (!loaded || ahead === 0) return null;
+  const name = t(place);
+  const difference = formatDuration(ahead);
+  const text =
+    ahead > 0
+      ? t("These times are in the local time of {place}, {time} ahead of this device.", { place: name, time: difference })
+      : t("These times are in the local time of {place}, {time} behind this device.", { place: name, time: difference });
+  // The two places, not the difference: summer time shouldn't ask again.
+  const pair = `${timeZone}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+  if (settled.includes(pair)) return <p className="text-sm leading-relaxed text-o-muted">{text}</p>;
+  return (
+    <Notice
+      title={t("Are you still in {place}?", { place: name })}
+      text={text}
+      action={t("Change place")}
+      onAction={onChange}
+      dismiss={t("Keep {place}", { place: name })}
+      onDismiss={() => setSettled([...settled, pair].slice(-20))}
     />
   );
 }

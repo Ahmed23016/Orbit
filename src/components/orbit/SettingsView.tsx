@@ -20,6 +20,7 @@ import {
   JumuahSettingsPanel,
   LiveCountdownSettings,
   MosqueSettings,
+  WidgetSettings,
   QuietHoursSettings,
   QuietSettings,
   RamadanSettingsPanel,
@@ -37,6 +38,7 @@ import type { HijriMethodKey, LocationPreset, MethodKey, PresetKey } from "@/lib
 import { cn } from "@/lib/utils";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { t } from "@/lib/i18n";
+import { supportsNativeExtras } from "@/services/nativeBridge";
 import { useBackHandler } from "@/services/native";
 
 let previewAudio: HTMLAudioElement | null = null;
@@ -61,6 +63,8 @@ type SettingsViewProps = {
   onReset: () => void;
   /** Opens on this page (the place name on Today leads to Location). */
   initialPage?: SettingsPage | null;
+  /** Goes to the mosque search. */
+  onFindMosque?: () => void;
   onPresetChange: (key: PresetKey) => void;
   onCoordsChange: (location: LocationPreset) => void;
   onLocateMe: () => void;
@@ -109,7 +113,7 @@ function AngleField({
   );
 }
 
-type SettingsPage = "location" | "prayer" | "alerts" | "seasons" | "mosque" | "appearance" | "data";
+export type SettingsPage = "location" | "prayer" | "alerts" | "seasons" | "mosque" | "appearance" | "data";
 
 /** The Settings home: grouped entries, each opening its own page, plus search. */
 const SETTINGS_GROUPS: Array<{
@@ -172,13 +176,13 @@ const SETTINGS_GROUPS: Array<{
     key: "mosque",
     title: "Mosque",
     hint: "Jamāʿah times and your mosque's timetable",
-    keywords: ["Mosque name", "Jamāʿah times", "Mosque timetable", "Import CSV"],
+    keywords: ["Mosque name", "Jamāʿah times", "Mosque timetable", "Import CSV", "Find a mosque nearby"],
   },
   {
     key: "appearance",
     title: "Appearance & language",
     hint: "Theme, text size, language, Today screen",
-    keywords: ["Theme", "Horizon", "Colours", "Text size", "Language", "Today screen", "Pronunciation", "English meanings"],
+    keywords: ["Theme", "Horizon", "Colours", "Text size", "Language", "Today screen", "Pronunciation", "English meanings", "Home screen widgets"],
   },
   {
     key: "data",
@@ -199,7 +203,7 @@ function summaryOf(settings: AppSettings, location: LocationPreset): Record<Sett
       : t(calculationMethods[settings.prayerMethod].label),
     alerts: settings.notifications.enabled ? t("Prayer alerts on") : t("Prayer alerts off"),
     seasons: t("Ramadan mode: {state}", { state: onOff(settings.ramadan.enabled) }),
-    mosque: settings.jamaah.enabled ? settings.jamaah.mosqueName || t("Jamāʿah times") : t("Not set"),
+    mosque: settings.jamaah.mosqueName || (settings.jamaah.enabled ? t("Jamāʿah times") : t("Not set")),
     appearance: `${t(horizon.name)}${t(", ")}${t(paletteFor(settings.palette).name)}`,
     data: t("Version {n}", { n: __APP_VERSION__ }),
   };
@@ -225,6 +229,7 @@ function SettingsNav({
   const matches = q
     ? SETTINGS_GROUPS.flatMap((group) =>
         group.keywords
+          .filter((keyword) => keyword !== "Home screen widgets" || supportsNativeExtras())
           .filter((keyword) => keyword.toLowerCase().includes(q) || t(keyword).toLowerCase().includes(q))
           .map((keyword) => ({ group, keyword })),
       )
@@ -305,6 +310,7 @@ export function SettingsView({
   locationStatusMessage,
   locationErrorMessage,
   initialPage = null,
+  onFindMosque,
 }: SettingsViewProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const wide = useWide();
@@ -864,7 +870,7 @@ export function SettingsView({
 
             {page === "mosque" ? (
               <>
-                <MosqueSettings settings={settings} onUpdate={onUpdate} />
+                <MosqueSettings settings={settings} onUpdate={onUpdate} onFindMosque={onFindMosque} />
 
                 <TimetableSettings settings={settings} onUpdate={onUpdate} />
               </>
@@ -920,6 +926,7 @@ export function SettingsView({
                 </div>
 
                 <TodayScreenSettings settings={settings} onUpdate={onUpdate} location={location} />
+                <WidgetSettings />
               </>
             ) : null}
 

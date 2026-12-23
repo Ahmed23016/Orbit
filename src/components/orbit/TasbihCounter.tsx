@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Minus, RotateCcw } from "lucide-react";
 
 import { BeadScene } from "@/components/orbit/BeadScene";
@@ -92,11 +92,60 @@ const AFTER_PRAYER = [
   { phrase: KURSI, target: 1 },
 ];
 
-const FREE_TARGETS = [33, 99, 100, 0] as const;
+const FREE_TARGETS = [33, 99, 100, 0];
+
+/** A dhikr someone added themselves. `target` 0 counts without a limit. */
+type OwnPhrase = { id: string; text: string; target: number };
+const MAX_OWN = 20;
+const HAS_ARABIC = /[\u0600-\u06FF]/;
+const ownToPhrase = ({ id, text }: OwnPhrase): Phrase => ({ id, arabic: text, latin: text, meaning: "", long: text.length > 40 });
+const clip = (text: string) => (text.length > 24 ? `${text.slice(0, 23)}…` : text);
+
+/** Adding or changing a dhikr of your own. */
+function OwnForm({ own, onSave, onRemove, onCancel }: { own: OwnPhrase | null; onSave: (text: string, target: number) => void; onRemove: () => void; onCancel: () => void }) {
+  const [text, setText] = useState(own?.text ?? "");
+  const [target, setTarget] = useState(own?.target ? String(own.target) : "");
+  const field =
+    "w-full rounded-xl bg-o-surface-2 px-3.5 text-base text-o-text outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent";
+  return (
+    <form
+      className="mx-auto mt-4 grid max-w-2xl gap-3 text-start"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (text.trim()) onSave(text.trim(), Number(target || 0));
+      }}
+    >
+      <label className="grid gap-1 text-[0.875rem] text-o-muted">
+        {t("Your own dhikr")}
+        <textarea rows={2} maxLength={300} dir="auto" value={text} onChange={(event) => setText(event.target.value)} className={cn(field, "py-2.5")} />
+      </label>
+      <label className="grid gap-1 text-[0.875rem] text-o-muted">
+        {t("How many times (empty for no limit)")}
+        <input
+          inputMode="numeric"
+          value={target}
+          onChange={(event) => setTarget(event.target.value.replace(/[^0-9]/g, "").slice(0, 5))}
+          className={cn(field, "h-11")}
+        />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={!text.trim()} className="min-h-10 rounded-[0.625rem] bg-o-accent px-3.5 text-sm font-medium text-o-on-accent disabled:opacity-40">
+          {t("Save")}
+        </button>
+        <button type="button" onClick={onCancel} className="min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium">
+          {t("Cancel")}
+        </button>
+        {own ? (
+          <button type="button" onClick={onRemove} className="min-h-10 px-3.5 text-sm font-medium text-o-muted">
+            {t("Remove")}
+          </button>
+        ) : null}
+      </div>
+    </form>
+  );
+}
 
 type TasbihStore = { day: string; today: number; total: number };
-
-type FreeTarget = (typeof FREE_TARGETS)[number];
 
 /** Where you are in a count. Kept on the device so leaving the tab or the app loses nothing. */
 type TasbihSession = {
@@ -105,7 +154,7 @@ type TasbihSession = {
   step: number;
   count: number;
   freePhrase: string;
-  freeTarget: FreeTarget;
+  freeTarget: number;
 };
 
 const freshSession = (): TasbihSession => ({
@@ -160,11 +209,18 @@ export function TasbihCounter({
     total: 0,
   });
 
+  const [own, setOwn] = useStoredState<OwnPhrase[]>("orbit:tasbih-own", []);
+  const phrases = [...PHRASES, ...own.map(ownToPhrase)];
+  const currentOwn = own.find((item) => item.id === freePhrase);
+  // The form is open for a new dhikr ("new") or for the one with this id.
+  const [editing, setEditing] = useState<string | null>(null);
+  const targets = FREE_TARGETS.includes(freeTarget) ? FREE_TARGETS : [freeTarget, ...FREE_TARGETS];
+
   const afterDone = mode === "after" && step >= AFTER_PRAYER.length;
   const current =
     mode === "after"
       ? AFTER_PRAYER[Math.min(step, AFTER_PRAYER.length - 1)]
-      : { phrase: PHRASES.find((p) => p.id === freePhrase) ?? PHRASES[0], target: freeTarget };
+      : { phrase: phrases.find((p) => p.id === freePhrase) ?? PHRASES[0], target: freeTarget };
   const target = current.target;
   const todayCount = stats.day === worshipStamp() ? stats.today : 0;
 
@@ -181,6 +237,29 @@ export function TasbihCounter({
     });
   };
   const reset = () => startOver({ step: 0 });
+
+  const saveOwn = (text: string, wanted: number) => {
+    const id = editing === "new" || !editing ? `own-${Date.now()}` : editing;
+    const item = { id, text, target: wanted };
+    setOwn((list) => (list.some((other) => other.id === id) ? list.map((other) => (other.id === id ? item : other)) : [...list, item]));
+    setEditing(null);
+    if (id === freePhrase) update({ freeTarget: wanted });
+    else startOver({ freePhrase: id, freeTarget: wanted });
+  };
+  const removeOwn = () => {
+    const before = { own, session };
+    setOwn(own.filter((item) => item.id !== editing));
+    update({ freePhrase: PHRASES[3].id, freeTarget: 100, count: 0 });
+    setEditing(null);
+    showToast({
+      text: t("Dhikr removed"),
+      actionLabel: t("Undo"),
+      onAction: () => {
+        setOwn(before.own);
+        setStored(before.session);
+      },
+    });
+  };
 
   /** One tap too many: one back, also across the end of a step. */
   const takeBack = () => {
@@ -366,7 +445,7 @@ export function TasbihCounter({
 
       <div className="orbit-page pt-3 lg:pt-2">
         <div className="mx-auto max-w-2xl text-center">
-          {afterDone ? null : (
+          {afterDone || (currentOwn && mode === "free" && !HAS_ARABIC.test(phrase.arabic)) ? null : (
             <p
               className={cn(
                 "font-arabic",
@@ -378,12 +457,12 @@ export function TasbihCounter({
               {phrase.arabic}
             </p>
           )}
-          {afterDone || !isRtl() ? (
-            <p className="mt-2 text-[1.0625rem] font-medium">
+          {afterDone || (mode === "free" && currentOwn ? !HAS_ARABIC.test(phrase.arabic) : !isRtl()) ? (
+            <p className="mt-2 text-[1.0625rem] font-medium" dir="auto">
               {afterDone ? t("May Allah accept it from you") : phraseName(phrase)}
             </p>
           ) : null}
-          {afterDone || showEnglishMeanings() ? (
+          {afterDone || (showEnglishMeanings() && phrase.meaning) ? (
             <p className="mt-1 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">
               {afterDone ? t("The after-prayer adhkār are complete.") : t(phrase.meaning)}
             </p>
@@ -432,13 +511,16 @@ export function TasbihCounter({
                   {item.target > 1 ? ` ${item.target}` : ""}
                 </button>
               ))
-            : PHRASES.map((item) => (
+            : phrases.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   aria-pressed={freePhrase === item.id}
                   onClick={() => {
-                    if (freePhrase !== item.id) startOver({ freePhrase: item.id });
+                    if (freePhrase === item.id) return;
+                    const mine = own.find((other) => other.id === item.id);
+                    setEditing(null);
+                    startOver({ freePhrase: item.id, ...(mine ? { freeTarget: mine.target } : {}) });
                   }}
                   className={cn(
                     chip,
@@ -446,18 +528,38 @@ export function TasbihCounter({
                     freePhrase === item.id ? "bg-o-accent font-medium text-o-on-accent" : "bg-o-surface-2 text-o-text",
                   )}
                 >
-                  {phraseName(item)}
+                  {clip(phraseName(item))}
                 </button>
               ))}
+          {mode === "free" && own.length < MAX_OWN ? (
+            <button type="button" onClick={() => setEditing("new")} className={cn(chip, FOCUS, "text-o-accent")}>
+              {t("Add your own")}
+            </button>
+          ) : null}
         </div>
+        {mode === "free" && editing ? (
+          <OwnForm
+            key={editing}
+            own={own.find((item) => item.id === editing) ?? null}
+            onSave={saveOwn}
+            onRemove={removeOwn}
+            onCancel={() => setEditing(null)}
+          />
+        ) : mode === "free" && currentOwn ? (
+          <div className="mt-2 text-center">
+            <button type="button" onClick={() => setEditing(currentOwn.id)} className={cn("min-h-10 rounded-lg px-2 text-sm font-medium text-o-accent", FOCUS)}>
+              {t("Change this dhikr")}
+            </button>
+          </div>
+        ) : null}
 
         <div className="mx-auto mt-4 flex max-w-2xl flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[0.9375rem] text-o-muted">
           <p className="tabular-nums">
             {todayCount.toLocaleString()} {t("today ·")} {stats.total.toLocaleString()} {t("all time")}
           </p>
-          <div className="-me-2 flex items-center">
+          <div className="-me-2 flex max-w-full flex-wrap items-center">
             {mode === "free"
-              ? FREE_TARGETS.map((value) => (
+              ? targets.map((value) => (
                   <button
                     key={value}
                     type="button"

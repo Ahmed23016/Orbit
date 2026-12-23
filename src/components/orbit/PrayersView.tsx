@@ -83,6 +83,8 @@ type PrayersViewProps = {
 };
 
 const WEEKS = 12;
+/** How far back unmarked prayers are still brought up. */
+const UNMARKED_DAYS = 35;
 const HEADING = "whitespace-nowrap text-[1.25rem] font-medium tracking-tight lg:text-[1.375rem]";
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
 
@@ -197,10 +199,13 @@ export function PrayersView({
   const [qada, setQada] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const owed = FARD_KEYS.reduce((sum, key) => sum + (qada.owed[key] ?? 0), 0);
   // Prayers left unmarked while the tracker was in use: prayed and not ticked, or missed.
-  const missed = unmarkedPrayers(getDone, prayerDay, now, calc, qada.fromTracker, 7, {
+  const unmarked = unmarkedPrayers(getDone, prayerDay, now, calc, qada.fromTracker, UNMARKED_DAYS, {
     getPaused,
     combining: tracker.combining,
   });
+  // Those of the week in view, and a way to the ones before it.
+  const missed = unmarked.filter((slot) => week.some((day) => isSameDay(day, slot.day)));
+  const before = unmarked.filter((slot) => slot.day.getTime() < week[0].getTime() && !isSameDay(slot.day, week[0]));
 
   // Marking the whole day leaves out prayers whose time hasn't come.
   const markable = FARD_KEYS.filter(
@@ -380,10 +385,12 @@ export function PrayersView({
             )}
           </section>
 
-          {weeksBack === 0 && missed.length > 0 ? (
+          {missed.length > 0 ? (
             <section className="border-t border-o-line pt-5">
               <h2 className="text-base font-medium">
-                {tn("{n} prayer this week isn't marked", "{n} prayers this week aren't marked", missed.length)}
+                {weeksBack
+                  ? tn("{n} prayer that week isn't marked", "{n} prayers that week aren't marked", missed.length)
+                  : tn("{n} prayer this week isn't marked", "{n} prayers this week aren't marked", missed.length)}
               </h2>
               <p className="mt-1 text-[0.9375rem] leading-relaxed text-o-muted">
                 {t("Tap the ones you prayed. If you missed them, add them to your qaḍāʾ.")}
@@ -407,6 +414,14 @@ export function PrayersView({
                 {tn("Add {n} to qaḍāʾ", "Add {n} to qaḍāʾ", missed.length)}
               </button>
             </section>
+          ) : null}
+
+          {before.length > 0 ? (
+            <LinkRow
+              title={t("Not marked in earlier weeks")}
+              value={tn("{n} prayer", "{n} prayers", before.length)}
+              onClick={() => openDay(before[before.length - 1].day)}
+            />
           ) : null}
 
           <section aria-labelledby="prayers-sunnah" className="border-t border-o-line pt-5">
