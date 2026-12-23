@@ -36,13 +36,13 @@ import {
   type FardKey,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
-import { formatClock, formatCountdown, getDateInTimeZone, setAppTimeZone } from "@/lib/orbit/time";
+import { formatClock, formatCountdown, getDateInTimeZone, setAppDayStart, setAppTimeZone } from "@/lib/orbit/time";
 import type { LocationPreset, PresetKey } from "@/lib/orbit/types";
 import { applyNativeTheme, hideSplash, installBackButton } from "@/services/native";
 import { applyPalette, paletteFor } from "@/lib/orbit/palettes";
 import { horizonFor, skyAt } from "@/lib/orbit/horizon";
 import { useAlertSync, useLocator, useMovedPrompt } from "@/hooks/orbit/useAppServices";
-import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, t, tn } from "@/lib/i18n";
+import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, setShowPronunciation, t, tn } from "@/lib/i18n";
 import { withTimetable } from "@/lib/orbit/timetable";
 import { elevationMinutes } from "@/lib/orbit/settings";
 import { canOpenAppSettings, openAppSettings, syncCountdown } from "@/services/nativeBridge";
@@ -111,6 +111,7 @@ export default function App() {
   // Module-level language for t(); set before any child renders. Arabic loads on demand.
   setLanguage(settings.language);
   setShowMeanings(settings.showMeanings);
+  setShowPronunciation(settings.showPronunciation);
   const [, setLanguageLoads] = useState(0);
   useEffect(() => {
     if (!isLanguageLoaded(settings.language)) {
@@ -189,6 +190,9 @@ export default function App() {
     () => withTimetable(calculated, settings.timetable, coords.timeZone),
     [calculated, settings.timetable, coords.timeZone]
   );
+
+  // Counters for adhkār and tasbīḥ turn at Fajr, so an evening isn't cut off at midnight.
+  setAppDayStart((day) => calc(day).fajr);
 
   const altAsrCalc = useMemo(
     () =>
@@ -632,6 +636,16 @@ export default function App() {
             }}
             afterPrayer={afterPrayer}
             onDismissAfterPrayer={dismissAfterPrayer}
+            onOpenAdhkar={(session) => {
+              setAdhkarSession(session);
+              setPracticeSection("adhkar");
+              changeTab("practice");
+            }}
+            onOpenDuas={() => {
+              setPracticeSection("duas");
+              changeTab("practice");
+            }}
+            weeklyFasts={settings.fastingReminders}
             onOpenNames={() => {
               setPracticeSection("names");
               changeTab("practice");
@@ -647,7 +661,7 @@ export default function App() {
             isLocating={isLocating}
             onOpenLocation={() => changeTab("settings")}
             cards={settings.todayCards}
-            qiblaSun={{
+            qiblaSun={settings.simpleMode ? undefined : {
               reminder: settings.qiblaSunReminder,
               onToggle: (on) => {
                 void (async () => {

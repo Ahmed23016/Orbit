@@ -50,6 +50,16 @@ export function setShowMeanings(show: boolean) {
 /** True unless the app is in Arabic and the user hid the English meanings. */
 export const showEnglishMeanings = () => current !== "ar" || meanings;
 
+let pronunciation = true;
+
+/** Whether adhkār and duʿāʾs are also written in Latin letters (Settings). */
+export function setShowPronunciation(show: boolean) {
+  pronunciation = show;
+}
+
+/** Pronunciation in Latin letters; never in Arabic, where the text itself is read. */
+export const pronunciationShown = () => current !== "ar" && pronunciation;
+
 /** Locale for Intl formatting; Arabic keeps Western digits to match the clock and countdowns. */
 export function intlLocale(): string | undefined {
   return current === "ar" ? "ar-u-nu-latn" : undefined;

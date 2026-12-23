@@ -100,6 +100,21 @@ export function appToday(now = new Date()) {
   return appTimeZone ? getDateInTimeZone(now, appTimeZone) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
 }
 
+let dayStart: ((day: Date) => Date) | undefined;
+
+/** When the day of worship begins (Fajr); App sets it from the prayer times. */
+export function setAppDayStart(startOf: ((day: Date) => Date) | undefined) {
+  dayStart = startOf;
+}
+
+/** The day adhkār and tasbīḥ belong to: it turns at Fajr, so an evening runs on past midnight. */
+export function worshipDay(now = new Date()) {
+  const today = appToday(now);
+  const start = dayStart?.(today).getTime();
+  if (start === undefined || Number.isNaN(start) || now.getTime() >= start) return today;
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 12);
+}
+
 export function getDateInTimeZone(date: Date, timeZone: string) {
   const parts = getTimeZoneParts(date, timeZone);
   return new Date(parts.year, parts.month - 1, parts.day, 12, 0, 0);

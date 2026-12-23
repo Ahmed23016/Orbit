@@ -7,7 +7,7 @@ import { PlaceAndDate, type Setting } from "@/components/orbit/QuietHero";
 import { useNow } from "@/hooks/orbit/useNow";
 import { useSize, useSkyAtTop, useWide } from "@/hooks/orbit/useScene";
 import { showToast } from "@/components/orbit/Toast";
-import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
+import { worshipStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { beadsFor } from "@/lib/orbit/horizon";
 import { getDateInTimeZone } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
@@ -109,7 +109,7 @@ type TasbihSession = {
 };
 
 const freshSession = (): TasbihSession => ({
-  day: todayStamp(),
+  day: worshipStamp(),
   mode: "after",
   step: 0,
   count: 0,
@@ -140,22 +140,22 @@ export function TasbihCounter({
   const [stored, setStored, sessionLoaded] = useStoredState<TasbihSession>("orbit:tasbih-session", freshSession());
   // A new day starts a new count (the chosen phrase and target are kept).
   const session: TasbihSession =
-    stored.day === todayStamp()
+    stored.day === worshipStamp()
       ? stored
       : { ...freshSession(), freePhrase: stored.freePhrase, freeTarget: stored.freeTarget };
   const { mode, step, count, freePhrase, freeTarget } = session;
   const update = (patch: Partial<TasbihSession> | ((current: TasbihSession) => Partial<TasbihSession>)) =>
     setStored((previous) => {
       const base =
-        previous.day === todayStamp()
+        previous.day === worshipStamp()
           ? previous
           : { ...freshSession(), freePhrase: previous.freePhrase, freeTarget: previous.freeTarget };
-      return { ...base, ...(typeof patch === "function" ? patch(base) : patch), day: todayStamp() };
+      return { ...base, ...(typeof patch === "function" ? patch(base) : patch), day: worshipStamp() };
     });
   const setCount = (value: number | ((current: number) => number)) =>
     update((current) => ({ count: typeof value === "function" ? value(current.count) : value }));
   const [stats, setStats] = useStoredState<TasbihStore>("orbit:tasbih", {
-    day: todayStamp(),
+    day: worshipStamp(),
     today: 0,
     total: 0,
   });
@@ -166,7 +166,7 @@ export function TasbihCounter({
       ? AFTER_PRAYER[Math.min(step, AFTER_PRAYER.length - 1)]
       : { phrase: PHRASES.find((p) => p.id === freePhrase) ?? PHRASES[0], target: freeTarget };
   const target = current.target;
-  const todayCount = stats.day === todayStamp() ? stats.today : 0;
+  const todayCount = stats.day === worshipStamp() ? stats.today : 0;
 
   /** Starting over loses a count that may have taken a while, so it can be taken back. */
   const startOver = (patch: Partial<TasbihSession>) => {
@@ -190,7 +190,7 @@ export function TasbihCounter({
     else update({ step: step - 1, count: AFTER_PRAYER[step - 1].target - 1 });
     setStats((s) => ({
       ...s,
-      today: s.day === todayStamp() ? Math.max(0, s.today - 1) : s.today,
+      today: s.day === worshipStamp() ? Math.max(0, s.today - 1) : s.today,
       total: Math.max(0, s.total - 1),
     }));
   };
@@ -203,8 +203,8 @@ export function TasbihCounter({
 
     const next = count + 1;
     setStats((s) => ({
-      day: todayStamp(),
-      today: (s.day === todayStamp() ? s.today : 0) + 1,
+      day: worshipStamp(),
+      today: (s.day === worshipStamp() ? s.today : 0) + 1,
       total: s.total + 1,
     }));
 

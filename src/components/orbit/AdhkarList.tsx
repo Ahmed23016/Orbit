@@ -2,13 +2,14 @@ import { useState } from "react";
 import { Check, Flame, RotateCcw } from "lucide-react";
 
 import { Panel, Segmented } from "@/components/orbit/primitives";
-import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
+import { todayStamp, useStoredState, vibrate, worshipStamp } from "@/hooks/orbit/useStoredState";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
 import { cn } from "@/lib/utils";
 import { cancelTodaysAdhkarAlert } from "@/services/prayerNotifications";
-import { showEnglishMeanings, t, tn, tRef } from "@/lib/i18n";
+import { pronunciationShown, showEnglishMeanings, t, tn, tRef } from "@/lib/i18n";
+import { adhkarLatin } from "@/lib/orbit/pronunciation";
 import { dayKey, shiftDay } from "@/lib/orbit/schedule";
-import { appToday } from "@/lib/orbit/time";
+import { worshipDay } from "@/lib/orbit/time";
 
 type AdhkarStore = { day: string; counts: Record<string, number> };
 /** Days each session was completed, for the streak. */
@@ -17,7 +18,7 @@ type AdhkarLog = Record<AdhkarSession, string[]>;
 /** Days in a row up to today (or up to yesterday, if today's isn't done yet). */
 function streakOf(days: string[]): number {
   const done = new Set(days);
-  let day = appToday();
+  let day = worshipDay();
   if (!done.has(dayKey(day))) day = shiftDay(day, -1);
   let streak = 0;
   while (done.has(dayKey(day))) {
@@ -33,7 +34,7 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
   const [log, setLog] = useStoredState<AdhkarLog>("orbit:adhkar-log", { morning: [], evening: [] });
   const streak = streakOf(log[session] ?? []);
   const items = adhkarFor(session);
-  const counts = store.day === todayStamp() ? store.counts : {};
+  const counts = store.day === worshipStamp() ? store.counts : {};
   const countOf = (id: string) => counts[`${session}:${id}`] ?? 0;
   const completed = items.filter((item) => countOf(item.id) >= item.repeat).length;
 
@@ -43,10 +44,11 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
     const next = current + 1;
     vibrate(next >= repeat ? [20, 40, 20] : 8);
     const nextCounts = { ...counts, [`${session}:${id}`]: next };
-    setStore({ day: todayStamp(), counts: nextCounts });
+    setStore({ day: worshipStamp(), counts: nextCounts });
     if (items.every((item) => (nextCounts[`${session}:${item.id}`] ?? 0) >= item.repeat)) {
-      void cancelTodaysAdhkarAlert(session);
-      const today = todayStamp();
+      // After midnight the alert still to come is for the next evening.
+      if (worshipStamp() === todayStamp()) void cancelTodaysAdhkarAlert(session);
+      const today = worshipStamp();
       setLog((current) => ({
         ...current,
         [session]: [...(current[session] ?? []).filter((day) => day !== today), today].slice(-400),
@@ -56,7 +58,7 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
 
   const resetSession = () => {
     setStore({
-      day: todayStamp(),
+      day: worshipStamp(),
       counts: Object.fromEntries(Object.entries(counts).filter(([key]) => !key.startsWith(`${session}:`))),
     });
   };
@@ -131,6 +133,9 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
                   <p className="mt-3 font-arabic text-[1.5rem] leading-[1.95] whitespace-pre-line text-o-text" dir="rtl" lang="ar">
                     {item.arabic}
                   </p>
+                  {pronunciationShown() ? (
+                    <p className="mt-2 text-[1rem] leading-relaxed whitespace-pre-line italic">{adhkarLatin(item.id, session)}</p>
+                  ) : null}
                   {showEnglishMeanings() ? (<p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">{item.meaning}</p>) : null}
                   {item.virtue ? <p className="mt-2 text-[0.875rem] leading-relaxed text-o-accent" dir="auto">{t(item.virtue)}</p> : null}
                   <p className="mt-2 text-[0.8125rem] text-o-muted">{tRef(item.source)}</p>

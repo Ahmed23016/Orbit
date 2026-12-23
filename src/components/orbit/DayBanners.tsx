@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BookOpen, Check, ChevronRight, Luggage, SunMedium, Telescope, Moon, MoonStar, PartyPopper, Sparkles, UtensilsCrossed } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-import { LiveCountdown, Panel } from "@/components/orbit/primitives";
+import { Panel } from "@/components/orbit/primitives";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { getIslamicEvents, isRamadan, isWhiteDay } from "@/lib/orbit/events";
 import { getCombinedWindows, type TravelInfo } from "@/lib/orbit/insights";
@@ -72,7 +72,6 @@ function RamadanCard({
   const complete = !isRamadan(fastHijri);
   const hijri = getHijriParts(today, hijriMethod, hijriAdjustment);
   const afterIftar = ramadanDay !== null && nowMs >= todayTimes.maghrib.getTime();
-  const sinceIftar = nowMs - todayTimes.maghrib.getTime();
 
   // The fast that can be marked: today's, from Fajr until midnight.
   const markDay = ramadanDay !== null && (state.fasting || afterIftar) ? today : null;
@@ -92,14 +91,7 @@ function RamadanCard({
   const oddNight = ramadanDay !== null && isOddLastTenNight(ramadanDay);
   const title = ramadanDay === null ? t("Ramadan starts tomorrow") : t("Ramadan {year} · day {day}", { year: hijri.year, day: ramadanDay });
   const useImsak = ramadan.imsakMinutes > 0;
-  const target = state.fasting
-    ? state.iftar
-    : useImsak && nowMs < state.imsak.getTime()
-      ? state.imsak
-      : state.suhoorEnds;
-  const headline = state.fasting ? t("Iftar") : target === state.imsak ? t("Imsak") : t("Suhoor ends");
   const fastLength = t("{h}h {m}m fast", { h: Math.floor(state.lengthMinutes / 60), m: state.lengthMinutes % 60 });
-  const showDua = afterIftar && sinceIftar < 3600000;
 
   return (
     <Panel className="overflow-hidden">
@@ -124,16 +116,6 @@ function RamadanCard({
         </div>
       ) : (
         <>
-          <div className="px-5 pt-3">
-            <div className="text-sm text-o-muted">
-              {headline}{" "}{t("at")}{" "}
-              <span className="font-medium text-o-text tabular-nums">{formatClock(target, timeZone, hour12)}</span>
-            </div>
-            <div className="mt-1 text-[2.125rem] leading-none font-semibold tracking-tight tabular-nums">
-              <LiveCountdown target={target} />
-            </div>
-          </div>
-
           <div className="px-5 pt-4">
             <div className="relative h-2 overflow-hidden rounded-full bg-o-surface-2">
               <div
@@ -157,22 +139,12 @@ function RamadanCard({
         </>
       )}
 
-      {oddNight || showDua || markDay ? (
+      {oddNight || markDay ? (
         <div className="mt-4 grid gap-2 border-t border-o-line p-3">
           {oddNight ? (
             <div className="flex items-center gap-2.5 rounded-2xl bg-o-accent-soft px-3.5 py-2.5 text-sm">
               <Sparkles className="h-4 w-4 shrink-0 text-o-accent" />
               <span>{t("Tonight is night {n}, an odd night of the last ten: seek Laylat al-Qadr.", { n: (ramadanDay ?? 0) + 1 })}</span>
-            </div>
-          ) : null}
-          {showDua ? (
-            <div className="rounded-2xl bg-o-surface-2 px-3.5 py-2.5">
-              <div dir="rtl" lang="ar" className="font-arabic text-lg leading-relaxed">
-                ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ
-              </div>
-              <div className="mt-1 text-xs text-o-muted">
-                {t("“The thirst is gone, the veins are moistened, and the reward is certain, if Allah wills.” · Abū Dāwūd")}
-              </div>
             </div>
           ) : null}
           {markDay ? (
@@ -277,7 +249,8 @@ export function DayBanners(props: DayBannersProps) {
     });
   }
 
-  if (isWhiteDay(hijri)) {
+  // From Maghrib the fast of the day is over; the coming one is in the "right now" spot.
+  if (isWhiteDay(hijri) && props.now.getTime() < props.calc(today).maghrib.getTime()) {
     banners.push({
       key: "white-day",
       icon: UtensilsCrossed,
@@ -420,14 +393,13 @@ const JUMUAH_SUNNAHS = [
   { id: "dua", label: "Duʿāʾ in the last hour before Maghrib" },
 ];
 
-function JumuahCard({ now, today, calc, timeZone, hour12, jumuahTime }: DayBannersProps) {
+function JumuahCard({ today, calc, timeZone, hour12, jumuahTime }: DayBannersProps) {
   const [store, setStore] = useStoredState<JumuahStore>("orbit:jumuah", { day: "", done: [] });
   const key = dayKey(today);
   const done = store.day === key ? store.done : [];
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
   const times = calc(today);
   const lastHour = new Date(times.maghrib.getTime() - 60 * 60000);
-  const inLastHour = now >= lastHour && now < times.maghrib;
 
   const toggle = (id: string) => {
     const has = done.includes(id);
@@ -449,11 +421,6 @@ function JumuahCard({ now, today, calc, timeZone, hour12, jumuahTime }: DayBanne
           </div>
         </div>
       </div>
-      {inLastHour ? (
-        <div className="mx-4 mb-3 rounded-2xl bg-o-accent-soft px-3 py-2 text-sm text-o-accent">
-          {t("The last hour of Friday: a time when duʿāʾ is answered, until {time}.", { time: clock(times.maghrib) })}
-        </div>
-      ) : null}
       <ul className="border-t border-o-line">
         {JUMUAH_SUNNAHS.map((item) => {
           const isDone = done.includes(item.id);
@@ -526,9 +493,12 @@ function LookUpCard({ now, latitude, longitude }: Pick<DayBannersProps, "now" | 
 
 /**
  * The signature card: today's moment when the sun stands in the Qibla direction here (shadows lie
- * on the Qibla line), and the yearly days when the sun is right over the Kaʿbah. It only shows
- * when the moment is still ahead today, or a Kaʿbah day is near.
+ * on the Qibla line), and the yearly days when the sun is right over the Kaʿbah. It only shows in
+ * the hour before the moment, or when a Kaʿbah day is near.
  */
+const AHEAD_MS = 60 * 60000;
+const KAABA_DAYS = 3;
+
 function QiblaSunCard({
   now,
   today,
@@ -546,7 +516,10 @@ function QiblaSunCard({
 
   const transitDays = transit ? Math.round((transit.time.getTime() - now.getTime()) / 86400000) : null;
   const transitNow = transit !== undefined && Math.abs(transit.time.getTime() - now.getTime()) < 10 * 60000;
-  const upcoming = moments.find((moment) => moment.time.getTime() > now.getTime() - 3 * 60000);
+  const upcoming = moments.find((moment) => {
+    const ahead = moment.time.getTime() - now.getTime();
+    return ahead > -3 * 60000 && ahead < AHEAD_MS;
+  });
   const happening = upcoming !== undefined && Math.abs(upcoming.time.getTime() - now.getTime()) < 3 * 60000;
 
   let title: string;
@@ -554,7 +527,7 @@ function QiblaSunCard({
   if (transitNow) {
     title = t("Right now the sun is over the Kaʿbah");
     body = t("Every shadow in daylight points straight away from Makkah. Stand with your shadow in front of you, then turn around: you are facing the Qibla.");
-  } else if (transit && transitDays !== null && transitDays >= 0 && transitDays <= 14) {
+  } else if (transit && transitDays !== null && transitDays >= 0 && transitDays <= KAABA_DAYS) {
     title =
       transitDays === 0
         ? t("The sun is over the Kaʿbah today")

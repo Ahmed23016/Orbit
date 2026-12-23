@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.2.1-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.3.0-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -32,6 +32,9 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
   then used instead of the calculation for the days it covers.
 - The Today screen shows the next prayer, a countdown, when the current prayer's time ends, and the
   Hijri date (which changes at Maghrib).
+- Below that is one suggestion that fits the moment: morning or evening adhkār, the Friday sunnahs, a
+  sunnah fast the evening before, and in Ramadan the time until iftar or the end of suhoor. It goes
+  away when it is done, or for the day with the cross.
 - Alerts can be set per prayer, with their own lead time, plus an optional alert before the mosque's
   jamāʿah and quiet hours. Each alert has "Prayed ✓" and "Remind in 10 min" buttons. Alerts are
   scheduled weeks ahead so they continue when the app is not opened.
@@ -57,7 +60,8 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 
 - After-prayer adhkār in order: istighfār, *Allāhumma anta s-salām*, 33 × 3, the tahlīl and Āyat
   al-Kursī.
-- Morning and evening adhkār with sources and their reward.
+- Morning and evening adhkār with sources and their reward. Adhkār and duʿāʾs are also written in
+  Latin letters (Settings → Appearance & language → Pronunciation).
 - Everyday duʿāʾs (a selection from Ḥiṣn al-Muslim) and the 99 Names with explanations.
 - A tasbīḥ counter. On Android the volume keys can be used to count.
 - Tools: a zakāt calculator with a reminder for the zakāt year, upcoming eclipses with the eclipse
@@ -94,7 +98,7 @@ be switched on at the end or later in Settings.
 |---|---|
 | Mark a prayer as prayed | "Mark prayed" on the top card, the tracker, or "Prayed ✓" on the alert |
 | See details of a prayer | Tap it in the list (swipe the sheet down to close) |
-| After-prayer adhkār | Tap "Start the after-prayer tasbīḥ" after marking a prayer |
+| After-prayer adhkār | Tap "Begin" next to "The tasbīḥ after the prayer" after marking a prayer |
 | Find the Qibla | Qibla tab |
 | Refresh the times | Pull down on the Today screen |
 | Switch saved places | Hold the place name at the top of Today |

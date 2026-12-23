@@ -9,7 +9,8 @@ import { prayerLabel, type PrayerKey } from "@/lib/orbit/schedule";
 import { formatClock } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { useBackHandler } from "@/services/native";
-import { isRtl, nameMeaning, showEnglishMeanings, t, tRef } from "@/lib/i18n";
+import { DUA_LATIN } from "@/lib/orbit/pronunciation";
+import { isRtl, nameMeaning, pronunciationShown, showEnglishMeanings, t, tRef } from "@/lib/i18n";
 
 function Arabic({ children, className }: { children: string; className?: string }) {
   return (
@@ -203,7 +204,7 @@ export function DuaList() {
     ...group,
     duas: q
       ? group.duas.filter((dua) =>
-          stripMarks(`${dua.title} ${t(dua.title)} ${dua.meaning} ${group.title} ${t(group.title)} ${dua.arabic}`.toLowerCase()).includes(stripMarks(q))
+          stripMarks(`${dua.title} ${t(dua.title)} ${dua.meaning} ${DUA_LATIN[dua.id] ?? ""} ${group.title} ${t(group.title)} ${dua.arabic}`.toLowerCase()).includes(stripMarks(q))
         )
       : group.duas,
   })).filter((group) => group.duas.length > 0);
@@ -229,6 +230,7 @@ export function DuaList() {
             {group.duas.map((dua) => (
               <Disclosure key={`${dua.id}-${q.length > 0}`} title={t(dua.title)} defaultOpen={q.length > 0}>
                 <Arabic>{dua.arabic}</Arabic>
+                {pronunciationShown() ? <p className="mt-2 text-[1rem] leading-relaxed italic">{DUA_LATIN[dua.id]}</p> : null}
                 {showEnglishMeanings() ? (<p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">{dua.meaning}</p>) : null}
                 {dua.note ? <p className="mt-2 text-[0.875rem] leading-relaxed text-o-muted" dir="auto">{t(dua.note)}</p> : null}
                 <p className="mt-2 text-[0.8125rem] text-o-muted">{tRef(dua.source)}</p>

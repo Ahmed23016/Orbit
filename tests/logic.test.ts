@@ -675,6 +675,108 @@ for (const [name, lat, lng, bearing, km] of [
   check("slips: and can still change to prayed", yes.record.n.length === 0 && yes.record.done.includes("dhuhr"));
 }
 
+// ---------- Right now: one thing that fits the moment ----------
+{
+  const { momentsNow } = await import("../src/lib/orbit/rightNow");
+  const { setAppDayStart, setAppTimeZone, worshipDay } = await import("../src/lib/orbit/time");
+  const calcR = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const at = (date: Date, minutes: number) => new Date(date.getTime() + minutes * 60000);
+  const ids = (now: Date, today: Date, extra: Partial<Parameters<typeof momentsNow>[0]> = {}) =>
+    momentsNow({ now, today, calc: calcR, hijriMethod: "umalqura" as never, hijriAdjustment: 0, jumuah: true, weeklyFasts: false, done: [], hidden: [], ...extra })
+      .map((moment) => moment.id)
+      .join();
+  const hijriDay = (date: Date) => getHijriParts(date, "umalqura" as never, 0);
+  // A plain Wednesday, away from the white days.
+  let plain = new Date(2026, 10, 1, 12);
+  while (plain.getDay() !== 3 || hijriDay(plain).day < 17 || hijriDay(plain).day > 28) plain = shiftDay(plain, 1);
+  const t = calcR(plain);
+  check("now: morning adhkār from Fajr to Dhuhr", ids(at(t.fajr, 1), plain) === "morning" && ids(at(t.dhuhr, -1), plain) === "morning" && ids(at(t.dhuhr, 1), plain) === "");
+  check("now: evening adhkār from Asr", ids(at(t.asr, 1), plain) === "evening" && ids(at(t.isha, 1), plain) === "evening");
+  check("now: nothing once it is said", ids(at(t.asr, 1), plain, { done: ["evening"] }) === "");
+  check("now: nothing once it is put away", ids(at(t.asr, 1), plain, { hidden: ["evening"] }) === "");
+  const midnight = getPrayerWindows(plain, calcR).isha;
+  check("now: the evening ends at the middle of the night", ids(at(midnight, -1), plain) === "evening" && !ids(at(midnight, 1), midnight.getDate() === plain.getDate() ? plain : shiftDay(plain, 1)).includes("evening"));
+  check("now: Thursday's fast only for people who want the weekly ones", ids(at(t.isha, 1), plain, { weeklyFasts: true }) === "fast,evening");
+  check("now: what is half done stays in front", ids(at(t.isha, 1), plain, { weeklyFasts: true, begun: ["evening"] }) === "evening,fast");
+  check("now: before Isha the evening adhkār come first", ids(at(t.maghrib, 1), plain, { weeklyFasts: true }) === "evening,fast");
+  const thursday = shiftDay(plain, 1);
+  const suhoor = momentsNow({ now: at(calcR(thursday).fajr, -60), today: thursday, calc: calcR, hijriMethod: "umalqura" as never, hijriAdjustment: 0, jumuah: true, weeklyFasts: true, done: [], hidden: [] });
+  check("now: before Fajr the fast is today's", suhoor[0]?.id === "fast" && dayKey(suhoor[0].fastDay!) === dayKey(thursday) && +suhoor[0].until === +calcR(thursday).fajr);
+  const friday = shiftDay(plain, 2);
+  const f = calcR(friday);
+  check("now: al-Kahf on Friday after the morning adhkār", ids(at(f.sunrise, 1), friday) === "morning,kahf" && ids(at(f.dhuhr, 1), friday) === "kahf");
+  check("now: Friday's last hour comes before everything", ids(at(f.maghrib, -30), friday) === "last-hour,evening,kahf" && !ids(at(f.maghrib, 1), friday).includes("kahf"));
+  check("now: no Friday sunnahs when they are switched off", ids(at(f.maghrib, -30), friday, { jumuah: false }) === "evening");
+  let white = plain;
+  while (hijriDay(white).day !== 12) white = shiftDay(white, 1);
+  const w = calcR(white);
+  check("now: a white day is announced the evening before", ids(at(w.isha, 1), white).startsWith("fast") && !ids(at(w.asr, 1), white).includes("fast"));
+  const fifteenth = shiftDay(white, 3);
+  check("now: not after the last one", !ids(at(calcR(fifteenth).isha, 1), fifteenth).includes("fast"));
+  let ramadan = new Date(2027, 1, 1, 12);
+  while (hijriDay(ramadan).month !== 9 || hijriDay(ramadan).day !== 13) ramadan = shiftDay(ramadan, 1);
+  check("now: no sunnah fast in Ramadan", !ids(at(calcR(ramadan).isha, 1), ramadan, { weeklyFasts: true }).includes("fast"));
+
+  // Evening adhkār begun before midnight are still there after it.
+  setAppTimeZone("Europe/Amsterdam");
+  setAppDayStart((day) => calcR(day).fajr);
+  const late = new Date("2026-12-22T23:55:00+01:00");
+  const past = new Date("2026-12-23T00:20:00+01:00");
+  check("counters: midnight doesn't cut the evening off", dayKey(worshipDay(late)) === dayKey(worshipDay(past)));
+  check("counters: a new day from Fajr", dayKey(worshipDay(at(calcR(new Date(2026, 11, 23, 12)).fajr, 1))) === dayKey(new Date(2026, 11, 23, 12)));
+  setAppDayStart(undefined);
+  setAppTimeZone(undefined);
+}
+
+// ---------- Pronunciation: the same consonants as the Arabic ----------
+{
+  const { adhkarFor } = await import("../src/lib/orbit/adhkar");
+  const { adhkarLatin, DUA_LATIN, IFTAR_DUA } = await import("../src/lib/orbit/pronunciation");
+  const LETTERS: Record<string, string> = { ب: "b", ت: "t", ث: "θ", ج: "j", ح: "ḥ", خ: "χ", د: "d", ذ: "ð", ر: "r", ز: "z", س: "s", ش: "š", ص: "ṣ", ض: "ḍ", ط: "ṭ", ظ: "ẓ", ع: "ʿ", غ: "ġ", ف: "f", ق: "q", ك: "k", ل: "l", م: "m", ن: "n", ه: "h", و: "w", ي: "y" };
+  const fromArabic = (text: string) => {
+    const units = [...text.replace(/\(.*?\)/g, "").matchAll(/([\u0621-\u064A\u0671])([\u064B-\u0652\u0670]*)|(،|\.|\u06DD|\u06D6|\u06D7|\u06DA|\n)/g)];
+    let out = "";
+    units.forEach(([, letter, marks = ""], index) => {
+      if (!letter) return;
+      const next = units[index + 1];
+      // The alif that carries a final -an is silent.
+      const after = next?.[1] === "ا" && !next[2] && /[\u064B]/.test(marks) ? units[index + 2] : next;
+      const stop = !after || !after[1];
+      const vowel = /[\u064B-\u0650]/.test(marks);
+      const doubled = marks.includes("\u0651");
+      let sound = LETTERS[letter] ?? "";
+      if (letter === "ة") sound = stop ? "h" : "t";
+      // و and ي are consonants with a vowel of their own, or closing an "aw" / "ay".
+      if ((letter === "و" || letter === "ي") && !vowel && !doubled) {
+        const before = units[index - 1]?.[2] ?? "";
+        if (!(marks.includes("\u0652") && before.includes("\u064E"))) sound = "";
+      }
+      // An unmarked lām or nūn melts into a doubled letter after it.
+      if ((letter === "ل" || letter === "ن") && !marks && next?.[2]?.includes("\u0651")) sound = "";
+      out += doubled ? sound + sound : sound;
+      if (/[\u064B-\u064D]/.test(marks) && !stop) out += "n";
+    });
+    return out;
+  };
+  const fromLatin = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/\(.*?\)/g, "")
+      .replace(/kh/g, "χ").replace(/dh/g, "ð").replace(/sh/g, "š").replace(/th/g, "θ").replace(/gh/g, "ġ")
+      .replace(/[^bcdfghjklmnpqrstvwxyzḥṣḍṭẓʿχðšθġ]/g, "");
+  const compare = (id: string, arabic: string, latin: string | undefined) => {
+    const [a, b] = [fromArabic(arabic), fromLatin(latin ?? "")];
+    let from = 0;
+    while (from < a.length && a[from] === b[from]) from += 1;
+    check(`pronunciation: ${id}`, a === b, `Arabic …${a.slice(Math.max(0, from - 6), from + 8)} / Latin …${b.slice(Math.max(0, from - 6), from + 8)}`);
+  };
+  for (const session of ["morning", "evening"] as const) {
+    for (const item of adhkarFor(session)) compare(`${item.id} (${session})`, item.arabic, adhkarLatin(item.id, session));
+  }
+  for (const group of DUA_GROUPS) for (const dua of group.duas) compare(dua.id, dua.arabic, DUA_LATIN[dua.id]);
+  compare("iftar", IFTAR_DUA.arabic, IFTAR_DUA.latin);
+}
+
 // ---------- Content in Arabic ----------
 {
   const { ADHKAR } = await import("../src/lib/orbit/adhkar");

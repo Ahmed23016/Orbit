@@ -35,10 +35,10 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Forgot to mark a prayer? Today asks how you prayed it and waits for your answer, also after Isha.",
-  "Marking a prayer later no longer makes it late, and Isha is on time until Fajr.",
-  "Every change can be undone, and qaḍāʾ numbers can be corrected.",
-  "Orbit tells you when a new place uses another calculation method.",
+  "Today now shows one thing that fits the moment: adhkār, the Friday sunnahs, a coming fast, or iftar and suhoor in Ramadan.",
+  "After marking a prayer you can say whether it was in jamāʿah.",
+  "Adhkār and duʿāʾs show how they are pronounced. You can turn this off in Settings → Appearance.",
+  "Evening adhkār and your tasbīḥ count continue past midnight, until Fajr.",
 ];
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */

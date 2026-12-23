@@ -16,6 +16,7 @@ import {
   FastingRemindersSettings,
   ExactAlarmNotice,
   FeedbackSettings,
+  QiblaSunSettings,
   JumuahSettingsPanel,
   LiveCountdownSettings,
   MosqueSettings,
@@ -163,7 +164,7 @@ const SETTINGS_GROUPS: Array<{
     key: "seasons",
     title: "Ramadan & Jumuʿah",
     hint: "Ramadan mode, suhoor and iftar, the Friday card",
-    keywords: ["Ramadan mode", "Imsak", "Suhoor reminder", "Iftar alert", "Friday card", "al-Kahf reminder"],
+    keywords: ["Ramadan mode", "Imsak", "Suhoor reminder", "Iftar alert", "Friday card", "al-Kahf reminder", "Rasd al-Qibla"],
   },
   {
     key: "mosque",
@@ -175,7 +176,7 @@ const SETTINGS_GROUPS: Array<{
     key: "appearance",
     title: "Appearance & language",
     hint: "Theme, text size, language, Today screen",
-    keywords: ["Theme", "Horizon", "Colours", "Text size", "Language", "Today screen", "English meanings"],
+    keywords: ["Theme", "Horizon", "Colours", "Text size", "Language", "Today screen", "Pronunciation", "English meanings"],
   },
   {
     key: "data",
@@ -853,6 +854,8 @@ export function SettingsView({
                 <JumuahSettingsPanel settings={settings} onUpdate={onUpdate} />
 
                 <FastingRemindersSettings settings={settings} onUpdate={onUpdate} />
+
+                <QiblaSunSettings settings={settings} onUpdate={onUpdate} />
               </>
             ) : null}
 

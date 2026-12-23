@@ -829,6 +829,13 @@ export function TodayScreenSettings({
         <Row label={t("Tips")} hint={t("Small one-time hints for taps and gestures.")}>
           <ReplayTipsButton />
         </Row>
+        <Row label={t("Pronunciation")} hint={t("Adhkār and duʿāʾs in Latin letters too, when the app is in English.")}>
+          <Switch
+            label={t("Pronunciation")}
+            checked={settings.showPronunciation}
+            onChange={(showPronunciation) => onUpdate({ showPronunciation })}
+          />
+        </Row>
         <Row label={t("English meanings")} hint={t("Under āyāt, ḥadīth, duʿāʾs and the Names when the app is in Arabic.")}>
           <Switch
             label={t("English meanings")}
@@ -971,6 +978,38 @@ export function LiveCountdownSettings({
         />
       </Row>
     </Panel>
+  );
+}
+
+/** The daily moment when the sun points to the Qibla, as an alert. */
+export function QiblaSunSettings({
+  settings,
+  onUpdate,
+}: {
+  settings: AppSettings;
+  onUpdate: (patch: SettingsPatch) => void;
+}) {
+  const [hint, setHint] = useState("");
+  const toggle = async (enabled: boolean) => {
+    setHint("");
+    if (enabled && (await requestNotificationPermission()) !== "granted") {
+      setHint("Allow notifications for Orbit to get this reminder.");
+      return;
+    }
+    onUpdate({ qiblaSunReminder: enabled });
+  };
+  return (
+    <div>
+      <SectionLabel>{t("Rasd al-Qibla")}</SectionLabel>
+      <Panel>
+        <Row
+          label={t("Remind me each day")}
+          hint={hint ? <Refused text={hint} /> : t("A few minutes before the sun points to the Qibla.")}
+        >
+          <Switch label={t("Remind me each day")} checked={settings.qiblaSunReminder} onChange={(on) => void toggle(on)} />
+        </Row>
+      </Panel>
+    </div>
   );
 }
 

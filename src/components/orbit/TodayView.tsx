@@ -7,6 +7,7 @@ import { DayInsights } from "@/components/orbit/DayInsights";
 import { DayPrayers } from "@/components/orbit/DayPrayers";
 import { HorizonHero, type HorizonLook } from "@/components/orbit/HorizonHero";
 import type { TrackerActions } from "@/components/orbit/PrayersView";
+import { RightNow } from "@/components/orbit/RightNow";
 import { WeekDots } from "@/components/orbit/WeekDots";
 import { useNextOccasion } from "@/hooks/orbit/useNextOccasion";
 import { useNow } from "@/hooks/orbit/useNow";
@@ -23,6 +24,7 @@ import {
   prayerLabel,
   shiftDay,
 } from "@/lib/orbit/schedule";
+import type { AdhkarSession } from "@/lib/orbit/adhkar";
 import { getSeason } from "@/lib/orbit/seasons";
 import type { JamaahSettings, JumuahSettings, RamadanSettings, TravelSettings } from "@/lib/orbit/settings";
 import { formatClock, formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
@@ -60,6 +62,10 @@ type TodayViewProps = {
   travel: TravelSettings;
   method: MethodInfo;
   onStartTasbih: () => void;
+  onOpenAdhkar: (session: AdhkarSession) => void;
+  onOpenDuas: () => void;
+  /** Fasting reminders are on: mention Mondays and Thursdays the evening before too. */
+  weeklyFasts: boolean;
   /** Opens the 99 Names in Practice. */
   onOpenNames: () => void;
   calc: PrayerCalculator;
@@ -108,6 +114,9 @@ export function TodayView({
   travel,
   method,
   onStartTasbih,
+  onOpenAdhkar,
+  onOpenDuas,
+  weeklyFasts,
   onOpenNames,
   calc,
   altAsrCalc,
@@ -189,10 +198,10 @@ export function TodayView({
   const heldRef = useRef(false);
   const travelInfo = travel.enabled ? getTravelInfo(travel.home, { latitude, longitude }, travel.thresholdKm) : null;
   const travelCard = travelInfo?.traveling && travel.home ? { info: travelInfo, homeLabel: travel.home.label } : null;
-  // The after-prayer prompt fades after a minute; it isn't meant to linger.
+  // The after-prayer prompt goes away by itself; it isn't meant to linger.
   useEffect(() => {
     if (!afterPrayer) return;
-    const timeoutId = window.setTimeout(() => onDismissAfterPrayer?.(), 60000);
+    const timeoutId = window.setTimeout(() => onDismissAfterPrayer?.(), 5 * 60000);
     return () => window.clearTimeout(timeoutId);
   }, [afterPrayer, onDismissAfterPrayer]);
 
@@ -397,6 +406,26 @@ export function TodayView({
           ) : null}
         </div>
 
+        <RightNow
+          now={now}
+          today={today}
+          prayerDay={prayerDay}
+          calc={calc}
+          timeZone={timeZone}
+          hour12={hour12}
+          hijriMethod={hijriMethod}
+          hijriAdjustment={hijriAdjustment}
+          ramadan={ramadan}
+          jumuah={jumuah.enabled}
+          weeklyFasts={weeklyFasts}
+          tracker={tracker}
+          afterPrayer={afterPrayer}
+          onDismissAfterPrayer={onDismissAfterPrayer}
+          onStartTasbih={onStartTasbih}
+          onOpenAdhkar={onOpenAdhkar}
+          onOpenDuas={onOpenDuas}
+        />
+
         {tracker.enabled ? (
           <CheckIn
             tracker={tracker}
@@ -406,23 +435,6 @@ export function TodayView({
             calc={calc}
             evening={current.key === "isha"}
           />
-        ) : null}
-
-        {afterPrayer ? (
-          <button
-            type="button"
-            onClick={() => {
-              onDismissAfterPrayer?.();
-              onStartTasbih();
-            }}
-            className="orbit-fade flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4 text-start transition active:scale-[0.99]"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block text-[0.9375rem] font-semibold">{t("Start the after-prayer tasbīḥ")}</span>
-              <span className="block text-sm text-o-muted">{t("SubḥānAllāh, Alḥamdulillāh, Allāhu akbar")}</span>
-            </span>
-            <ChevronRight className="h-5 w-5 shrink-0 text-o-accent" />
-          </button>
         ) : null}
 
         <WhatsNew version={__APP_VERSION__} show={showWhatsNew} />

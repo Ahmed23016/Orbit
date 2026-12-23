@@ -168,6 +168,8 @@ export type AppSettings = {
   zakatHawl: { month: number; day: number } | null;
   /** In Arabic mode, show the English meaning under āyāt, ḥadīth, duʿāʾs and the Names. */
   showMeanings: boolean;
+  /** Show how adhkār and duʿāʾs are pronounced, in Latin letters. */
+  showPronunciation: boolean;
   /** A mosque's imported timetable; its times replace the calculation on the days it covers. */
   timetable: Timetable | null;
   /** False only on a fresh install, until the welcome screens are finished. */
@@ -254,6 +256,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   simpleMode: true,
   zakatHawl: null,
   showMeanings: true,
+  showPronunciation: true,
   timetable: null,
   onboarded: false,
 };

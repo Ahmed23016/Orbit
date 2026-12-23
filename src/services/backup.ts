@@ -27,6 +27,7 @@ export const BACKUP_KEYS = [
 export const NOT_BACKED_UP = [
   "orbit:adhkar",
   "orbit:jumuah",
+  "orbit:right-now",
   "orbit:tasbih-session",
   "orbit:travel-stay",
   "orbit:tips",
