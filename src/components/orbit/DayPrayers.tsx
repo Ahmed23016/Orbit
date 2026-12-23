@@ -11,12 +11,13 @@ type DayPrayersProps = {
   day: Date;
   timeZone: string;
   hour12: boolean;
-  next: PrayerKey;
+  next?: PrayerKey;
   /** When set, prayers before this moment are dimmed and can be marked as prayed. */
   now?: Date;
   /** Congregation times, shown under the adhan time. */
   jamaah?: Partial<Record<PrayerKey, Date | null>>;
-  onSelect: (key: PrayerKey) => void;
+  /** Leave out when a row has nothing to open. */
+  onSelect?: (key: PrayerKey) => void;
   /** Leave out to hide the ticks. */
   prayed?: { done: FardKey[]; onToggle: (key: FardKey) => void };
 };
@@ -30,28 +31,38 @@ export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, on
         const started = now ? times[key].getTime() <= now.getTime() : false;
         const name = prayerLabel(key, day);
         const done = key !== "sunrise" && prayed?.done.includes(key) === true;
+        const row = cn(
+          "flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-start text-[1.0625rem] font-medium",
+          isNext ? "text-o-accent" : started || key === "sunrise" ? "text-o-muted" : "text-o-text",
+        );
+        const content = (
+          <>
+            <span className="truncate">{name}</span>
+            <span className="text-end tabular-nums">
+              {formatClock(times[key], timeZone, hour12)}
+              {jamaah?.[key] ? (
+                <span className="block text-xs font-normal text-o-faint">
+                  {t("Jamāʿah")} {formatClock(jamaah[key]!, timeZone, hour12)}
+                </span>
+              ) : null}
+            </span>
+          </>
+        );
 
         return (
           <li key={key} aria-current={isNext ? "time" : undefined} className="flex items-center">
-            <button
-              type="button"
-              onClick={() => onSelect(key)}
-              aria-label={`${t("{prayer} details", { prayer: name })}, ${formatClock(times[key], timeZone, hour12)}`}
-              className={cn(
-                "flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg text-start text-[1.0625rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70",
-                isNext ? "text-o-accent" : started || key === "sunrise" ? "text-o-muted" : "text-o-text",
-              )}
-            >
-              <span className="truncate">{name}</span>
-              <span className="text-end tabular-nums">
-                {formatClock(times[key], timeZone, hour12)}
-                {jamaah?.[key] ? (
-                  <span className="block text-xs font-normal text-o-faint">
-                    {t("Jamāʿah")} {formatClock(jamaah[key]!, timeZone, hour12)}
-                  </span>
-                ) : null}
-              </span>
-            </button>
+            {onSelect ? (
+              <button
+                type="button"
+                onClick={() => onSelect(key)}
+                aria-label={`${t("{prayer} details", { prayer: name })}, ${formatClock(times[key], timeZone, hour12)}`}
+                className={cn(row, "rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70")}
+              >
+                {content}
+              </button>
+            ) : (
+              <div className={row}>{content}</div>
+            )}
             {prayed ? (
               key !== "sunrise" && started ? (
                 <button

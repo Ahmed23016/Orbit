@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { AlarmClock, BellOff, BookOpen, BookOpenText, Building2, Download, Luggage, MessageSquare, MoonStar, Upload } from "lucide-react";
+import { Download, Upload } from "lucide-react";
 
 import { Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
 import { JAMAAH_LABELS } from "@/lib/orbit/jamaah";
@@ -50,15 +50,9 @@ export function MosqueSettings({
 
   return (
     <div>
-      <SectionLabel>{t("Mosque")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
         <Row
-          label={
-            <span className="flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-o-accent" />
-              {t("Jamāʿah times")}
-            </span>
-          }
+          label={t("Jamāʿah times")}
           hint={t("Show your mosque's congregation times next to the adhan.")}
         >
           <Switch
@@ -187,12 +181,7 @@ export function QuietSettings({
       <SectionLabel>{t("Focus")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
         <Row
-          label={
-            <span className="flex items-center gap-2">
-              <BookOpenText className="h-4 w-4 text-o-accent" />
-              {t("Adhkār reminders")}
-            </span>
-          }
+          label={t("Adhkār reminders")}
           hint={adhkarHint || t("20 minutes after Fajr and after Asr.")}
         >
           <Switch
@@ -203,12 +192,7 @@ export function QuietSettings({
         </Row>
 
         <Row
-          label={
-            <span className="flex items-center gap-2">
-              <BellOff className="h-4 w-4 text-o-accent" />
-              {t("Silence during prayer")}
-            </span>
-          }
+          label={t("Silence during prayer")}
           hint={
             !native
               ? t("Available in the Android app.")
@@ -228,7 +212,7 @@ export function QuietSettings({
         {native && autoSilent.enabled ? (
           <div className="grid gap-3 px-4 py-4">
             <div className="grid gap-2">
-              <span className="text-xs text-o-faint">{t("For")}</span>
+              <span className="text-[0.8125rem] text-o-muted">{t("For")}</span>
               <Segmented
                 value={String(autoSilent.minutes)}
                 onChange={(value) => onUpdate({ autoSilent: { minutes: Number(value) } })}
@@ -241,7 +225,7 @@ export function QuietSettings({
               />
             </div>
             <div className="grid gap-2">
-              <span className="text-xs text-o-faint">{t("Switch to")}</span>
+              <span className="text-[0.8125rem] text-o-muted">{t("Switch to")}</span>
               <Segmented
                 value={autoSilent.mode}
                 onChange={(mode) => onUpdate({ autoSilent: { mode } })}
@@ -288,12 +272,9 @@ export function ExactAlarmNotice({ needed }: { needed: boolean }) {
       onClick={() => void openExactAlarmSettings().then(setState)}
       className="flex w-full items-center gap-3 px-4 py-3.5 text-start transition active:bg-o-surface-2"
     >
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-o-accent-soft text-o-accent">
-        <AlarmClock className="h-4 w-4" />
-      </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">{t("Allow on-time alerts")}</span>
-        <span className="block text-xs text-o-muted">
+        <span className="block text-base">{t("Allow on-time alerts")}</span>
+        <span className="block text-[0.8125rem] text-o-muted">
           {t("Android may delay alerts by a few minutes. Turn on “Alarms & reminders” for Orbit.")}
         </span>
       </span>
@@ -326,12 +307,7 @@ export function RamadanSettingsPanel({
       <SectionLabel>{t("Ramadan")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
         <Row
-          label={
-            <span className="flex items-center gap-2">
-              <MoonStar className="h-4 w-4 text-o-accent" />
-              {t("Ramadan mode")}
-            </span>
-          }
+          label={t("Ramadan mode")}
           hint={t("Fasting countdown on Today, a Ramadan timetable and fast tracker. Turns itself on in Ramadan.")}
         >
           <Switch label={t("Ramadan mode")} checked={ramadan.enabled} onChange={(enabled) => onUpdate({ ramadan: { enabled } })} />
@@ -340,7 +316,7 @@ export function RamadanSettingsPanel({
         {ramadan.enabled ? (
           <>
             <div className="grid gap-2 px-4 py-4">
-              <span className="text-xs text-o-faint">{t("Imsak (stop eating before Fajr)")}</span>
+              <span className="text-[0.8125rem] text-o-muted">{t("Imsak (stop eating before Fajr)")}</span>
               <Segmented
                 value={String(ramadan.imsakMinutes)}
                 onChange={(value) => onUpdate({ ramadan: { imsakMinutes: Number(value) } })}
@@ -455,7 +431,7 @@ export function BackupSettings() {
 
         {pending ? (
           <div className="grid gap-3 px-4 py-4">
-            <div className="text-sm">
+            <div className="text-base">
               {t("Backup from")}{" "}
               <span className="font-medium">
                 {pending.summary.createdAt.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
@@ -464,7 +440,7 @@ export function BackupSettings() {
               {tn("{n} place", "{n} places", pending.summary.places)}
               {pending.summary.hasSettings ? t(", settings") : ""}.
             </div>
-            <p className="text-xs text-o-muted">{t("Restoring replaces what is on this device now.")}</p>
+            <p className="text-[0.8125rem] text-o-muted">{t("Restoring replaces what is on this device now.")}</p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -485,7 +461,7 @@ export function BackupSettings() {
         ) : (
           <p
             className={
-              message?.tone === "error" ? "px-4 py-3 text-xs text-o-danger" : "px-4 py-3 text-xs text-o-muted"
+              message?.tone === "error" ? "px-4 py-3 text-xs text-o-danger" : "px-4 py-3 text-[0.8125rem] text-o-muted"
             }
           >
             {message?.text ??
@@ -518,12 +494,7 @@ export function TravelSettingsPanel({
       <SectionLabel>{t("Travel")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
         <Row
-          label={
-            <span className="flex items-center gap-2">
-              <Luggage className="h-4 w-4 text-o-accent" />
-              {t("Traveller mode")}
-            </span>
-          }
+          label={t("Traveller mode")}
           hint={t("When you are {km} km or more from home, Today shows shortened and combined prayers.", { km: travel.thresholdKm })}
         >
           <Switch
@@ -535,11 +506,11 @@ export function TravelSettingsPanel({
         {travel.enabled ? (
           <div className="flex items-center justify-between gap-3 px-4 py-3.5">
             <span className="min-w-0">
-              <span className="block text-sm font-medium">{t("Home")}</span>
-              <span className="block truncate text-xs text-o-muted">{home ? home.label : t("Not set")}</span>
+              <span className="block text-base">{t("Home")}</span>
+              <span className="block truncate text-[0.8125rem] text-o-muted">{home ? home.label : t("Not set")}</span>
             </span>
             {atHome ? (
-              <span className="shrink-0 text-xs text-o-faint">{t("You're here")}</span>
+              <span className="shrink-0 text-[0.8125rem] text-o-muted">{t("You're here")}</span>
             ) : (
               <button type="button" onClick={setHome} className="shrink-0 text-sm font-medium text-o-accent">
                 {t("Set to")}{" "}{current.label}
@@ -576,12 +547,7 @@ export function JumuahSettingsPanel({
       <SectionLabel>{t("Jumuʿah")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
         <Row
-          label={
-            <span className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-o-accent" />
-              {t("Friday card")}
-            </span>
-          }
+          label={t("Friday card")}
           hint={t("The sunnahs of Jumuʿah on Today, with the last hour before Maghrib.")}
         >
           <Switch label={t("Friday card")} checked={jumuah.enabled} onChange={(enabled) => onUpdate({ jumuah: { enabled } })} />
@@ -630,17 +596,14 @@ export function FeedbackSettings({ settings, timeZone }: { settings: AppSettings
           onClick={() => void send()}
           className="flex w-full items-center gap-3 px-4 py-3.5 text-start transition active:bg-o-surface-2 disabled:opacity-60"
         >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-o-accent-soft text-o-accent">
-            <MessageSquare className="h-4 w-4" />
-          </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">{t("Send feedback")}</span>
-            <span className="block text-xs text-o-muted">
+            <span className="block text-base">{t("Send feedback")}</span>
+            <span className="block text-[0.8125rem] text-o-muted">
               {t("Opens a report you can email or message. It includes recent errors, never your location.")}
             </span>
           </span>
         </button>
-        <div className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-o-muted">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 text-[0.8125rem] text-o-muted">
           <span>
             Orbit {__APP_VERSION__}
             {count ? ` · ${t("{n} errors logged", { n: count })}` : ""}
@@ -722,7 +685,7 @@ export function TimetableSettings({
             <p>
               {t("{n} days · {range}", { n: preview.parsed.days, range: range(preview.parsed.rows) })}
               {preview.parsed.errors.length ? (
-                <span className="block text-xs text-o-muted">
+                <span className="block text-[0.8125rem] text-o-muted">
                   {t("{n} lines skipped", { n: preview.parsed.errors.length })}: {preview.parsed.errors.slice(0, 3).join("; ")}
                 </span>
               ) : null}
@@ -745,7 +708,7 @@ export function TimetableSettings({
           </div>
         ) : (
           <div className="grid gap-2 px-4 py-3.5">
-            <p className="text-xs leading-relaxed text-o-muted">
+            <p className="text-[0.8125rem] leading-relaxed text-o-muted">
               {t(
                 "Import your mosque's monthly or yearly timetable as a CSV file (date, Fajr, sunrise, Dhuhr, Asr, Maghrib, Isha). Its times then replace the calculation on those days, for the list, alerts and widgets."
               )}
@@ -824,8 +787,8 @@ export function TodayScreenSettings({
           <div className="px-4 py-3.5">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-sm">{t("Live sky wallpaper")}</div>
-                <div className="mt-0.5 text-xs leading-relaxed text-o-faint">
+                <div className="text-base">{t("Live sky wallpaper")}</div>
+                <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-o-muted">
                   {t("Your home screen shows the sky over your place and the next prayer.")}
                 </div>
               </div>
@@ -844,7 +807,7 @@ export function TodayScreenSettings({
               <div className="min-w-0">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-sm">{t("Darkness")}</span>
-                  <span className="text-xs text-o-muted tabular-nums">{Math.round((settings.wallpaperDim / 0.75) * 100)}%</span>
+                  <span className="text-[0.8125rem] text-o-muted tabular-nums">{Math.round((settings.wallpaperDim / 0.75) * 100)}%</span>
                 </div>
                 <input
                   type="range"
@@ -856,7 +819,7 @@ export function TodayScreenSettings({
                   aria-label={t("Darkness")}
                   className="mt-2 h-8 w-full cursor-pointer accent-[var(--o-accent)]"
                 />
-                <p className="mt-1 text-xs leading-relaxed text-o-faint">
+                <p className="mt-1 text-[0.8125rem] leading-relaxed text-o-muted">
                   {t("Darkens the sky and lines; the lettering stays clear. Changes reach your home screen at once.")}
                 </p>
               </div>
@@ -894,7 +857,7 @@ export function AlertCoverage({ enabled }: { enabled: boolean }) {
   if (!enabled || !status) return null;
   const until = status.until ? formatDay(new Date(status.until), { weekday: "short", day: "numeric", month: "long" }) : null;
   return (
-    <p className={cn("px-1 text-xs leading-relaxed", status.ok ? "text-o-muted" : "text-o-danger")}>
+    <p className={cn("text-[0.9375rem] leading-relaxed", status.ok ? "text-o-muted" : "text-o-danger")}>
       {status.ok
         ? until
           ? t("Alerts are scheduled until {date}. Opening Orbit extends this.", { date: until })

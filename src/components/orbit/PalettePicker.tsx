@@ -64,9 +64,9 @@ export function PalettePicker({
     );
   }
   return (
-    <div className="px-4 py-3">
-      <div className="text-sm">{t("Colours")}</div>
-      <div className="mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-3" role="radiogroup" aria-label={t("Colours")}>
+    <div className="px-4 py-4">
+      <div className="text-base">{t("Colours")}</div>
+      <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(6.6rem,1fr))] gap-2" role="radiogroup" aria-label={t("Colours")}>
         {PALETTES.map((palette) => {
           const active = palette.key === value;
           return (
@@ -77,7 +77,7 @@ export function PalettePicker({
               aria-checked={active}
               onClick={() => onChange(palette.key)}
               className={cn(
-                "flex items-center gap-2.5 rounded-2xl border p-2 text-start transition active:scale-[0.97]",
+                "flex items-center gap-1.5 rounded-2xl border p-1.5 text-start transition active:scale-[0.97]",
                 active ? "border-o-accent bg-o-accent-soft" : "border-o-line bg-o-surface-2/50"
               )}
             >

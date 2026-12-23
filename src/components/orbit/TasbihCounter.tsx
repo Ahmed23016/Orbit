@@ -1,8 +1,14 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { RotateCcw } from "lucide-react";
 
-import { Panel, Segmented } from "@/components/orbit/primitives";
+import { BeadScene } from "@/components/orbit/BeadScene";
+import type { HorizonLook } from "@/components/orbit/HorizonHero";
+import { PlaceAndDate, type Setting } from "@/components/orbit/QuietHero";
+import { useNow } from "@/hooks/orbit/useNow";
+import { useSize, useSkyAtTop, useWide } from "@/hooks/orbit/useScene";
 import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
+import { beadsFor } from "@/lib/orbit/horizon";
+import { getDateInTimeZone } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { isRtl, showEnglishMeanings, t, tRef } from "@/lib/i18n";
 import { countWithVolumeKeys } from "@/services/nativeBridge";
@@ -53,7 +59,8 @@ const TAHLIL_100: Phrase = {
   latin: "Lā ilāha illā Allāh waḥdahu",
   short: "Tahlīl",
   shortAr: "التهليل",
-  meaning: "There is no god but Allah alone, without partner. His is the dominion and His the praise, and He has power over all things. This completes the hundred.",
+  meaning:
+    "There is no god but Allah alone, without partner. His is the dominion and His the praise, and He has power over all things. This completes the hundred.",
   long: true,
   source: "Muslim 597",
 };
@@ -88,12 +95,17 @@ const FREE_TARGETS = [33, 99, 100, 0] as const;
 
 type TasbihStore = { day: string; today: number; total: number };
 
-const RING = 2 * Math.PI * 96;
-
 type FreeTarget = (typeof FREE_TARGETS)[number];
 
 /** Where you are in a count. Kept on the device so leaving the tab or the app loses nothing. */
-type TasbihSession = { day: string; mode: "after" | "free"; step: number; count: number; freePhrase: string; freeTarget: FreeTarget };
+type TasbihSession = {
+  day: string;
+  mode: "after" | "free";
+  step: number;
+  count: number;
+  freePhrase: string;
+  freeTarget: FreeTarget;
+};
 
 const freshSession = (): TasbihSession => ({
   day: todayStamp(),
@@ -107,15 +119,36 @@ const freshSession = (): TasbihSession => ({
 /** The last "start after-prayer" request applied; module-level so it survives the tab remounting. */
 let appliedStartToken: number | undefined;
 
-export function TasbihCounter({ startToken }: { startToken?: number }) {
+const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
+
+export function TasbihCounter({
+  look,
+  onSkyAtTop,
+  setting,
+  startToken,
+}: {
+  look: HorizonLook;
+  onSkyAtTop?: (atTop: boolean) => void;
+  setting: Setting;
+  startToken?: number;
+}) {
+  const [ref, { width, height }] = useSize({ width: 375, height: 440 });
+  useSkyAtTop(ref, onSkyAtTop);
+  const wide = useWide();
+  const now = useNow(60000);
   const [stored, setStored, sessionLoaded] = useStoredState<TasbihSession>("orbit:tasbih-session", freshSession());
   // A new day starts a new count (the chosen phrase and target are kept).
   const session: TasbihSession =
-    stored.day === todayStamp() ? stored : { ...freshSession(), freePhrase: stored.freePhrase, freeTarget: stored.freeTarget };
+    stored.day === todayStamp()
+      ? stored
+      : { ...freshSession(), freePhrase: stored.freePhrase, freeTarget: stored.freeTarget };
   const { mode, step, count, freePhrase, freeTarget } = session;
   const update = (patch: Partial<TasbihSession> | ((current: TasbihSession) => Partial<TasbihSession>)) =>
     setStored((previous) => {
-      const base = previous.day === todayStamp() ? previous : { ...freshSession(), freePhrase: previous.freePhrase, freeTarget: previous.freeTarget };
+      const base =
+        previous.day === todayStamp()
+          ? previous
+          : { ...freshSession(), freePhrase: previous.freePhrase, freeTarget: previous.freeTarget };
       return { ...base, ...(typeof patch === "function" ? patch(base) : patch), day: todayStamp() };
     });
   const setMode = (value: "after" | "free") => update({ mode: value });
@@ -135,7 +168,6 @@ export function TasbihCounter({ startToken }: { startToken?: number }) {
       ? AFTER_PRAYER[Math.min(step, AFTER_PRAYER.length - 1)]
       : { phrase: PHRASES.find((p) => p.id === freePhrase) ?? PHRASES[0], target: freeTarget };
   const target = current.target;
-  const progress = afterDone ? 1 : target > 0 ? Math.min(1, count / target) : (count % 33) / 33;
   const todayCount = stats.day === todayStamp() ? stats.today : 0;
 
   const reset = () => update({ step: 0, count: 0 });
@@ -174,13 +206,30 @@ export function TasbihCounter({ startToken }: { startToken?: number }) {
   useEffect(() => {
     tapRef.current = tap;
   });
+  const undoRef = useRef(() => {});
+  useEffect(() => {
+    undoRef.current = () => setCount((value) => Math.max(0, value - 1));
+  });
   useEffect(() => {
     if (!volumeCount) return;
     return countWithVolumeKeys((direction) => {
       if (direction === "up") tapRef.current();
-      else setCount((value) => Math.max(0, value - 1));
+      else undoRef.current();
     });
   }, [volumeCount]);
+
+  // On a computer the space bar counts, unless a button or field has the focus and uses it itself.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || event.repeat) return;
+      if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, summary"))
+        return;
+      event.preventDefault();
+      tapRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Opened from "Start the after-prayer tasbīḥ" on Today: begin the sequence from the top.
   useEffect(() => {
@@ -191,169 +240,231 @@ export function TasbihCounter({ startToken }: { startToken?: number }) {
     }
   });
 
-  const shownCount = count;
+  // The step you are at stays in view as the row moves on.
+  const showStep = useCallback((element: HTMLButtonElement | null) => {
+    const row = element?.parentElement;
+    if (element && row) row.scrollLeft += element.getBoundingClientRect().left - row.getBoundingClientRect().left - 60;
+  }, []);
+
+  const plain = look.style === "plain";
+  const horizon = height - (wide ? 44 : 30);
+  const top = wide ? 176 : 116;
+  const { beads, counted } = afterDone ? { beads: 33, counted: 33 } : beadsFor(count, target);
+  const phrase = current.phrase;
+  const next = mode === "after" && !afterDone ? AFTER_PRAYER[step + 1] : undefined;
+  const chip = "h-10 shrink-0 rounded-xl px-3.5 text-[0.9375rem] whitespace-nowrap transition";
 
   return (
-    <div className="grid grid-cols-1 gap-4">
-      <Segmented
-        value={mode}
-        onChange={(value) => {
-          setMode(value);
-          reset();
-        }}
-        options={[
-          { value: "after", label: t("After prayer") },
-          { value: "free", label: t("Free dhikr") },
-        ]}
-      />
-
-      {mode === "free" ? (
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-          {PHRASES.map((phrase) => (
-            <button
-              key={phrase.id}
-              type="button"
-              onClick={() => {
-                setFreePhrase(phrase.id);
-                setCount(0);
-              }}
-              className={cn(
-                "h-9 shrink-0 rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition",
-                freePhrase === phrase.id ? "bg-o-text text-o-bg" : "bg-o-surface-2 text-o-muted"
-              )}
-            >
-              {phraseName(phrase)}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="list" aria-label={t("After-prayer steps")}>
-          {AFTER_PRAYER.map((item, index) => (
-            <button
-              key={item.phrase.id}
-              type="button"
-              role="listitem"
-              onClick={() => update({ step: index, count: 0 })}
-              aria-current={index === step ? "step" : undefined}
-              className={cn(
-                "h-8 shrink-0 rounded-full px-3 text-xs font-medium whitespace-nowrap transition",
-                index < step
-                  ? "bg-o-accent text-o-on-accent"
-                  : index === step
-                    ? "bg-o-accent-soft text-o-accent ring-1 ring-o-accent/40 ring-inset"
-                    : "bg-o-surface-2 text-o-faint"
-              )}
-            >
-              {phraseName(item.phrase)}
-              {item.target > 1 ? ` ${item.target}` : ""}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <Panel className="flex flex-col items-center px-4 pt-6 pb-5">
+    <div>
+      <section
+        ref={ref}
+        className={cn(
+          "orbit-horizon relative h-[27.5rem] touch-manipulation overflow-hidden select-none lg:h-[36rem]",
+          plain ? "text-o-text" : "text-white",
+        )}
+      >
+        <BeadScene
+          look={look}
+          now={now}
+          times={setting.calc(getDateInTimeZone(now, setting.timeZone))}
+          width={width}
+          height={height}
+          horizon={horizon}
+          top={top}
+          radius={Math.min(width * 0.42, wide ? 330 : 210)}
+          beads={beads}
+          counted={counted}
+          scale={wide ? 1.35 : 1}
+        />
+        {/* The whole sky counts. */}
         <button
           type="button"
           onClick={tap}
-          aria-label={afterDone ? t("Start again") : t("Count {phrase}", { phrase: phraseName(current.phrase) })}
-          className="relative grid h-[248px] w-[248px] place-items-center rounded-full transition active:scale-[0.97] active:duration-75"
-        >
-          <svg viewBox="0 0 220 220" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
-            <circle cx="110" cy="110" r="96" fill="none" strokeWidth="10" className="stroke-o-surface-2" />
-            {progress > 0 ? (
-              <circle
-                cx="110"
-                cy="110"
-                r="96"
-                fill="none"
-                strokeWidth="10"
-                strokeLinecap="round"
-                strokeDasharray={`${RING * progress} ${RING}`}
-                className="stroke-o-accent transition-[stroke-dasharray] duration-200"
-              />
-            ) : null}
-          </svg>
-          <span className="absolute inset-6 rounded-full bg-o-accent-soft" />
-          <span className="relative flex flex-col items-center px-6 text-center">
-            {afterDone ? (
-              <>
-                <span className="font-arabic text-[1.625rem] leading-snug" dir="rtl" lang="ar">
-                  تَقَبَّلَ اللَّهُ
-                </span>
-                <span className="mt-2 text-sm font-semibold text-o-accent">{t("Complete")}</span>
-                <span className="mt-1 text-xs text-o-muted">{t("Tap to start again")}</span>
-              </>
-            ) : (
-              <>
-                <span className="font-arabic text-[1.75rem] leading-snug" dir="rtl" lang="ar">
-                  {current.phrase.long ? (current.phrase.shortAr ?? "") : current.phrase.arabic}
-                </span>
-                <span className="mt-1 text-[2.75rem] leading-none font-semibold tracking-tight tabular-nums">
-                  {shownCount}
-                </span>
-                <span className="mt-1 text-xs text-o-muted tabular-nums">
-                  {target > 0 ? t("of {n}", { n: target }) : t("no limit")}
-                </span>
-              </>
-            )}
-          </span>
-        </button>
-
-        <div className="mt-4 w-full text-center">
-          {!afterDone && current.phrase.long ? (
-            <p className="font-arabic text-xl leading-[1.9]" dir="rtl" lang="ar">
-              {current.phrase.arabic}
+          aria-label={afterDone ? t("Start again") : t("Count {phrase}", { phrase: phraseName(phrase) })}
+          className="absolute inset-0 h-full w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset"
+        />
+        <div className="orbit-page pointer-events-none relative flex items-start justify-between gap-4 text-[0.9375rem]">
+          <div className="pointer-events-auto -ms-2 flex" role="radiogroup" aria-label={t("Tasbīḥ")}>
+            {(
+              [
+                ["after", "After prayer"],
+                ["free", "Free dhikr"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={mode === value}
+                onClick={() => {
+                  setMode(value);
+                  reset();
+                }}
+                className={cn(
+                  "min-h-11 rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-current",
+                  mode === value ? "font-semibold" : "opacity-80",
+                )}
+              >
+                {t(label)}
+              </button>
+            ))}
+          </div>
+          {wide ? (
+            <PlaceAndDate setting={setting} now={now} className="pt-2.5" />
+          ) : mode === "after" && !afterDone ? (
+            <p className="pt-2.5 tabular-nums">
+              {t("Step {n} of {total}", { n: step + 1, total: AFTER_PRAYER.length })}
             </p>
+          ) : null}
+        </div>
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute inset-x-0 flex -translate-y-1/2 flex-col items-center px-6 text-center"
+          style={{ top: horizon - (horizon - top) * 0.52 }}
+        >
+          {afterDone ? (
+            <>
+              <span className="font-arabic text-[2.25rem] leading-snug" dir="rtl" lang="ar">
+                تَقَبَّلَ اللَّهُ
+              </span>
+              <span className="mt-2 text-[1.0625rem]">{t("Tap to start again")}</span>
+            </>
           ) : (
-            <div className="text-[0.9375rem] font-semibold">{afterDone ? t("May Allah accept it from you") : phraseName(current.phrase)}</div>
+            <>
+              <span className="text-[5.25rem] leading-none font-medium tracking-[-0.04em] tabular-nums lg:text-[8rem]">
+                {count}
+              </span>
+              <span className="mt-1.5 text-[1.0625rem] tabular-nums lg:text-[1.25rem]">
+                {target > 0 ? t("of {n}", { n: target }) : t("no limit")}
+              </span>
+            </>
           )}
+        </div>
+      </section>
+
+      <div className="orbit-page pt-3 lg:pt-2">
+        <div className="mx-auto max-w-2xl text-center">
+          {afterDone ? null : (
+            <p
+              className={cn(
+                "font-arabic",
+                phrase.long ? "text-[1.375rem] leading-[1.95]" : "text-[2.25rem] leading-snug lg:text-[2.75rem]",
+              )}
+              dir="rtl"
+              lang="ar"
+            >
+              {phrase.arabic}
+            </p>
+          )}
+          {afterDone || !isRtl() ? (
+            <p className="mt-2 text-[1.0625rem] font-medium">
+              {afterDone ? t("May Allah accept it from you") : phraseName(phrase)}
+            </p>
+          ) : null}
           {afterDone || showEnglishMeanings() ? (
-            <div className="mt-1 text-sm text-o-muted" dir="auto">
-              {afterDone ? t("The after-prayer adhkār are complete.") : t(current.phrase.meaning)}
-            </div>
+            <p className="mt-1 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">
+              {afterDone ? t("The after-prayer adhkār are complete.") : t(phrase.meaning)}
+            </p>
           ) : null}
-          {!afterDone && current.phrase.source ? (
-            <div className="mt-1 text-[0.6875rem] text-o-faint">{tRef(current.phrase.source)}</div>
+          {!afterDone && phrase.source ? (
+            <p className="mt-1 text-[0.8125rem] text-o-muted">{tRef(phrase.source)}</p>
           ) : null}
-          {!afterDone && current.phrase.long ? <div className="mt-1 text-xs text-o-accent">{t("Tap the circle when you've said it")}</div> : null}
+          {afterDone ? null : (
+            <p className="mt-3 text-[0.9375rem] text-o-muted">
+              {phrase.long
+                ? t("Tap the sky when you've said it.")
+                : wide
+                  ? t("Click the sky or press space to count.")
+                  : t("Tap the sky to count.")}
+              {next ? ` ${t("Next: {name}", { name: phraseName(next.phrase) })}` : ""}
+            </p>
+          )}
         </div>
 
-        <div className="mt-5 flex w-full items-center justify-between gap-3">
-          <div className="text-xs text-o-faint tabular-nums">
-            {todayCount.toLocaleString()}{" "}{t("today ·")}{" "}{stats.total.toLocaleString()}{" "}{t("all time")}
-          </div>
-          <div className="flex items-center gap-2">
-            {mode === "free" ? (
-              <div className="flex rounded-lg bg-o-surface-2 p-0.5">
-                {FREE_TARGETS.map((value) => (
+        <div
+          className="-mx-[1.375rem] mt-5 flex gap-2 overflow-x-auto px-[1.375rem] py-0.5 [scrollbar-width:none] lg:mx-auto lg:max-w-2xl lg:flex-wrap lg:justify-center lg:px-0"
+          role="group"
+          aria-label={mode === "after" ? t("After-prayer steps") : t("Free dhikr")}
+        >
+          {mode === "after"
+            ? AFTER_PRAYER.map((item, index) => (
+                <button
+                  key={item.phrase.id}
+                  ref={index === step ? showStep : undefined}
+                  type="button"
+                  onClick={() => update({ step: index, count: 0 })}
+                  aria-current={index === step ? "step" : undefined}
+                  className={cn(
+                    chip,
+                    FOCUS,
+                    index === step
+                      ? "bg-o-accent font-medium text-o-on-accent"
+                      : index < step
+                        ? "bg-o-accent-soft text-o-accent"
+                        : "bg-o-surface-2 text-o-text",
+                  )}
+                >
+                  {phraseName(item.phrase)}
+                  {item.target > 1 ? ` ${item.target}` : ""}
+                </button>
+              ))
+            : PHRASES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={freePhrase === item.id}
+                  onClick={() => {
+                    setFreePhrase(item.id);
+                    setCount(0);
+                  }}
+                  className={cn(
+                    chip,
+                    FOCUS,
+                    freePhrase === item.id ? "bg-o-accent font-medium text-o-on-accent" : "bg-o-surface-2 text-o-text",
+                  )}
+                >
+                  {phraseName(item)}
+                </button>
+              ))}
+        </div>
+
+        <div className="mx-auto mt-4 flex max-w-2xl flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[0.9375rem] text-o-muted">
+          <p className="tabular-nums">
+            {todayCount.toLocaleString()} {t("today ·")} {stats.total.toLocaleString()} {t("all time")}
+          </p>
+          <div className="-me-2 flex items-center">
+            {mode === "free"
+              ? FREE_TARGETS.map((value) => (
                   <button
                     key={value}
                     type="button"
+                    aria-pressed={freeTarget === value}
+                    aria-label={value === 0 ? t("no limit") : t("of {n}", { n: value })}
                     onClick={() => {
                       setFreeTarget(value);
                       setCount(0);
                     }}
                     className={cn(
-                      "h-7 rounded-md px-2 text-xs font-medium",
-                      freeTarget === value ? "bg-o-surface text-o-text shadow-sm" : "text-o-muted"
+                      "h-11 min-w-10 rounded-lg px-1.5 tabular-nums",
+                      FOCUS,
+                      freeTarget === value && "font-semibold text-o-accent",
                     )}
                   >
                     {value === 0 ? "∞" : value}
                   </button>
-                ))}
-              </div>
-            ) : null}
+                ))
+              : null}
             <button
               type="button"
               onClick={reset}
               aria-label={t("Reset counter")}
-              className="grid h-8 w-8 place-items-center rounded-full bg-o-surface-2 text-o-muted transition active:scale-90"
+              className={cn("grid h-11 w-11 place-items-center rounded-full active:scale-90", FOCUS)}
             >
-              <RotateCcw className="h-4 w-4" />
+              <RotateCcw className="h-[1.125rem] w-[1.125rem]" />
             </button>
           </div>
         </div>
-      </Panel>
+      </div>
     </div>
   );
 }

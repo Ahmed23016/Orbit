@@ -10,7 +10,7 @@ export function Panel({ className, children }: { className?: string; children: R
   return (
     <section
       className={cn(
-        "rounded-3xl border border-o-line bg-o-surface shadow-[0_1px_2px_rgba(20,20,40,0.04),0_8px_24px_-12px_rgba(20,20,40,0.08)] dark:shadow-none",
+        "orbit-panel rounded-3xl border border-o-line bg-o-surface shadow-[0_1px_2px_rgba(20,20,40,0.04),0_8px_24px_-12px_rgba(20,20,40,0.08)] dark:shadow-none",
         className
       )}
     >
@@ -23,7 +23,7 @@ export function SectionLabel({ children, className }: { children: ReactNode; cla
   return (
     <div
       className={cn(
-        "px-1 pb-2 text-xs font-medium uppercase tracking-[0.12em] text-o-faint",
+        "orbit-label px-1 pb-2 text-xs font-medium uppercase tracking-[0.12em] text-o-faint",
         className
       )}
     >
@@ -43,7 +43,7 @@ export function Disclosure({
 }) {
   return (
     <details open={defaultOpen} className="group">
-      <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 px-4 text-sm font-medium text-o-text">
+      <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 px-4 text-base text-o-text">
         {title}
         <ChevronDown className="orbit-chevron h-4 w-4 text-o-faint transition-transform" />
       </summary>
@@ -186,8 +186,8 @@ export function Row({
   return (
     <div className={cn("flex min-h-14 items-center justify-between gap-4 px-4 py-2.5", className)}>
       <div className="min-w-0">
-        <div className="text-sm text-o-text">{label}</div>
-        {hint ? <div className="mt-0.5 text-xs text-o-faint">{hint}</div> : null}
+        <div className="text-base text-o-text">{label}</div>
+        {hint ? <div className="mt-0.5 text-[0.8125rem] leading-snug text-o-muted">{hint}</div> : null}
       </div>
       {children}
     </div>

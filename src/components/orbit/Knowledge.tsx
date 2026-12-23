@@ -209,14 +209,14 @@ export function DuaList() {
   })).filter((group) => group.duas.length > 0);
 
   return (
-    <div className="grid grid-cols-1 gap-4">
-      <label className="flex h-11 items-center gap-2 rounded-2xl border border-o-line bg-o-surface px-3">
+    <div className="grid grid-cols-1 gap-7">
+      <label className="flex h-11 items-center gap-2 rounded-xl bg-o-surface-2 px-3.5">
         <Search className="h-4 w-4 shrink-0 text-o-faint" />
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("Search: sleep, travel, rain…")}
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-o-faint"
+          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-o-faint"
         />
       </label>
 
@@ -229,15 +229,15 @@ export function DuaList() {
             {group.duas.map((dua) => (
               <Disclosure key={`${dua.id}-${q.length > 0}`} title={t(dua.title)} defaultOpen={q.length > 0}>
                 <Arabic>{dua.arabic}</Arabic>
-                {showEnglishMeanings() ? (<p className="mt-2 text-sm leading-relaxed text-o-muted" dir="auto">{dua.meaning}</p>) : null}
-                {dua.note ? <p className="mt-2 text-xs leading-relaxed text-o-muted" dir="auto">{t(dua.note)}</p> : null}
-                <p className="mt-2 text-[0.6875rem] text-o-faint">{tRef(dua.source)}</p>
+                {showEnglishMeanings() ? (<p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">{dua.meaning}</p>) : null}
+                {dua.note ? <p className="mt-2 text-[0.875rem] leading-relaxed text-o-muted" dir="auto">{t(dua.note)}</p> : null}
+                <p className="mt-2 text-[0.8125rem] text-o-muted">{tRef(dua.source)}</p>
               </Disclosure>
             ))}
           </Panel>
         </div>
       ))}
-      <p className="px-1 text-[0.6875rem] leading-relaxed text-o-faint">
+      <p className="text-[0.8125rem] leading-relaxed text-o-muted">
         {t("A selection from Ḥiṣn al-Muslim. Translations give the meaning, not a word-for-word rendering.")}
       </p>
     </div>
@@ -250,17 +250,17 @@ function NameExplanation({ index }: { index: number }) {
   const detail = NAME_DETAILS[index];
   if (!detail) return null;
   return (
-    <div className="grid gap-2.5 text-sm leading-relaxed">
+    <div className="grid gap-3 text-[0.9375rem] leading-relaxed">
       {showEnglishMeanings() ? (
         <>
           <p dir="auto">{detail.about}</p>
-          <div className="rounded-2xl bg-o-surface-2 px-3 py-2.5">
-            <div className="text-[0.6875rem] font-medium tracking-[0.08em] text-o-faint uppercase">{t("Living by it")}</div>
+          <div>
+            <div className="font-medium">{t("Living by it")}</div>
             <p className="mt-0.5 text-o-muted" dir="auto">{detail.live}</p>
           </div>
         </>
       ) : null}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.6875rem] text-o-faint">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-o-muted">
         <span>
           {t("Root")}{" "}
           <span className="font-arabic text-sm text-o-muted" dir="rtl" lang="ar">
@@ -290,13 +290,13 @@ export function NamesList({ today }: { today: Date }) {
 
   return (
     <div className="grid grid-cols-1 gap-3">
-      <div className="flex items-center justify-between px-1 text-sm text-o-muted">
+      <div className="flex items-center justify-between text-[0.9375rem] text-o-muted">
         <span>
           {t("{n}/99 learned", { n: learned.length })}
         </span>
-        <span className="text-xs text-o-faint">{t("Tap a Name to open it")}</span>
+        <span>{t("Tap a Name to open it")}</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-o-surface-2">
+      <div className="h-1 overflow-hidden rounded-full bg-o-surface-2">
         <div
           className="h-full rounded-full bg-o-accent transition-[width] duration-500"
           style={{ width: `${(learned.length / 99) * 100}%` }}
@@ -308,20 +308,20 @@ export function NamesList({ today }: { today: Date }) {
           const isLearned = learned.includes(index);
           const isToday = index === todays;
           return (
-            <div key={name.name} id={`name-${index}`} className={cn("scroll-mt-24", isToday && "bg-o-accent-soft")}>
+            <div key={name.name} id={`name-${index}`} className={"scroll-mt-24"}>
               <button
                 type="button"
                 onClick={() => setOpen(open === index ? null : index)}
-                className="flex w-full items-center gap-3 px-4 py-3 text-start"
+                className="flex w-full items-center gap-3 py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
                 aria-expanded={open === index}
               >
-                <span className="w-6 shrink-0 text-end text-xs text-o-faint tabular-nums">{index + 1}</span>
+                <span className="w-6 shrink-0 text-[0.8125rem] text-o-muted tabular-nums">{index + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium">
+                  <span className="block text-base font-medium">
                     {isRtl() ? nameMeaning(index, name.meaning) : name.name}
                     {isToday ? <span className="ms-2 text-[0.6875rem] font-normal text-o-accent">{t("Today")}</span> : null}
                   </span>
-                  {isRtl() ? null : <span className="block truncate text-xs text-o-muted">{name.meaning}</span>}
+                  {isRtl() ? null : <span className="block text-[0.875rem] leading-snug text-o-muted">{name.meaning}</span>}
                 </span>
                 <span className="font-arabic text-[1.375rem] leading-none text-o-accent" dir="rtl" lang="ar">
                   {name.arabic}
@@ -329,13 +329,13 @@ export function NamesList({ today }: { today: Date }) {
                 {isLearned ? <Check className="h-4 w-4 shrink-0 text-o-accent" strokeWidth={3} /> : null}
               </button>
               {open === index ? (
-                <div className="grid gap-3 px-4 pb-4 ps-13">
+                <div className="grid gap-3 pb-5 ps-9">
                   <NameExplanation index={index} />
                   <button
                     type="button"
                     onClick={() => toggleLearned(index)}
                     className={cn(
-                      "h-8 justify-self-start rounded-full px-3 text-xs font-medium transition active:scale-95",
+                      "h-10 justify-self-start rounded-xl px-3.5 text-[0.9375rem] font-medium transition active:scale-95",
                       isLearned ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-muted"
                     )}
                   >
@@ -347,7 +347,7 @@ export function NamesList({ today }: { today: Date }) {
           );
         })}
       </Panel>
-      <p className="px-1 text-[0.6875rem] leading-relaxed text-o-faint">
+      <p className="text-[0.8125rem] leading-relaxed text-o-muted">
         {t("“Allah has ninety-nine Names; whoever preserves them will enter Paradise.” al-Bukhārī 2736, Muslim 2677. The list follows the order commonly recited.")}
       </p>
     </div>

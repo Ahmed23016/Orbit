@@ -12,6 +12,7 @@ import type { ToolKey } from "@/components/orbit/Tools";
 import { TabBar, type TabKey } from "@/components/orbit/TabBar";
 import { showToast, ToastHost } from "@/components/orbit/Toast";
 import { getPrayerWindows } from "@/lib/orbit/insights";
+import { YEAR_NIGHT } from "@/components/orbit/YearBand";
 import { TodayView } from "@/components/orbit/TodayView";
 
 import { useNow } from "@/hooks/orbit/useNow";
@@ -30,13 +31,11 @@ import {
   type FardKey,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
-import { SKY_GLOWS, getSkyPhase } from "@/lib/orbit/sky";
 import { formatClock, formatCountdown, getDateInTimeZone, setAppTimeZone } from "@/lib/orbit/time";
 import type { LocationPreset, PresetKey } from "@/lib/orbit/types";
 import { applyNativeTheme, hideSplash, installBackButton } from "@/services/native";
 import { applyPalette, paletteFor } from "@/lib/orbit/palettes";
 import { horizonFor, skyAt } from "@/lib/orbit/horizon";
-import { cn } from "@/lib/utils";
 import { useAlertSync, useLocator, useMovedPrompt } from "@/hooks/orbit/useAppServices";
 import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, t } from "@/lib/i18n";
 import { withTimetable } from "@/lib/orbit/timetable";
@@ -57,24 +56,6 @@ const QiblaView = lazy(() => import("@/components/orbit/QiblaView").then((m) => 
 const SettingsView = lazy(() =>
   import("@/components/orbit/SettingsView").then((m) => ({ default: m.SettingsView }))
 );
-
-/** Soft ambient light at the top of the screen, tinted by the time of day. */
-function SkyGlow({ calc, timeZone }: { calc: PrayerCalculator; timeZone: string }) {
-  const now = useNow(30000);
-  const today = getDateInTimeZone(now, timeZone);
-  const { current } = getPrayerTimeline(now, today, calc);
-  const phase = getSkyPhase(current.key, now, calc(today).maghrib);
-
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 top-0 h-[28rem] transition-[background] duration-1000"
-      style={{
-        background: `radial-gradient(120% 65% at 50% 0%, ${SKY_GLOWS[phase].glow}, transparent 72%)`,
-      }}
-    />
-  );
-}
 
 /** Keeps the browser/tab title showing the countdown to the next prayer. */
 function DocumentTitle({ calc, timeZone }: { calc: PrayerCalculator; timeZone: string }) {
@@ -223,14 +204,14 @@ export default function App() {
   const [skyAtTop, setSkyAtTop] = useState(false);
   const skyNow = useNow(60000);
   const skyTop =
-    skyAtTop && horizon !== "plain" ? skyAt(skyNow, calc(getDateInTimeZone(skyNow, coords.timeZone))).colors[0] : null;
+    !skyAtTop || horizon === "plain" ? null : tab === "calendar" ? YEAR_NIGHT : skyAt(skyNow, calc(getDateInTimeZone(skyNow, coords.timeZone))).colors[0];
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", resolvedTheme === "dark");
     root.style.colorScheme = resolvedTheme;
     const tokens = applyPalette(settings.palette, resolvedTheme);
-    // Over Today's sky the status bar takes the sky's colour, with white icons.
+    // Over the sky the status bar takes the sky's colour, with white icons.
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", skyTop ?? tokens.bg);
     applyNativeTheme(skyTop ? "dark" : resolvedTheme, skyTop ?? tokens.bg);
   }, [resolvedTheme, settings.palette, skyTop]);
@@ -451,8 +432,15 @@ export default function App() {
     );
   }
 
-  // These draw their own sky up to the edges of the screen.
-  const hasSky = tab === "today" || tab === "qibla";
+  const setting = {
+    calc,
+    timeZone: coords.timeZone,
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    locationLabel: coords.label,
+    hijriMethod: settings.hijriMethod,
+    hijriAdjustment: settings.hijriAdjustment,
+  };
   const showPrayers = tab === "today" && prayersOpen && settings.showTracker;
   const trackerActions = {
     getDone: tracker.getDone,
@@ -479,8 +467,7 @@ export default function App() {
 
   return (
     <div className="orbit-app" key={settings.language}>
-      {hasSky ? null : <SkyGlow calc={calc} timeZone={coords.timeZone} />}
-      <main className={cn("orbit-main relative mx-auto w-full", hasSky ? "orbit-main-sky" : "max-w-xl")}>
+      <main className={"orbit-main relative w-full"}>
         <Suspense
           fallback={
             <div className="grid h-60 place-items-center">
@@ -610,6 +597,8 @@ export default function App() {
         ) : tab === "calendar" ? (
           <MonthView
             key={coords.timeZone}
+            look={look}
+            onSkyAtTop={setSkyAtTop}
             calc={calc}
             timeZone={coords.timeZone}
             hijriMethod={settings.hijriMethod}
@@ -620,9 +609,13 @@ export default function App() {
             ramadan={settings.ramadan}
             locationLabel={t(coords.label)}
             getDone={settings.showTracker ? tracker.getDone : undefined}
+            onToggle={togglePrayer}
           />
         ) : tab === "practice" ? (
           <PracticeView
+            look={look}
+            onSkyAtTop={setSkyAtTop}
+            setting={setting}
             simple={settings.simpleMode}
             tasbihStart={tasbihStart}
             initialTool={practiceTool}
@@ -671,8 +664,10 @@ export default function App() {
           />
         ) : (
           <SettingsView
+            look={look}
+            onSkyAtTop={setSkyAtTop}
+            calc={calc}
             settings={settings}
-            dark={look.dark}
             location={coords}
             onUpdate={(patch) => void updateSettings(patch)}
             onReset={() => void resetSettings()}
@@ -689,7 +684,7 @@ export default function App() {
         </Suspense>
       </main>
 
-      <TabBar value={tab} onChange={changeTab} overSky={hasSky && horizon !== "plain"} />
+      <TabBar value={tab} onChange={changeTab} overSky={tab !== "practice" && horizon !== "plain"} />
       <ToastHost />
 
       {!settings.onboarded ? (

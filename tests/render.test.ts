@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import type { FardKey } from "../src/lib/orbit/schedule";
 import type { HorizonKey } from "../src/lib/orbit/horizon";
 
-(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "test";
+(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.1.0";
 
 const { ensureLanguage, setLanguage } = await import("../src/lib/i18n");
 const { DEFAULT_SETTINGS } = await import("../src/lib/orbit/settings");
@@ -20,7 +20,6 @@ const { QiblaView } = await import("../src/components/orbit/QiblaView");
 const { MonthView } = await import("../src/components/orbit/MonthView");
 const { PracticeView } = await import("../src/components/orbit/PracticeView");
 const { SettingsView } = await import("../src/components/orbit/SettingsView");
-const { PrayerTimesList } = await import("../src/components/orbit/PrayerTimesList");
 const { ToolsHub } = await import("../src/components/orbit/Tools");
 
 let failures = 0;
@@ -49,6 +48,52 @@ const calc = createPrayerCalculator(
 );
 const details = getMethodDetails(settings.prayerMethod, settings.prayerAdjustments);
 const noop = () => {};
+const lookOf = (style: HorizonKey, dark: boolean) => ({ style, dark, tokens: paletteFor("teal")[dark ? "dark" : "light"] });
+const setting = {
+  calc,
+  timeZone: place.timeZone,
+  latitude: place.latitude,
+  longitude: place.longitude,
+  locationLabel: place.label,
+  hijriMethod: settings.hijriMethod,
+  hijriAdjustment: settings.hijriAdjustment,
+};
+const monthProps = (style: HorizonKey = "mountains", dark = false) => ({
+  look: lookOf(style, dark),
+  calc,
+  timeZone: place.timeZone,
+  hijriMethod: settings.hijriMethod,
+  hijriAdjustment: settings.hijriAdjustment,
+  hour12: false,
+  latitude: place.latitude,
+  longitude: place.longitude,
+  ramadan: settings.ramadan,
+  locationLabel: place.label,
+  getDone: () => ["fajr" as const],
+  onToggle: noop,
+});
+type Section = "tasbih" | "adhkar" | "duas" | "names" | "qada" | "more";
+const worshipProps = (section: Section, style: HorizonKey = "mountains", dark = false) => ({
+  look: lookOf(style, dark),
+  setting,
+  section,
+  onSectionChange: noop,
+  adhkarSession: "morning" as const,
+});
+const settingsProps = (style: HorizonKey = "mountains", dark = false) => ({
+  look: lookOf(style, dark),
+  calc,
+  settings,
+  location: place,
+  onUpdate: noop,
+  onReset: noop,
+  onPresetChange: noop,
+  onCoordsChange: noop,
+  onLocateMe: noop,
+  isLocating: false,
+  locationStatusMessage: "",
+  locationErrorMessage: "",
+});
 const tracker = {
   enabled: true,
   getDone: () => [],
@@ -153,37 +198,16 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
       tracker: { ...tracker, simple: true },
     }),
   ],
-  [
-    "Calendar",
-    h(MonthView, {
-      calc,
-      timeZone: place.timeZone,
-      hijriMethod: settings.hijriMethod,
-      hijriAdjustment: settings.hijriAdjustment,
-      hour12: false,
-      latitude: place.latitude,
-      longitude: place.longitude,
-      ramadan: settings.ramadan,
-      locationLabel: place.label,
-    }),
-  ],
-  ["Worship", h(PracticeView, { section: "tasbih", onSectionChange: noop, adhkarSession: "morning" })],
-  [
-    "Settings",
-    h(SettingsView, {
-      settings,
-      dark: false,
-      location: place,
-      onUpdate: noop,
-      onReset: noop,
-      onPresetChange: noop,
-      onCoordsChange: noop,
-      onLocateMe: noop,
-      isLocating: false,
-      locationStatusMessage: "",
-      locationErrorMessage: "",
-    }),
-  ],
+  ["Calendar", h(MonthView, monthProps()), /Islamic midnight/],
+  ["Worship", h(PracticeView, worshipProps("tasbih")), /of 3</],
+  ["Settings", h(SettingsView, settingsProps()), /Search settings/],
+  ...HORIZONS.flatMap(({ key }) =>
+    [false, true].flatMap((dark): Array<[string, ReactElement]> => [
+      [`Calendar, ${key}${dark ? " dark" : ""}`, h(MonthView, monthProps(key, dark))],
+      [`Worship, ${key}${dark ? " dark" : ""}`, h(PracticeView, worshipProps("tasbih", key, dark))],
+      [`Settings, ${key}${dark ? " dark" : ""}`, h(SettingsView, settingsProps(key, dark))],
+    ])
+  ),
   [
     "Tools",
     h(ToolsHub, {
@@ -198,7 +222,6 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
       ishaAngle: 17,
     }),
   ],
-  ["Prayer list", h(PrayerTimesList, { times: calc(new Date()), day: new Date(), timeZone: place.timeZone, hour12: false, onSelect: noop })],
 ];
 
 for (const [name, element, expect] of screens()) renders(`${name} (English)`, element, expect);
@@ -228,9 +251,11 @@ for (const [name, element] of screens()) renders(`${name} (Arabic)`, element);
     ["Today", h(TodayView, todayProps())],
     ["Your prayers", h(PrayersView, prayersProps())],
     ["Qibla", h(QiblaView, qiblaProps())],
-    ["Adhkār", h(PracticeView, { section: "adhkar", onSectionChange: noop, adhkarSession: "morning" })],
-    ["Tasbīḥ", h(PracticeView, { section: "tasbih", onSectionChange: noop, adhkarSession: "morning" })],
-    ["Qaḍāʾ", h(PracticeView, { section: "qada", onSectionChange: noop, adhkarSession: "morning" })],
+    ["Calendar", h(MonthView, monthProps())],
+    ["Settings", h(SettingsView, settingsProps())],
+    ["Adhkār", h(PracticeView, worshipProps("adhkar"))],
+    ["Tasbīḥ", h(PracticeView, worshipProps("tasbih"))],
+    ["Qaḍāʾ", h(PracticeView, worshipProps("qada"))],
     ["Qibla guide", h(QiblaGuide, { now: new Date(), qibla: 120, latitude: place.latitude, longitude: place.longitude, timeZone: place.timeZone, hour12: false })],
     ...(["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as const).map(
       (key) => [`Prayer sheet ${key}`, h(PrayerSheet, { prayer: key, day: new Date(), start: new Date(), timeZone: place.timeZone, hour12: false, onClose: noop })] as [string, ReactElement]

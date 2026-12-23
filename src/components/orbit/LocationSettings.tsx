@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useState } from "react";
 import { Bookmark, History, LoaderCircle, LocateFixed, Plus, Search, X } from "lucide-react";
 
-import { Disclosure, Panel, Row, SectionLabel, Switch } from "@/components/orbit/primitives";
+import { Disclosure, Panel, Row, Switch } from "@/components/orbit/primitives";
 import { t } from "@/lib/i18n";
 import { locationPresets } from "@/lib/orbit/constants";
 import { matchKnownCities, resolveTimeZone } from "@/lib/orbit/location";
@@ -255,7 +255,7 @@ function SavedPlaces({
       </div>
 
       {places.length === 0 && !naming ? (
-        <p className="text-xs leading-relaxed text-o-muted">
+        <p className="text-[0.8125rem] leading-relaxed text-o-muted">
           {t("Save Home, Work or your mosque, then switch with one tap here or by holding the place name on Today.")}
         </p>
       ) : null}
@@ -359,18 +359,17 @@ export function LocationSettings({
 
   return (
       <div>
-        <SectionLabel>{t("Location")}</SectionLabel>
         <Panel className="divide-y divide-o-line">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
               <div className="truncate text-[0.9375rem] font-medium">{t(location.label)}</div>
-              <div className="mt-0.5 truncate text-xs text-o-faint">
+              <div className="mt-0.5 text-[0.8125rem] text-o-muted">
                 {formatTimeZoneLabel(location.timeZone)} ·{" "}
                 {formatCoordinate(location.latitude, "lat")},{" "}
                 {formatCoordinate(location.longitude, "lng")}
               </div>
               {location.label === "Current location" && settings.lastCurrentLocationAt ? (
-                <div className="mt-0.5 text-xs text-o-faint">
+                <div className="mt-0.5 text-[0.8125rem] text-o-muted">
                   {formatLocationUpdatedAt(settings.lastCurrentLocationAt)}
                 </div>
               ) : null}
@@ -444,7 +443,7 @@ export function LocationSettings({
                         >
                           <div className="text-sm font-medium">{result.label}</div>
                           {result.subtitle ? (
-                            <div className="mt-0.5 truncate text-xs text-o-faint">
+                            <div className="mt-0.5 truncate text-[0.8125rem] text-o-muted">
                               {result.subtitle}
                             </div>
                           ) : null}
@@ -505,7 +504,7 @@ export function LocationSettings({
             )}
 
             {locationStatusMessage ? (
-              <div className="text-xs text-o-muted">{locationStatusMessage}</div>
+              <div className="text-[0.8125rem] text-o-muted">{locationStatusMessage}</div>
             ) : null}
             {errorMessage ? <div className="text-xs text-o-danger">{errorMessage}</div> : null}
           </div>

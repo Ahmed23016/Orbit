@@ -807,5 +807,35 @@ for (const [name, lat, lng, bearing, km] of [
   check("weeks: Sunday ends its week", sunday[11][6].getDate() === 27);
 }
 
+// The Calendar's year of daylight, and the beads of the tasbīḥ.
+{
+  const { getYearLight, dayOfYear, daysInYear } = await import("../src/lib/orbit/yearLight");
+  const { beadArc, beadsFor } = await import("../src/lib/orbit/horizon");
+  const sunOn = (latitude: number, month: number, day: number) => {
+    const index = dayOfYear(new Date(2026, month, day, 12));
+    return getYearLight(2026, latitude, 1)[index].sun * 2;
+  };
+  check("year light: Amsterdam's longest day is about 16h45", Math.abs(sunOn(52.37, 5, 21) - 16.8) < 0.15);
+  check("year light: Amsterdam's shortest day is about 7h40", Math.abs(sunOn(52.37, 11, 21) - 7.7) < 0.15);
+  check("year light: about twelve hours at the equator, all year", [0, 3, 6, 9].every((month) => Math.abs(sunOn(0, month, 15) - 12.1) < 0.1));
+  check("year light: the south has its long days in December", sunOn(-33.9, 11, 21) > 14 && sunOn(-33.9, 5, 21) < 10.2);
+  check("year light: midnight sun and polar night", sunOn(78, 5, 21) === 24 && sunOn(78, 11, 21) === 0);
+  check("year light: covers the whole year, and darkness comes after sunset", (() => {
+    const light = getYearLight(2028, 60);
+    return light[0].day === 0 && light[light.length - 1].day === 366 && light.every((entry) => entry.twilight >= entry.sun);
+  })());
+  check("year light: leap years", daysInYear(2028) === 366 && daysInYear(2026) === 365 && dayOfYear(new Date(2026, 11, 31, 12)) === 364);
+
+  const box = { x: 100, base: 200, top: 50, radius: 80 };
+  const arc = beadArc(33, box);
+  check("beads: from one horizon over the top to the other", Math.round(arc[0].x) === 20 && Math.round(arc[32].x) === 180 && Math.round(arc[0].y) === 200 && Math.round(arc[16].y) === 50);
+  check("beads: mirrored in Arabic", Math.round(beadArc(33, { ...box, rtl: true })[0].x) === 180);
+  check("beads: a single one stands at the top", Math.round(beadArc(1, box)[0].y) === 50 && Math.round(beadArc(1, box)[0].x) === 100);
+  const same = (a: { beads: number; counted: number }, beads: number, counted: number) => a.beads === beads && a.counted === counted;
+  check("beads: one per count up to 33", same(beadsFor(21, 33), 33, 21) && same(beadsFor(3, 10), 10, 3));
+  check("beads: 100 fills 33 in proportion", same(beadsFor(0, 100), 33, 0) && same(beadsFor(50, 100), 33, 16) && same(beadsFor(100, 100), 33, 33));
+  check("beads: no limit goes round again after 33", same(beadsFor(33, 0), 33, 33) && same(beadsFor(34, 0), 33, 1) && same(beadsFor(0, 0), 33, 0));
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exitCode = failures ? 1 : 0;

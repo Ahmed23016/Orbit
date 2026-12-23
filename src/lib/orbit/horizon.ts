@@ -511,3 +511,27 @@ export function getStars(width: number, horizon: number) {
     opacity: 0.25 + random() * 0.6,
   }));
 }
+
+/* ---------- Beads across the sky (tasbīḥ) ---------- */
+
+/** Beads from one horizon to the other, in reading direction. A single bead stands at the top. */
+export function beadArc(
+  count: number,
+  box: { x: number; base: number; top: number; radius: number; rtl?: boolean },
+): Array<{ x: number; y: number }> {
+  const side = box.rtl ? 1 : -1;
+  return Array.from({ length: Math.max(1, count) }, (_, index) => {
+    const turn = count <= 1 ? Math.PI / 2 : (Math.PI * index) / (count - 1);
+    return {
+      x: box.x + side * Math.cos(turn) * box.radius,
+      y: box.base - Math.sin(turn) * (box.base - box.top),
+    };
+  });
+}
+
+/** The row of beads for a target: one bead per count up to 33, then 33 beads that fill in proportion. */
+export function beadsFor(count: number, target: number): { beads: number; counted: number } {
+  if (target === 0) return { beads: 33, counted: count === 0 ? 0 : ((count - 1) % 33) + 1 };
+  if (target <= 33) return { beads: target, counted: Math.min(count, target) };
+  return { beads: 33, counted: Math.min(33, Math.floor((count / target) * 33)) };
+}

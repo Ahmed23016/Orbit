@@ -2,14 +2,13 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
-import { HorizonScene } from "@/components/orbit/HorizonScene";
 import { LinkRow, Segmented } from "@/components/orbit/primitives";
+import { QuietHero } from "@/components/orbit/QuietHero";
 import { showToast } from "@/components/orbit/Toast";
 import { useNow } from "@/hooks/orbit/useNow";
-import { useSize, useSkyAtTop } from "@/hooks/orbit/useScene";
+import { useWide } from "@/hooks/orbit/useScene";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { isRtl, t, tn } from "@/lib/i18n";
-import { moonPhaseAngle, moonPosition } from "@/lib/orbit/celestial";
 import { addMissedPrayers, EMPTY_QADA, ramadanDaysOf, unmarkedPrayers, type QadaStore } from "@/lib/orbit/qada";
 import {
   dayKey,
@@ -21,7 +20,7 @@ import {
   type FardKey,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
-import { formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
+import { formatDay, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
 import {
   getTrackerStats,
   heatWeeks,
@@ -143,14 +142,11 @@ export function PrayersView({
   onOpenQada,
 }: PrayersViewProps) {
   useBackHandler(onBack);
-  const [ref, { width, height }] = useSize({ width: 375, height: 220 });
-  useSkyAtTop(ref, onSkyAtTop);
-  const wide = width >= 1024;
+  const wide = useWide();
   const now = useNow(30000);
   const today = getDateInTimeZone(now, timeZone);
   // Between midnight and Fajr the prayer day is still yesterday (its Isha is not over yet).
   const prayerDay = getPrayerDay(now, today, calc);
-  const times = calc(today);
   const { getDone, getQuality, getSunnah } = tracker;
 
   const [weeksBack, setWeeksBack] = useState(0);
@@ -190,56 +186,16 @@ export function PrayersView({
   };
 
   const heat = heatWeeks(prayerDay, WEEKS, heatBack);
-  const minute = Math.floor(now.getTime() / 60000);
-  const moon = useMemo(() => {
-    const at = new Date(minute * 60000);
-    return { ...moonPosition(at, latitude, longitude), phase: moonPhaseAngle(at) / 360, south: latitude < 0 };
-  }, [minute, latitude, longitude]);
-  const hijriDay = now.getTime() >= times.maghrib.getTime() ? shiftDay(today, 1) : today;
 
   return (
     <div className="orbit-fade">
-      <section
-        ref={ref}
-        className={cn("orbit-horizon relative overflow-hidden", look.style === "plain" ? "text-o-text" : "text-white")}
-      >
-        <HorizonScene
-          quiet
-          style={look.style}
-          tokens={look.tokens}
-          dark={look.dark}
-          now={now}
-          times={times}
-          width={width}
-          height={height}
-          horizon={height - (wide ? 52 : 34)}
-          up={wide ? 96 : 62}
-          down={30}
-          scale={wide ? 1.2 : 0.72}
-          moon={moon}
-        />
-        <div className="orbit-page relative">
-          <div className="flex min-h-11 items-start justify-between gap-4 text-[0.9375rem]">
-            <button
-              type="button"
-              onClick={onBack}
-              className="-ms-2 flex min-h-11 items-center gap-1 rounded-lg pe-3 outline-none focus-visible:ring-2 focus-visible:ring-current active:opacity-70 lg:hidden"
-            >
-              <ChevronLeft className="h-5 w-5 rtl:rotate-180" />
-              {t("Today")}
-            </button>
-            <p className="ms-auto hidden pt-2 lg:block">
-              {t(locationLabel)}
-              {t(", ")}
-              {formatHijri(getHijriParts(hijriDay, hijriMethod, hijriAdjustment))}
-            </p>
-          </div>
-          <h1 className="mt-2 text-[2.5rem] leading-none font-medium tracking-[-0.03em] lg:mt-10 lg:text-[4.25rem]">
-            {t("Your prayers")}
-          </h1>
-        </div>
-        <div className="h-[7.25rem] lg:h-[11rem]" />
-      </section>
+      <QuietHero
+        look={look}
+        onSkyAtTop={onSkyAtTop}
+        setting={{ calc, timeZone, latitude, longitude, locationLabel, hijriMethod, hijriAdjustment }}
+        title={t("Your prayers")}
+        back={{ label: t("Today"), onClick: onBack }}
+      />
 
       <div className="orbit-page grid grid-cols-1 items-start gap-10 pt-2 lg:grid-cols-[1.25fr_1fr] lg:gap-24 lg:pt-4">
         <div className="grid grid-cols-1 gap-6">

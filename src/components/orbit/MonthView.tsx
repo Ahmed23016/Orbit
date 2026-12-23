@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Moon, MoonStar, Sparkles, SunMedium, CalendarPlus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CalendarPlus, Check, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 
-import { Panel, Segmented } from "@/components/orbit/primitives";
-import { PrayerTimesList } from "@/components/orbit/PrayerTimesList";
+import { DayPrayers } from "@/components/orbit/DayPrayers";
+import type { HorizonLook } from "@/components/orbit/HorizonHero";
+import { Segmented } from "@/components/orbit/primitives";
+import { PlaceAndDate } from "@/components/orbit/QuietHero";
+import { YEAR_NIGHT, YearBand } from "@/components/orbit/YearBand";
+import { useSize, useSkyAtTop } from "@/hooks/orbit/useScene";
 import { useNow } from "@/hooks/orbit/useNow";
+import { formatDaysAway, getIslamicEvents, getUpcomingEvents, isRamadan, isWhiteDay } from "@/lib/orbit/events";
 import {
-  formatDaysAway,
-  getIslamicEvents,
-  getUpcomingEvents,
-  isWhiteDay,
-} from "@/lib/orbit/events";
-import {
-  FARD_KEYS,
   PRAYER_KEYS,
   PRAYER_LABELS,
   type FardKey,
@@ -21,19 +19,13 @@ import {
   isSameDay,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
-import {
-  formatClock,
-  formatDay,
-  formatHijri,
-  getDateInTimeZone,
-  getHijriParts,
-} from "@/lib/orbit/time";
+import { formatClock, formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
 import { getRamadanCalendar } from "@/lib/orbit/ramadan";
 import type { RamadanSettings } from "@/lib/orbit/settings";
 import { getCrescentWatch } from "@/lib/orbit/sighting";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
-import { getLanguage, t, tn } from "@/lib/i18n";
+import { getLanguage, isRtl, t, tn } from "@/lib/i18n";
 import { buildCalendar } from "@/lib/orbit/ics";
 import { shareTextFile } from "@/services/backup";
 import { logError } from "@/services/errorLog";
@@ -42,6 +34,8 @@ import { nextKaabaTransits, upcomingEclipses, type VisibleEclipse } from "@/lib/
 import { sunnahFastReason } from "@/lib/orbit/reminders";
 
 type MonthViewProps = {
+  look: HorizonLook;
+  onSkyAtTop?: (atTop: boolean) => void;
   calc: PrayerCalculator;
   timeZone: string;
   hijriMethod: HijriMethodKey;
@@ -53,7 +47,34 @@ type MonthViewProps = {
   locationLabel: string;
   /** The tracker, to show what was prayed on past days. */
   getDone?: (day: Date) => FardKey[];
+  /** Marks or un-marks a prayer. */
+  onToggle?: (day: Date, prayer: FardKey) => void;
 };
+
+const HEADING = "text-[1.25rem] font-medium tracking-tight lg:text-[1.375rem]";
+const ROUND_BUTTON =
+  "grid h-11 w-11 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-current active:opacity-70";
+const BUTTON =
+  "flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-[0.9375rem] font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-[0.98] disabled:opacity-60";
+
+/** Something about the picked day: a name, and what it means. */
+function Note({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div>
+      <h3 className="text-base font-medium">{title}</h3>
+      {children ? <p className="mt-0.5 text-[0.9375rem] leading-relaxed text-o-muted">{children}</p> : null}
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-4 text-[0.9375rem]">
+      <dt className="text-o-muted">{label}</dt>
+      <dd className="font-medium tabular-nums">{value}</dd>
+    </div>
+  );
+}
 
 type Mode = "calendar" | "list" | "ramadan";
 
@@ -79,7 +100,7 @@ function RamadanTimetable({
     () => getRamadanCalendar(today, calc, hijriMethod, hijriAdjustment, imsakMinutes),
     // today is derived from todayKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [todayKey, calc, hijriMethod, hijriAdjustment, imsakMinutes]
+    [todayKey, calc, hijriMethod, hijriAdjustment, imsakMinutes],
   );
   const listRef = useRef<HTMLTableElement>(null);
 
@@ -89,7 +110,9 @@ function RamadanTimetable({
 
   if (!ramadan || ramadan.days.length === 0) {
     return (
-      <Panel className="p-5 text-sm text-o-muted">{t("The next Ramadan could not be worked out for this location.")}</Panel>
+      <p className="text-[0.9375rem] text-o-muted">
+        {t("The next Ramadan could not be worked out for this location.")}
+      </p>
     );
   }
 
@@ -100,7 +123,7 @@ function RamadanTimetable({
   const longest = ramadan.days.reduce((max, entry) => Math.max(max, entry.iftar.getTime() - entry.fajr.getTime()), 0);
   const shortest = ramadan.days.reduce(
     (min, entry) => Math.min(min, entry.iftar.getTime() - entry.fajr.getTime()),
-    Number.POSITIVE_INFINITY
+    Number.POSITIVE_INFINITY,
   );
   const hours = (ms: number) => t("{h}h {m}m", { h: Math.floor(ms / 3600000), m: Math.round((ms % 3600000) / 60000) });
   const compactHours = (ms: number) => {
@@ -110,34 +133,32 @@ function RamadanTimetable({
 
   return (
     <>
-      <Panel className="flex items-center gap-3.5 p-4">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-o-accent-soft text-o-accent">
-          <MoonStar className="h-5 w-5" />
-        </span>
-        <div className="min-w-0">
-          <div className="text-[0.9375rem] font-semibold">
-            {t("Ramadan {year}", { year: ramadan.year })} ·{" "}
-            {ongoing ? t("in progress") : daysUntil === 1 ? t("starts tomorrow") : tn("starts in {n} day", "starts in {n} days", daysUntil)}
-          </div>
-          <div className="mt-0.5 text-sm text-o-muted">
-            {formatDay(first.day, { day: "numeric", month: "short" })} –{" "}
-            {formatDay(last.day, { day: "numeric", month: "short", year: "numeric" })}{" "}
-            {shortest !== longest
-              ? t("· fasts of {min} to {max}", { min: hours(shortest), max: hours(longest) })
-              : t("· fasts of {min}", { min: hours(shortest) })}
-          </div>
-        </div>
-      </Panel>
+      <div>
+        <h2 className={HEADING}>{t("Ramadan {year}", { year: ramadan.year })}</h2>
+        <p className="mt-1 text-[0.9375rem] text-o-muted">
+          {ongoing
+            ? t("in progress")
+            : daysUntil === 1
+              ? t("starts tomorrow")
+              : tn("starts in {n} day", "starts in {n} days", daysUntil)}
+          {t(", ")}
+          {formatDay(first.day, { day: "numeric", month: "short" })} –{" "}
+          {formatDay(last.day, { day: "numeric", month: "short", year: "numeric" })}{" "}
+          {shortest !== longest
+            ? t("· fasts of {min} to {max}", { min: hours(shortest), max: hours(longest) })
+            : t("· fasts of {min}", { min: hours(shortest) })}
+        </p>
+      </div>
 
-      <Panel className="overflow-clip">
-        <table ref={listRef} className="w-full table-fixed text-center text-[0.8125rem] tabular-nums">
-          <thead className="sticky top-0 bg-o-surface">
-            <tr className="border-b border-o-line text-[0.6875rem] text-o-faint">
-              <th className="w-[26%] py-2.5 ps-3 text-start font-medium">{t("Day")}</th>
+      <div>
+        <table ref={listRef} className="w-full table-fixed text-center text-[0.875rem] tabular-nums lg:text-base">
+          <thead className="sticky top-0 z-10 bg-o-bg">
+            <tr className="border-b border-o-line text-[0.75rem] text-o-muted">
+              <th className="w-[26%] py-2.5 text-start font-medium">{t("Day")}</th>
               {imsakMinutes > 0 ? <th className="py-2.5 font-medium">{t("Imsak")}</th> : null}
               <th className="py-2.5 font-medium">{t("Fajr")}</th>
               <th className="py-2.5 font-medium">{t("Iftar")}</th>
-              <th className="py-2.5 pe-3 text-end font-medium">{t("Fast")}</th>
+              <th className="py-2.5 text-end font-medium">{t("Fast")}</th>
             </tr>
           </thead>
           <tbody>
@@ -150,25 +171,27 @@ function RamadanTimetable({
                   aria-current={isToday ? "date" : undefined}
                   className={cn(
                     "border-b border-o-line last:border-b-0",
-                    isToday && "bg-o-accent-soft font-semibold text-o-accent",
-                    !isToday && lastTen && "bg-o-surface-2/60"
+                    isToday && "font-semibold text-o-accent",
+                    !isToday && lastTen && "bg-o-surface-2/50",
                   )}
                 >
-                  <td className="py-2 ps-3 text-start leading-tight">
+                  <td className="py-2 text-start leading-tight">
                     <div className="flex items-center gap-1">
                       {entry.number}
                       {entry.oddNightAfter ? (
                         <Sparkles className="h-3 w-3 text-o-accent" aria-label={t("Odd night of the last ten")} />
                       ) : null}
                     </div>
-                    <div className="text-[0.625rem] font-normal text-o-faint">
+                    <div className="text-[0.6875rem] font-normal text-o-muted">
                       {formatDay(entry.day, { weekday: "short", day: "numeric", month: "short" })}
                     </div>
                   </td>
-                  {imsakMinutes > 0 ? <td className="py-2 text-o-muted">{formatClock(entry.imsak, timeZone, hour12)}</td> : null}
+                  {imsakMinutes > 0 ? (
+                    <td className="py-2 text-o-muted">{formatClock(entry.imsak, timeZone, hour12)}</td>
+                  ) : null}
                   <td className="py-2">{formatClock(entry.fajr, timeZone, hour12)}</td>
                   <td className="py-2">{formatClock(entry.iftar, timeZone, hour12)}</td>
-                  <td className="py-2 pe-3 text-end text-o-muted">
+                  <td className="py-2 text-end text-o-muted">
                     {compactHours(entry.iftar.getTime() - entry.fajr.getTime())}
                   </td>
                 </tr>
@@ -176,10 +199,12 @@ function RamadanTimetable({
             })}
           </tbody>
         </table>
-      </Panel>
-      <p className="px-1 text-xs text-o-faint">
+      </div>
+      <p className="text-[0.8125rem] leading-relaxed text-o-muted">
         <Sparkles className="me-1 inline h-3 w-3 text-o-accent" />
-        {t("The night after this day is an odd night of the last ten. Dates follow your Hijri setting; the start can differ by a day where it depends on the moon sighting.")}
+        {t(
+          "The night after this day is an odd night of the last ten. Dates follow your Hijri setting; the start can differ by a day where it depends on the moon sighting.",
+        )}
       </p>
     </>
   );
@@ -210,6 +235,8 @@ function monthStartOf(day: Date) {
 }
 
 export function MonthView({
+  look,
+  onSkyAtTop,
   calc,
   timeZone,
   hijriMethod,
@@ -220,9 +247,16 @@ export function MonthView({
   ramadan,
   locationLabel,
   getDone,
+  onToggle,
 }: MonthViewProps) {
-  const [fastStore] = useStoredState<{ kept: string[] }>("orbit:fasts", { kept: [] });
-  const keptFasts = useMemo(() => new Set(fastStore.kept.map((entry) => entry.slice(entry.indexOf(":") + 1))), [fastStore.kept]);
+  const [ref, { width }] = useSize({ width: 375, height: 300 });
+  useSkyAtTop(ref, onSkyAtTop);
+  const wide = width >= 1024;
+  const [fastStore, setFastStore] = useStoredState<{ kept: string[] }>("orbit:fasts", { kept: [] });
+  const keptFasts = useMemo(
+    () => new Set(fastStore.kept.map((entry) => entry.slice(entry.indexOf(":") + 1))),
+    [fastStore.kept],
+  );
   // Eclipses seen from here and the days the sun stands over the Kaʿbah, by local day. Worked out
   // after the first paint, so opening the Calendar never waits for the eclipse search.
   const [skyReady, setSkyReady] = useState(false);
@@ -247,10 +281,6 @@ export function MonthView({
     return { eclipses, kaaba };
   }, [latitude, longitude, timeZone, skyReady]);
   const [exporting, setExporting] = useState(false);
-  const nextEvent = useMemo(
-    () => getUpcomingEvents(getDateInTimeZone(new Date(), timeZone), hijriMethod, hijriAdjustment, 1)[0],
-    [timeZone, hijriMethod, hijriAdjustment]
-  );
   const exportCalendar = async () => {
     setExporting(true);
     try {
@@ -272,9 +302,7 @@ export function MonthView({
 
   useEffect(() => {
     if (mode === "list") {
-      tableRef.current
-        ?.querySelector('[aria-current="date"]')
-        ?.scrollIntoView({ block: "center" });
+      tableRef.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "center" });
     }
   }, [mode, monthStart]);
 
@@ -288,15 +316,15 @@ export function MonthView({
         const dot: DotKind | null = events.some((event) => event.kind === "eid")
           ? "eid"
           : eclipse
-              ? "eclipse"
-              : events[0]
-                ? events[0].kind
-                : isWhiteDay(hijri)
-                  ? "white"
-                  : null;
+            ? "eclipse"
+            : events[0]
+              ? events[0].kind
+              : isWhiteDay(hijri)
+                ? "white"
+                : null;
         return { date, times: calc(date), hijri, events, eclipse, kaaba: sky.kaaba.get(key), dot };
       }),
-    [monthStart, calc, hijriMethod, hijriAdjustment, sky]
+    [monthStart, calc, hijriMethod, hijriAdjustment, sky],
   );
 
   const firstHijri = days[0].hijri;
@@ -311,13 +339,13 @@ export function MonthView({
   const leadingBlanks = (monthStart.getDay() + 6) % 7;
   const isCurrentMonth = monthStart.getMonth() === today.getMonth() && monthStart.getFullYear() === today.getFullYear();
 
-  const changeMonth = (delta: number) => {
-    const nextStart = new Date(monthStart.getFullYear(), monthStart.getMonth() + delta, 1, 12, 0, 0);
+  const goToMonth = (month: number) => {
+    const nextStart = new Date(monthStart.getFullYear(), month, 1, 12, 0, 0);
     setMonthStart(nextStart);
-    const containsToday =
-      nextStart.getMonth() === today.getMonth() && nextStart.getFullYear() === today.getFullYear();
+    const containsToday = nextStart.getMonth() === today.getMonth() && nextStart.getFullYear() === today.getFullYear();
     setSelected(containsToday ? today : nextStart);
   };
+  const changeMonth = (delta: number) => goToMonth(monthStart.getMonth() + delta);
 
   const goToDay = (day: Date) => {
     setMonthStart(monthStartOf(day));
@@ -336,10 +364,21 @@ export function MonthView({
 
   const selectedEntry = days.find((entry) => isSameDay(entry.date, selected)) ?? days[0];
   const selectedNight = getNightTimes(selectedEntry.date, calc);
-  const selectedLogged = getDone && selectedEntry.date.getTime() <= today.getTime() ? getDone(selectedEntry.date).length : null;
   const fastKept = keptFasts.has(dayKey(selectedEntry.date));
   const fastReason = sunnahFastReason(selectedEntry.date, selectedEntry.hijri);
   const selectedKey = dayKey(selectedEntry.date);
+  const started = selectedEntry.date.getTime() <= today.getTime();
+  const daylight = selectedEntry.times.maghrib.getTime() - selectedEntry.times.sunrise.getTime();
+  // A Ramadan fast is kept under its Hijri year, where the Ramadan card counts it; others under "sunnah".
+  const inRamadan = isRamadan(selectedEntry.hijri);
+  const canFast = started && (inRamadan || fastReason !== null || fastKept);
+  const toggleFast = () =>
+    setFastStore((current) => ({
+      ...current,
+      kept: fastKept
+        ? current.kept.filter((entry) => entry.slice(entry.indexOf(":") + 1) !== selectedKey)
+        : [...current.kept, `${inRamadan ? selectedEntry.hijri.year : "sunnah"}:${selectedKey}`].slice(-400),
+    }));
   const crescent = useMemo(() => {
     const sunset = calc(selectedEntry.date).maghrib;
     if (Number.isNaN(sunset.getTime())) return null;
@@ -349,94 +388,122 @@ export function MonthView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedKey, calc, latitude, longitude, timeZone]);
 
-  return (
-    <div className="orbit-fade grid grid-cols-1 gap-4">
-      <header className="flex items-center justify-between gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => changeMonth(-1)}
-          aria-label={t("Previous month")}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-o-line bg-o-surface text-o-muted transition active:scale-95"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </button>
+  const plain = look.style === "plain";
+  const monthName = formatDay(monthStart, { month: "long" });
+  const thisYear = monthStart.getFullYear() === today.getFullYear();
 
-        <div className="min-w-0 text-center">
-          <h1 className="text-[1.25rem] leading-tight font-semibold tracking-tight">
-            {formatDay(monthStart, { month: "long", year: "numeric" })}
-          </h1>
-          <p className="mt-0.5 truncate text-xs text-o-muted">{hijriRange}{" "}{t("AH")}</p>
-          {nextEvent ? (
-            <p className="mt-0.5 truncate text-xs font-medium text-o-accent">
-              {t("Next: {name}", { name: t(nextEvent.name) })} ·{" "}
-              {nextEvent.daysAway === 0
-                ? t("Today")
-                : nextEvent.daysAway === 1
-                  ? t("Tomorrow")
-                  : tn("in {n} day", "in {n} days", nextEvent.daysAway)}
-            </p>
-          ) : null}
+  return (
+    <div className="orbit-fade">
+      <section
+        ref={ref}
+        className={cn(
+          "orbit-horizon relative overflow-hidden",
+          plain ? "border-b border-o-line text-o-text" : "text-white",
+        )}
+        style={plain ? undefined : { background: YEAR_NIGHT }}
+      >
+        <div className="orbit-page">
+          <PlaceAndDate
+            setting={{ calc, timeZone, latitude, longitude, locationLabel, hijriMethod, hijriAdjustment }}
+            now={now}
+            className="hidden min-h-11 pt-2 text-end text-[0.9375rem] lg:block"
+          />
+          <div className="flex items-start justify-between gap-3 lg:mt-7">
+            <div className="min-w-0">
+              <h1 className="pt-2 text-[2.5rem] leading-none font-medium tracking-[-0.03em] lg:text-[4.25rem]">
+                {monthName}
+                {thisYear ? null : (
+                  <span className="font-normal opacity-75"> {formatDay(monthStart, { year: "numeric" })}</span>
+                )}
+              </h1>
+            </div>
+            <div className="-me-2.5 flex shrink-0">
+              <button
+                type="button"
+                onClick={() => changeMonth(-1)}
+                aria-label={t("Previous month")}
+                className={ROUND_BUTTON}
+              >
+                <ChevronLeft className="h-5 w-5 rtl:rotate-180" />
+              </button>
+              <button
+                type="button"
+                onClick={() => changeMonth(1)}
+                aria-label={t("Next month")}
+                className={ROUND_BUTTON}
+              >
+                <ChevronRight className="h-5 w-5 rtl:rotate-180" />
+              </button>
+            </div>
+          </div>
+          <p className="mt-2 text-[1.0625rem] leading-snug lg:mt-4 lg:text-[1.375rem]">
+            {hijriRange} {t("AH")}
+          </p>
+        </div>
+        <div className="mt-4 lg:mt-6">
+          <YearBand
+            look={look}
+            year={monthStart.getFullYear()}
+            month={monthStart.getMonth()}
+            selected={selectedEntry.date}
+            latitude={latitude}
+            width={width}
+            height={wide ? 190 : 124}
+            wide={wide}
+            onMonth={goToMonth}
+          />
+        </div>
+      </section>
+
+      <div className="orbit-page orbit-flat grid grid-cols-1 gap-6 pt-5 lg:gap-8 lg:pt-8">
+        <div className="flex items-center gap-3">
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "calendar", label: t("Calendar") },
+              { value: "list", label: t("Timetable") },
+              ...(ramadan.enabled ? [{ value: "ramadan" as const, label: t("Ramadan") }] : []),
+            ]}
+            className="flex-1 lg:w-96 lg:flex-none"
+          />
+          {isCurrentMonth && isSameDay(selected, today) ? null : (
+            <button
+              type="button"
+              onClick={goToToday}
+              className="orbit-fade h-11 rounded-xl px-2 text-[0.9375rem] font-medium text-o-accent outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
+            >
+              {t("Today")}
+            </button>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => changeMonth(1)}
-          aria-label={t("Next month")}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-o-line bg-o-surface text-o-muted transition active:scale-95"
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
-      </header>
-
-      <div className="flex items-center gap-2">
-        <Segmented
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: "calendar", label: t("Calendar") },
-            { value: "list", label: t("Timetable") },
-            ...(ramadan.enabled ? [{ value: "ramadan" as const, label: t("Ramadan") }] : []),
-          ]}
-          className="flex-1"
-        />
-        {isCurrentMonth && isSameDay(selected, today) ? null : (
+        {mode === "list" ? (
           <button
             type="button"
-            onClick={goToToday}
-            className="orbit-fade h-10 rounded-xl border border-o-line bg-o-surface px-4 text-sm font-medium text-o-accent transition active:scale-95"
+            disabled={exporting}
+            onClick={() => void exportCalendar()}
+            className={cn(BUTTON, "justify-self-start bg-o-accent-soft text-o-accent")}
           >
-            {t("Today")}
+            <CalendarPlus className="h-4 w-4" />
+            {t("Add 30 days to your calendar app")}
           </button>
-        )}
-      </div>
+        ) : null}
 
-      {mode === "list" ? (
-        <button
-          type="button"
-          disabled={exporting}
-          onClick={() => void exportCalendar()}
-          className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-o-accent-soft text-sm font-medium text-o-accent transition active:scale-[0.98] disabled:opacity-60"
-        >
-          <CalendarPlus className="h-4 w-4" />
-          {t("Add to calendar")}
-          <span className="font-normal text-o-muted">· {t("next 30 days and this year's events")}</span>
-        </button>
-      ) : null}
-
-      {mode === "ramadan" && ramadan.enabled ? (
-        <RamadanTimetable
-          calc={calc}
-          today={today}
-          timeZone={timeZone}
-          hour12={hour12}
-          hijriMethod={hijriMethod}
-          hijriAdjustment={hijriAdjustment}
-          imsakMinutes={ramadan.imsakMinutes}
-        />
-      ) : mode === "calendar" ? (
-        <>
-          <Panel className="p-3">
+        {mode === "ramadan" && ramadan.enabled ? (
+          <RamadanTimetable
+            calc={calc}
+            today={today}
+            timeZone={timeZone}
+            hour12={hour12}
+            hijriMethod={hijriMethod}
+            hijriAdjustment={hijriAdjustment}
+            imsakMinutes={ramadan.imsakMinutes}
+          />
+        ) : mode === "calendar" ? (
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1.45fr_1fr] lg:grid-rows-[auto_1fr] lg:gap-x-20 lg:gap-y-10">
             <div
+              className="-mx-2 lg:mx-0"
               onTouchStart={(event) => {
                 touchStartX.current = event.touches[0].clientX;
               }}
@@ -444,213 +511,176 @@ export function MonthView({
                 if (touchStartX.current === null) return;
                 const dx = event.changedTouches[0].clientX - touchStartX.current;
                 touchStartX.current = null;
-                if (Math.abs(dx) > 60) changeMonth(dx < 0 ? 1 : -1);
+                // Swiping towards the start of the line brings the next month (mirrored in Arabic).
+                if (Math.abs(dx) > 60) changeMonth(dx < 0 !== isRtl() ? 1 : -1);
               }}
             >
-              <div className="grid grid-cols-7 pb-1">
+              <div className="grid grid-cols-7">
                 {WEEKDAYS.map((label, index) => (
                   <div
                     key={label}
                     className={cn(
-                      "py-1.5 text-center text-[0.6875rem] font-medium",
-                      label === "Fri" ? "text-o-accent" : "text-o-faint"
+                      "py-2 text-center text-[0.8125rem]",
+                      label === "Fri" ? "text-o-accent" : "text-o-muted",
                     )}
                   >
                     {getLanguage() === "ar" ? WEEKDAYS_AR[index] : label}
                   </div>
                 ))}
               </div>
-
-              <div className="grid grid-cols-7 gap-1">
+              <div className="grid grid-cols-7">
                 {Array.from({ length: leadingBlanks }, (_, index) => (
                   <div key={`blank-${index}`} />
                 ))}
-
-                {days.map(({ date, hijri, events, dot }) => {
+                {days.map(({ date, hijri, dot }) => {
                   const isToday = isSameDay(date, today);
-                  // Past days you logged: a short bar under the date, as long as the prayers marked.
-                  const logged = getDone && date.getTime() <= today.getTime() ? getDone(date).length : 0;
                   const isSelected = isSameDay(date, selected);
-                  const isEid = events.some((event) => event.kind === "eid");
-
                   return (
                     <button
                       key={dayKey(date)}
                       type="button"
                       onClick={() => setSelected(date)}
                       aria-pressed={isSelected}
-                      aria-label={`${formatDay(date, { weekday: "long", day: "numeric", month: "long" })}, ${formatHijri(hijri)}`}
+                      aria-current={isToday ? "date" : undefined}
+                      aria-label={`${formatDay(date, { weekday: "long", day: "numeric", month: "long" })}, ${formatHijri(hijri)}${dot ? `, ${t(EVENT_LABELS[dot])}` : ""}`}
                       className={cn(
-                        "relative flex aspect-square flex-col items-center justify-center rounded-xl transition active:scale-95",
-                        isSelected
-                          ? "bg-o-accent text-o-on-accent shadow-sm"
-                          : isToday
-                            ? "bg-o-accent-soft text-o-accent"
-                            : isEid
-                              ? "ring-1 ring-o-accent/50 ring-inset"
-                              : "hover:bg-o-surface-2"
+                        "flex h-[3.625rem] flex-col items-center rounded-xl pt-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-o-accent lg:h-[5.25rem] lg:pt-3",
+                        isSelected ? "ring-2 ring-o-accent ring-inset" : "hover:bg-o-surface-2",
                       )}
                     >
-                      <span className="text-[0.9375rem] leading-none font-medium tabular-nums">
+                      <span
+                        className={cn(
+                          "text-[1.0625rem] leading-none tabular-nums lg:text-[1.3125rem]",
+                          isToday ? "font-semibold text-o-accent" : "font-medium",
+                        )}
+                      >
                         {date.getDate()}
                       </span>
                       <span
                         className={cn(
-                          "mt-1 text-[0.625rem] leading-none tabular-nums",
-                          isSelected ? "text-o-on-accent/75" : "text-o-faint",
-                          hijri.day === 1 && !isSelected && "font-semibold text-o-accent"
+                          "mt-1.5 text-[0.75rem] leading-none tabular-nums lg:text-[0.875rem]",
+                          hijri.day === 1 ? "font-semibold text-o-accent" : "text-o-muted",
                         )}
                       >
                         {hijri.day}
                       </span>
                       {dot ? (
-                        <span
-                          className={cn("absolute top-1.5 end-1.5 h-2 w-2 rounded-full", isSelected ? "bg-o-on-accent" : EVENT_DOT[dot])}
-                        />
-                      ) : null}
-                      {logged > 0 ? (
-                        <span
-                          aria-hidden="true"
-                          className={cn("absolute bottom-1 h-[3px] rounded-full", isSelected ? "bg-o-on-accent/80" : "bg-o-accent/70")}
-                          style={{ width: `${(logged / FARD_KEYS.length) * 50}%` }}
-                        />
+                        <span className={cn("mt-1.5 h-1.5 w-1.5 rounded-full lg:mt-2.5", EVENT_DOT[dot])} />
                       ) : null}
                     </button>
                   );
                 })}
               </div>
               {/* What the dots mean: colour plus a word, so it never relies on colour alone. */}
-              <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[0.6875rem] text-o-muted">
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-2 text-[0.8125rem] text-o-muted">
                 {(["eid", "fast", "season", "white", "eclipse"] as const)
-                  .filter((kind) => ["eid", "fast", "season", "white"].includes(kind) || days.some((entry) => entry.dot === kind))
+                  .filter((kind) => days.some((entry) => entry.dot === kind))
                   .map((kind) => (
-                  <span key={kind} className="flex items-center gap-1.5">
-                    <span className={cn("h-2 w-2 rounded-full", EVENT_DOT[kind])} />
-                    {t(EVENT_LABELS[kind])}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </Panel>
-
-          <Panel className="overflow-hidden">
-            <div className="px-5 pt-4 pb-2">
-              <div className="text-[0.9375rem] font-semibold">
-                {formatDay(selectedEntry.date, { weekday: "long", day: "numeric", month: "long" })}
-              </div>
-              <div className="mt-0.5 text-xs text-o-muted">
-                {formatHijri(selectedEntry.hijri)}
-                {selectedLogged !== null ? ` · ${t("{n} of 5 prayers marked", { n: selectedLogged })}` : ""}
-              </div>
-              {selectedEntry.events.length > 0 || fastReason || selectedEntry.eclipse || selectedEntry.kaaba || fastKept || crescent ? (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {selectedEntry.events.map((event) => (
-                    <span
-                      key={event.name}
-                      className="inline-flex h-6 items-center gap-1 rounded-full bg-o-accent-soft px-2.5 text-xs font-medium text-o-accent"
-                    >
-                      <Sparkles className="h-3 w-3" />
-                      {t(event.name)}
+                    <span key={kind} className="flex items-center gap-1.5">
+                      <span className={cn("h-1.5 w-1.5 rounded-full", EVENT_DOT[kind])} />
+                      {t(EVENT_LABELS[kind])}
                     </span>
                   ))}
-                  {selectedEntry.eclipse ? (
-                    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-violet-400/15 px-2.5 text-xs font-medium text-violet-600 dark:text-violet-300">
-                      <Moon className="h-3 w-3" />
-                      {t("{kind} · deepest at {time}", {
-                        kind: t(selectedEntry.eclipse.kind === "solar" ? "Solar eclipse" : "Lunar eclipse"),
-                        time: formatClock(selectedEntry.eclipse.peak, timeZone, hour12),
-                      })}
-                    </span>
-                  ) : null}
-                  {selectedEntry.kaaba ? (
-                    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-o-accent-soft px-2.5 text-xs font-medium text-o-accent">
-                      <SunMedium className="h-3 w-3" />
-                      {t("Sun over the Kaʿbah · {time}", { time: formatClock(selectedEntry.kaaba, timeZone, hour12) })}
-                    </span>
-                  ) : null}
-                  {fastKept ? (
-                    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-o-accent px-2.5 text-xs font-medium text-o-on-accent">
-                      <Check className="h-3 w-3" strokeWidth={3} />
-                      {t("Fast kept")}
-                    </span>
-                  ) : fastReason ? (
-                    <span className="inline-flex h-6 items-center rounded-full bg-o-surface-2 px-2.5 text-xs text-o-muted">
-                      {t("Sunnah fast: {reason}", { reason: fastReason })}
-                    </span>
-                  ) : null}
-                  {crescent ? (
-                    <span
-                      className={cn(
-                        "inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-medium",
-                        crescent.verdict === "easy" || crescent.verdict === "likely"
-                          ? "bg-o-accent-soft text-o-accent"
-                          : "bg-o-surface-2 text-o-muted"
-                      )}
-                      title={crescent.detail}
-                    >
-                      <Moon className="h-3 w-3" />
-                      {t("Crescent: {verdict}", { verdict: t(crescent.title) })}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-            <PrayerTimesList
-              times={selectedEntry.times}
-              day={selectedEntry.date}
-              timeZone={timeZone}
-              hour12={hour12}
-            />
-            <div className="grid grid-cols-2 gap-2 border-t border-o-line p-3">
-              <div className="rounded-2xl bg-o-surface-2 px-3.5 py-2.5">
-                <div className="text-xs text-o-faint">{t("Islamic midnight")}</div>
-                <div className="mt-0.5 text-sm font-medium tabular-nums">
-                  {formatClock(selectedNight.midnight, timeZone, hour12)}
-                </div>
-              </div>
-              <div className="rounded-2xl bg-o-surface-2 px-3.5 py-2.5">
-                <div className="text-xs text-o-faint">{t("Last third")}</div>
-                <div className="mt-0.5 text-sm font-medium tabular-nums">
-                  {formatClock(selectedNight.lastThird, timeZone, hour12)}
-                </div>
               </div>
             </div>
-          </Panel>
 
-          {upcoming.length > 0 ? (
-            <div>
-              <div className="px-1 pb-2 text-xs font-medium tracking-[0.12em] text-o-faint uppercase">
-                {t("Upcoming")}
+            <section className="lg:row-span-2" aria-live="polite">
+              <h2 className={cn(HEADING, "lg:text-[1.875rem]")}>
+                {formatDay(selectedEntry.date, { weekday: "long", day: "numeric", month: "long" })}
+              </h2>
+              <p className="mt-1 text-[0.9375rem] text-o-muted">
+                {formatHijri(selectedEntry.hijri)}
+                {Number.isFinite(daylight) && daylight > 0
+                  ? `. ${t("The sun is up for {h}h {m}m.", { h: Math.floor(daylight / 3600000), m: Math.floor((daylight % 3600000) / 60000) })}`
+                  : null}
+              </p>
+              <div className="mt-3">
+                <DayPrayers
+                  times={selectedEntry.times}
+                  day={selectedEntry.date}
+                  timeZone={timeZone}
+                  hour12={hour12}
+                  now={started ? now : undefined}
+                  prayed={
+                    started && getDone && onToggle
+                      ? {
+                          done: getDone(selectedEntry.date),
+                          onToggle: (prayer) => onToggle(selectedEntry.date, prayer),
+                        }
+                      : undefined
+                  }
+                />
               </div>
-              <Panel className="overflow-hidden">
-                <ul className="divide-y divide-o-line">
+              <dl className="mt-2 border-t border-o-line pt-2">
+                <Fact label={t("Islamic midnight")} value={formatClock(selectedNight.midnight, timeZone, hour12)} />
+                <Fact label={t("Last third")} value={formatClock(selectedNight.lastThird, timeZone, hour12)} />
+              </dl>
+              <div className="mt-2 grid gap-4 border-t border-o-line pt-5 empty:hidden">
+                {selectedEntry.events.map((event) => (
+                  <Note key={event.name} title={t(event.name)}>
+                    {event.note ? t(event.note) : null}
+                  </Note>
+                ))}
+                {selectedEntry.eclipse ? (
+                  <Note title={t(selectedEntry.eclipse.kind === "solar" ? "Solar eclipse" : "Lunar eclipse")}>
+                    {t("{kind} · deepest at {time}", {
+                      kind: t(selectedEntry.eclipse.type),
+                      time: formatClock(selectedEntry.eclipse.peak, timeZone, hour12),
+                    })}
+                  </Note>
+                ) : null}
+                {selectedEntry.kaaba ? (
+                  <Note
+                    title={t("Sun over the Kaʿbah · {time}", {
+                      time: formatClock(selectedEntry.kaaba, timeZone, hour12),
+                    })}
+                  >
+                    {t("Face the sun at that moment and you face the Qibla.")}
+                  </Note>
+                ) : null}
+                {fastReason ? <Note title={t("Sunnah fast")}>{fastReason}</Note> : null}
+                {crescent ? <Note title={t("The new crescent")}>{t(crescent.title)}</Note> : null}
+                {canFast ? (
+                  <button
+                    type="button"
+                    aria-pressed={fastKept}
+                    onClick={toggleFast}
+                    className={cn(
+                      BUTTON,
+                      "justify-self-start",
+                      fastKept ? "bg-o-accent-soft text-o-accent" : "bg-o-accent text-o-on-accent",
+                    )}
+                  >
+                    {fastKept ? <Check className="h-4 w-4" strokeWidth={2.4} /> : null}
+                    {fastKept ? t("Fast kept") : t("I fasted")}
+                  </button>
+                ) : null}
+              </div>
+            </section>
+
+            {upcoming.length > 0 ? (
+              <section>
+                <h2 className={HEADING}>{t("Upcoming")}</h2>
+                <ul className="mt-1">
                   {upcoming.map((event) => (
-                    <li key={`${dayKey(event.date)}-${event.name}`}>
+                    <li key={`${dayKey(event.date)}-${event.name}`} className="border-b border-o-line">
                       <button
                         type="button"
                         onClick={() => goToDay(event.date)}
-                        className="flex w-full items-center gap-3 px-4 py-3 text-start transition hover:bg-o-surface-2"
+                        className="flex min-h-16 w-full items-center justify-between gap-4 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70"
                       >
-                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-o-surface-2 text-center leading-none">
-                          <span>
-                            <span className="block text-[0.9375rem] font-semibold tabular-nums">
-                              {event.date.getDate()}
-                            </span>
-                            <span className="mt-0.5 block text-[0.625rem] text-o-faint uppercase">
-                              {formatDay(event.date, { month: "short" })}
-                            </span>
-                          </span>
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[0.9375rem] font-medium">{t(event.name)}</span>
-                          <span className="block truncate text-xs text-o-faint">
+                        <span className="min-w-0">
+                          <span className="block text-base font-medium">{t(event.name)}</span>
+                          <span className="block text-[0.875rem] text-o-muted">
+                            {formatDay(event.date, { day: "numeric", month: "long" })}
+                            {t(", ")}
                             {event.hijri.day} {event.hijri.monthName}
                           </span>
                         </span>
                         <span
                           className={cn(
-                            "shrink-0 text-xs font-medium",
-                            event.daysAway <= 7 ? "text-o-accent" : "text-o-muted"
+                            "shrink-0 text-[0.9375rem]",
+                            event.daysAway <= 7 ? "font-medium text-o-accent" : "text-o-muted",
                           )}
                         >
                           {formatDaysAway(event.daysAway)}
@@ -659,61 +689,58 @@ export function MonthView({
                     </li>
                   ))}
                 </ul>
-              </Panel>
-            </div>
-          ) : null}
-        </>
-      ) : (
-        <Panel className="overflow-clip">
-          <table ref={tableRef} className="w-full table-fixed text-center text-[min(0.8125rem,3.4vw)] tabular-nums">
-            <thead className="sticky top-0 bg-o-surface">
-              <tr className="border-b border-o-line text-[0.6875rem] text-o-faint">
-                <th className="w-[14%] py-2.5 ps-2 text-start font-medium">{t("Day")}</th>
-                {PRAYER_KEYS.map((key) => (
-                  <th key={key} className="py-2.5 font-medium">
-                    {key === "sunrise" ? t("Rise") : t(PRAYER_LABELS[key])}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {days.map(({ date, times, hijri }) => {
-                const isToday = isSameDay(date, today);
-                const isFriday = date.getDay() === 5;
+              </section>
+            ) : null}
+          </div>
+        ) : (
+          <div>
+            <table
+              ref={tableRef}
+              className="w-full table-fixed text-center text-[min(0.8125rem,3.4vw)] tabular-nums lg:text-base"
+            >
+              <thead className="sticky top-0 z-10 bg-o-bg">
+                <tr className="border-b border-o-line text-[0.75rem] text-o-muted">
+                  <th className="w-[14%] py-2.5 text-start font-medium">{t("Day")}</th>
+                  {PRAYER_KEYS.map((key) => (
+                    <th key={key} className="py-2.5 font-medium">
+                      {key === "sunrise" ? t("Rise") : t(PRAYER_LABELS[key])}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {days.map(({ date, times, hijri }) => {
+                  const isToday = isSameDay(date, today);
+                  const isFriday = date.getDay() === 5;
 
-                return (
-                  <tr
-                    key={dayKey(date)}
-                    aria-current={isToday ? "date" : undefined}
-                    className={cn(
-                      "border-b border-o-line last:border-b-0",
-                      isToday && "bg-o-accent-soft font-semibold text-o-accent"
-                    )}
-                  >
-                    <td className="py-2 ps-2 text-start leading-tight">
-                      <div className={cn(isFriday && !isToday && "text-o-accent")}>
-                        {date.getDate()}{" "}
-                        <span className="text-[0.625rem] font-normal text-o-faint">
-                          {formatDay(date, { weekday: "narrow" })}
-                        </span>
-                      </div>
-                      <div className="text-[0.625rem] font-normal text-o-faint">{hijri.day}</div>
-                    </td>
-                    {PRAYER_KEYS.map((key) => (
-                      <td
-                        key={key}
-                        className={cn("py-2", key === "sunrise" && !isToday && "text-o-muted")}
-                      >
-                        {formatClock(times[key], timeZone, false)}
+                  return (
+                    <tr
+                      key={dayKey(date)}
+                      aria-current={isToday ? "date" : undefined}
+                      className={cn("border-b border-o-line last:border-b-0", isToday && "font-semibold text-o-accent")}
+                    >
+                      <td className="py-2 text-start leading-tight">
+                        <div className={cn(isFriday && !isToday && "text-o-accent")}>
+                          {date.getDate()}{" "}
+                          <span className="text-[0.6875rem] font-normal text-o-muted">
+                            {formatDay(date, { weekday: "narrow" })}
+                          </span>
+                        </div>
+                        <div className="text-[0.6875rem] font-normal text-o-muted">{hijri.day}</div>
                       </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Panel>
-      )}
+                      {PRAYER_KEYS.map((key) => (
+                        <td key={key} className={cn("py-2", key === "sunrise" && !isToday && "text-o-muted")}>
+                          {formatClock(times[key], timeZone, false)}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -37,3 +37,18 @@ export function useSkyAtTop(ref: RefObject<HTMLElement | null>, onSkyAtTop?: (at
     };
   }, [ref, onSkyAtTop]);
 }
+
+const WIDE = "(min-width: 64rem)";
+const watchWide = (onChange: () => void) => {
+  const media = window.matchMedia(WIDE);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+};
+
+/** A PC-sized window: the same width at which the styles switch (Tailwind's `lg:`). */
+export const useWide = () =>
+  useSyncExternalStore(
+    watchWide,
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  );

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Minus, MoonStar, Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 
 import { Panel, Segmented } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
@@ -85,21 +85,23 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
     <div className="grid grid-cols-1 gap-4">
       <RamadanFastsOffer hijriMethod={hijriMethod} hijriAdjustment={hijriAdjustment} />
 
-      <Panel className="p-5 text-center">
-        <div className="text-xs font-medium tracking-[0.12em] text-o-faint uppercase">{t("Prayers to make up")}</div>
-        <div className="mt-1 text-[3.25rem] leading-none font-semibold tracking-tight tabular-nums">{totalOwed}</div>
-        <div className="mt-2 text-sm text-o-muted">
+      <div>
+        <p className="flex items-baseline gap-2.5">
+          <span className="text-[3.25rem] leading-none font-medium tracking-[-0.03em] tabular-nums">{totalOwed}</span>
+          <span className="text-[1.0625rem] text-o-muted">{t("Prayers to make up")}</span>
+        </p>
+        <p className="mt-2 text-[0.9375rem] text-o-muted">
           {store.madeUp > 0
             ? t("{n} made up so far. May Allah accept them.", { n: store.madeUp })
             : t("Track missed prayers and tick them off as you make them up.")}
-        </div>
-      </Panel>
+        </p>
+      </div>
 
       {totalOwed > 0 ? (
         <Panel className="grid gap-3 p-4">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-sm font-semibold">{t("Your plan")}</span>
-            <span className="text-xs text-o-muted tabular-nums">
+            <span className="text-base font-medium">{t("Your plan")}</span>
+            <span className="text-[0.875rem] text-o-muted tabular-nums">
               {t("Today: {done} of {pace}", { done: doneToday, pace: plan.pace })}
             </span>
           </div>
@@ -112,6 +114,7 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
               { value: "5", label: t("A day's worth") },
               { value: "10", label: t("Two days' worth") },
             ]}
+            className="max-[379px]:grid max-[379px]:grid-cols-2 max-[379px]:*:px-0 max-[379px]:*:text-[0.8125rem]"
           />
           <div className="h-2 overflow-hidden rounded-full bg-o-surface-2">
             <div
@@ -119,7 +122,7 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
               style={{ width: `${Math.round((store.madeUp / (store.madeUp + totalOwed)) * 100)}%` }}
             />
           </div>
-          <p className="text-xs leading-relaxed text-o-muted">
+          <p className="text-[0.875rem] leading-relaxed text-o-muted">
             {(() => {
               const { days, finish } = qadaPlan(totalOwed, plan.pace, appToday());
               return t("At this pace you finish in {days}, around {date}. Pray them alongside the day's prayers, for example after each farḍ.", {
@@ -137,14 +140,14 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
           return (
             <div key={key} className="flex items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
-                <div className="text-[0.9375rem] font-medium">{t(PRAYER_LABELS[key])}</div>
-                <div className="text-xs text-o-faint tabular-nums">{t("{n} remaining", { n: owed })}</div>
+                <div className="text-base font-medium">{t(PRAYER_LABELS[key])}</div>
+                <div className="text-[0.875rem] text-o-muted tabular-nums">{t("{n} remaining", { n: owed })}</div>
               </div>
               <button
                 type="button"
                 onClick={() => addMissed(key)}
                 aria-label={t("Add a missed {prayer}", { prayer: t(PRAYER_LABELS[key]) })}
-                className="grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted transition active:scale-90"
+                className="grid h-11 w-11 place-items-center rounded-xl bg-o-surface-2 text-o-muted transition active:scale-90"
               >
                 <Plus className="h-4 w-4" />
               </button>
@@ -153,7 +156,7 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
                 onClick={() => makeUp(key)}
                 disabled={owed === 0}
                 className={cn(
-                  "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition active:scale-95",
+                  "flex h-11 items-center gap-1.5 rounded-xl px-3.5 text-[0.9375rem] font-medium transition active:scale-95",
                   owed > 0 ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-faint"
                 )}
               >
@@ -166,12 +169,9 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
       </Panel>
 
       <Panel className="flex items-center gap-3 px-4 py-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-o-accent-soft text-o-accent">
-          <MoonStar className="h-4 w-4" />
-        </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[0.9375rem] font-medium">{t("Fasts to make up")}</div>
-          <div className="text-xs text-o-faint tabular-nums">
+          <div className="text-base font-medium">{t("Fasts to make up")}</div>
+          <div className="text-[0.875rem] text-o-muted tabular-nums">
             {store.fastsMadeUp > 0
               ? t("{n} remaining · {done} made up", { n: store.fastsOwed, done: store.fastsMadeUp })
               : t("{n} remaining", { n: store.fastsOwed })}
@@ -181,7 +181,7 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
           type="button"
           onClick={() => changeFasts(1)}
           aria-label={t("Add a missed fast")}
-          className="grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted transition active:scale-90"
+          className="grid h-11 w-11 place-items-center rounded-xl bg-o-surface-2 text-o-muted transition active:scale-90"
         >
           <Plus className="h-4 w-4" />
         </button>
@@ -190,7 +190,7 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
           onClick={() => changeFasts(-1)}
           disabled={store.fastsOwed === 0}
           className={cn(
-            "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition active:scale-95",
+            "flex h-11 items-center gap-1.5 rounded-xl px-3.5 text-[0.9375rem] font-medium transition active:scale-95",
             store.fastsOwed > 0 ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-faint"
           )}
         >
@@ -200,8 +200,8 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
       </Panel>
 
       <Panel className="p-4">
-        <div className="text-sm font-medium">{t("Add missed time")}</div>
-        <div className="mt-0.5 text-xs leading-relaxed text-o-faint">
+        <div className="text-base font-medium">{t("Add missed time")}</div>
+        <div className="mt-0.5 text-[0.875rem] leading-relaxed text-o-muted">
           {t("Not sure how many? Estimate the time you didn't pray; each day adds one of each prayer. A careful overestimate is safer than too few.")}
         </div>
         <Segmented
@@ -233,7 +233,7 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
           </button>
         </div>
         {amount && unit !== "days" ? (
-          <p className="mt-2 text-xs text-o-muted tabular-nums">
+          <p className="mt-2 text-[0.875rem] text-o-muted tabular-nums">
             {tn("≈ {n} day, {p} prayers", "≈ {n} days, {p} prayers", Math.round(Number(amount)) * UNIT_DAYS[unit], {
               p: Math.round(Number(amount)) * UNIT_DAYS[unit] * 5,
             })}

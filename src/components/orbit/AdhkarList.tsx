@@ -72,12 +72,12 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
         ]}
       />
 
-      <div className="flex items-center justify-between px-1">
-        <div className="text-sm text-o-muted">
+      <div className="mt-1 flex items-center justify-between gap-3">
+        <div className="text-[0.9375rem] text-o-muted">
           <span className="font-semibold text-o-text tabular-nums">
             {completed}/{items.length}
           </span>{" "}
-          {t("completed · tap a card to count")}
+          {t("completed · tap one to count")}
           {streak > 1 ? (
             <span className="ms-2 inline-flex items-center gap-1 font-medium text-o-accent">
               <Flame className="h-3.5 w-3.5" />
@@ -88,13 +88,13 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
         <button
           type="button"
           onClick={resetSession}
-          className="flex h-8 items-center gap-1.5 rounded-full bg-o-surface-2 px-3 text-xs font-medium text-o-muted"
+          className="-me-2 flex h-11 items-center gap-1.5 rounded-lg px-2 text-[0.9375rem] text-o-muted outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           {t("Reset")}
         </button>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-o-surface-2">
+      <div className="h-1 overflow-hidden rounded-full bg-o-surface-2">
         <div
           className="h-full rounded-full bg-o-accent transition-[width] duration-500"
           style={{ width: `${(completed / items.length) * 100}%` }}
@@ -110,11 +110,11 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
             <button
               type="button"
               onClick={() => tap(item.id, item.repeat)}
-              className="block w-full p-4 text-start active:bg-o-surface-2"
+              className="block w-full py-4 text-start outline-none select-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70"
               aria-label={t("{title}, {count} of {total}", { title: t(item.title), count, total: item.repeat })}
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="text-sm font-semibold">{t(item.title)}</div>
+                <div className="text-base font-medium">{t(item.title)}</div>
                 <span
                   className={cn(
                     "flex h-7 min-w-14 items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold tabular-nums",
@@ -128,12 +128,12 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
 
               {!done ? (
                 <>
-                  <p className="mt-3 font-arabic text-[1.375rem] leading-[1.9] whitespace-pre-line text-o-text" dir="rtl" lang="ar">
+                  <p className="mt-3 font-arabic text-[1.5rem] leading-[1.95] whitespace-pre-line text-o-text" dir="rtl" lang="ar">
                     {item.arabic}
                   </p>
-                  {showEnglishMeanings() ? (<p className="mt-2 text-sm leading-relaxed text-o-muted" dir="auto">{item.meaning}</p>) : null}
-                  {item.virtue ? <p className="mt-2 text-xs leading-relaxed text-o-accent" dir="auto">{t(item.virtue)}</p> : null}
-                  <p className="mt-2 text-[0.6875rem] text-o-faint">{tRef(item.source)}</p>
+                  {showEnglishMeanings() ? (<p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">{item.meaning}</p>) : null}
+                  {item.virtue ? <p className="mt-2 text-[0.875rem] leading-relaxed text-o-accent" dir="auto">{t(item.virtue)}</p> : null}
+                  <p className="mt-2 text-[0.8125rem] text-o-muted">{tRef(item.source)}</p>
                   {item.repeat > 1 ? (
                     <div className="mt-3 h-1 overflow-hidden rounded-full bg-o-surface-2">
                       <div

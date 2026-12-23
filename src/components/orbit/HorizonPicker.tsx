@@ -31,9 +31,9 @@ export function HorizonPicker({
 }) {
   const tokens = paletteFor(palette)[dark ? "dark" : "light"];
   return (
-    <div className="px-4 py-3">
-      <div className="text-sm">{t("Horizon")}</div>
-      <div className="mt-0.5 text-xs text-o-faint">{t("The view at the top of Today.")}</div>
+    <div className="px-4 py-4">
+      <div className="text-base">{t("Horizon")}</div>
+      <div className="mt-0.5 text-[0.8125rem] text-o-muted">{t("The view at the top of the screen.")}</div>
       <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-5" role="radiogroup" aria-label={t("Horizon")}>
         {HORIZONS.map(({ key, name }) => {
           const active = key === value;
@@ -48,8 +48,8 @@ export function HorizonPicker({
             >
               <span
                 className={cn(
-                  "relative mx-auto block h-[4.75rem] w-full max-w-[7.5rem] overflow-hidden rounded-xl [&_svg]:h-full [&_svg]:w-full",
-                  active ? "ring-2 ring-o-accent ring-offset-2 ring-offset-o-surface" : "ring-1 ring-o-line",
+                  "relative mx-auto block h-[4.75rem] w-full max-w-[7.5rem] lg:h-[5.75rem] lg:max-w-none overflow-hidden rounded-xl [&_svg]:h-full [&_svg]:w-full",
+                  active ? "ring-2 ring-o-accent ring-offset-2 ring-offset-o-bg" : "ring-1 ring-o-line",
                 )}
               >
                 <HorizonScene
@@ -68,7 +68,7 @@ export function HorizonPicker({
                 />
               </span>
               <span
-                className={cn("mt-1.5 block truncate text-xs font-medium", active ? "text-o-text" : "text-o-muted")}
+                className={cn("mt-1.5 block text-[0.8125rem] leading-snug font-medium", active ? "text-o-text" : "text-o-muted")}
               >
                 {t(name)}
               </span>

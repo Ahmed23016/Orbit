@@ -7,21 +7,12 @@
   isolation: isolate;
 }
 
+/* Every screen draws its own sky up to the edges, so only the menu needs room. */
 .orbit-main {
-  padding-top: max(1rem, env(safe-area-inset-top));
   padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
-  padding-left: max(1rem, env(safe-area-inset-left));
-  padding-right: max(1rem, env(safe-area-inset-right));
 }
 
-/* Today and Qibla draw their own sky up to the edges of the screen. */
-.orbit-main-sky {
-  padding-top: 0;
-  padding-left: 0;
-  padding-right: 0;
-}
-
-/* The side margins of those screens, and the space above the first line for the status bar. */
+/* The side margins of every screen, and the space above the first line for the status bar. */
 .orbit-page {
   max-width: 88rem;
   margin-inline: auto;
@@ -33,6 +24,28 @@
   padding-top: calc(1rem + env(safe-area-inset-top));
 }
 
+/* Lists without cards (Calendar, Worship, Settings): rows run from margin to margin, with a line under each group. */
+.orbit-flat .orbit-panel {
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.orbit-flat .orbit-panel,
+.orbit-flat .orbit-panel > :not(button, input),
+.orbit-flat .orbit-panel details > * {
+  padding-inline: 0;
+}
+
+.orbit-flat .orbit-label {
+  padding: 0 0 0.25rem;
+  color: var(--o-text);
+  font-size: 1.25rem;
+  letter-spacing: -0.015em;
+  text-transform: none;
+}
+
 .orbit-tabbar {
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--o-surface);
@@ -41,12 +54,7 @@
 /* A wide screen: the menu moves to the top. */
 @media (min-width: 64rem) {
   .orbit-main {
-    padding-top: 6rem;
     padding-bottom: 4rem;
-  }
-
-  .orbit-main-sky {
-    padding-top: 0;
   }
 
   .orbit-page {

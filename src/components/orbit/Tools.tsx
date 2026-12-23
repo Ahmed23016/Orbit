@@ -3,7 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import {
   ArrowLeft,
   Building2,
-  Coins,
+  ChevronRight,
   LoaderCircle,
   MapPin,
   Moon,
@@ -38,28 +38,28 @@ export type ToolsContext = {
 
 export type ToolKey = "zakat" | "eclipses" | "mosques" | "flight";
 
-const TOOLS: Array<{ key: ToolKey; title: string; hint: string; icon: typeof Coins }> = [
-  { key: "zakat", title: "Zakāt", hint: "Calculator and your zakāt year", icon: Coins },
-  { key: "eclipses", title: "Eclipses", hint: "Upcoming eclipses here, and the eclipse prayer", icon: Moon },
-  { key: "mosques", title: "Mosques nearby", hint: "Find mosques around you", icon: Building2 },
-  { key: "flight", title: "Prayer in flight", hint: "When each prayer falls during a flight", icon: Plane },
+const TOOLS: Array<{ key: ToolKey; title: string; hint: string }> = [
+  { key: "zakat", title: "Zakāt", hint: "Calculator and your zakāt year" },
+  { key: "eclipses", title: "Eclipses", hint: "Upcoming eclipses here, and the eclipse prayer" },
+  { key: "mosques", title: "Mosques nearby", hint: "Find mosques around you" },
+  { key: "flight", title: "Prayer in flight", hint: "When each prayer falls during a flight" },
 ];
 
 const inputClass =
-  "h-10 w-full rounded-xl bg-o-surface-2 px-3 text-sm text-o-text tabular-nums outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent";
+  "h-11 w-full rounded-xl bg-o-surface-2 px-3 text-sm text-o-text tabular-nums outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent";
 
-/** Worship → More: a grid of tools, each opening in place with a Back button. */
+/** Worship → Tools: a list, each opening in place with a Back button. */
 export function ToolsHub({ initialTool = null, ...ctx }: ToolsContext & { initialTool?: ToolKey | null }) {
   const [open, setOpen] = useState<ToolKey | null>(initialTool);
   if (open) {
     const tool = TOOLS.find((item) => item.key === open)!;
     return (
       <div className="grid gap-4">
-        <button type="button" onClick={() => setOpen(null)} className="flex items-center gap-2 justify-self-start text-sm font-medium text-o-accent">
+        <button type="button" onClick={() => setOpen(null)} className="flex items-center min-h-11 gap-2 justify-self-start text-[0.9375rem] font-medium text-o-accent">
           <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
           {t("All tools")}
         </button>
-        <h2 className="text-lg font-semibold">{t(tool.title)}</h2>
+        <h2 className="text-[1.5rem] font-medium tracking-tight">{t(tool.title)}</h2>
         {open === "zakat" ? <ZakatTool {...ctx} /> : null}
         {open === "eclipses" ? <EclipsesTool {...ctx} /> : null}
         {open === "mosques" ? <MosquesTool {...ctx} /> : null}
@@ -68,28 +68,29 @@ export function ToolsHub({ initialTool = null, ...ctx }: ToolsContext & { initia
     );
   }
   return (
-    <div className="grid grid-cols-2 gap-3">
-      {TOOLS.map(({ key, title, hint, icon: Icon }) => (
-        <button
-          key={key}
-          type="button"
-          onClick={() => setOpen(key)}
-          className="flex flex-col items-start gap-2 rounded-3xl border border-o-line bg-o-surface p-4 text-start transition active:scale-[0.98]"
-        >
-          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-o-accent-soft text-o-accent">
-            <Icon className="h-5 w-5" />
-          </span>
-          <span className="text-sm font-semibold">{t(title)}</span>
-          <span className="text-xs leading-snug text-o-muted">{t(hint)}</span>
-        </button>
+    <ul>
+      {TOOLS.map(({ key, title, hint }) => (
+        <li key={key} className="border-b border-o-line">
+          <button
+            type="button"
+            onClick={() => setOpen(key)}
+            className="flex min-h-[4.5rem] w-full items-center justify-between gap-4 py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70"
+          >
+            <span className="min-w-0">
+              <span className="block text-base font-medium">{t(title)}</span>
+              <span className="mt-0.5 block text-[0.9375rem] leading-snug text-o-muted">{t(hint)}</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-o-muted rtl:rotate-180" />
+          </button>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
 function NumberField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
-    <label className="grid gap-1 text-xs text-o-muted">
+    <label className="grid gap-1 text-[0.875rem] text-o-muted">
       {label}
       <input inputMode="decimal" value={value} onChange={(event) => onChange(event.target.value)} placeholder="0" className={inputClass} />
     </label>
@@ -151,10 +152,10 @@ function ZakatTool({ settings, onUpdate }: ToolsContext) {
         />
       </Panel>
 
-      <Panel className="grid gap-1 p-4 text-center">
-        <div className="text-xs text-o-muted">{t("Zakāt due (2.5 %)")}</div>
-        <div className="text-3xl font-semibold tabular-nums">{money(result.due)}</div>
-        <div className="text-xs text-o-muted">
+      <Panel className="grid gap-1 p-4">
+        <div className="text-[0.875rem] text-o-muted">{t("Zakāt due (2.5 %)")}</div>
+        <div className="text-[2.5rem] leading-tight font-medium tracking-tight tabular-nums">{money(result.due)}</div>
+        <div className="text-[0.875rem] text-o-muted">
           {result.nisab > 0
             ? result.reaches
               ? t("Your {net} is above the niṣāb of {nisab}.", { net: money(result.net), nisab: money(result.nisab) })
@@ -190,7 +191,7 @@ function ZakatTool({ settings, onUpdate }: ToolsContext) {
           )}
         </Row>
       </Panel>
-      <p className="px-1 text-[0.6875rem] leading-relaxed text-o-faint">
+      <p className="text-[0.8125rem] leading-relaxed text-o-muted">
         {t("A simple guide for wealth held a full lunar year. Ask a scholar about business assets, property and other special cases.")}
       </p>
     </div>
@@ -216,15 +217,15 @@ function EclipsesTool({ latitude, longitude, timeZone, hour12 }: ToolsContext) {
           {eclipses.map((eclipse) => (
             <div key={eclipse.peak.toISOString()} className="grid gap-0.5 px-4 py-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-semibold">
+                <span className="text-base font-medium">
                   {t(eclipse.kind === "solar" ? "Solar eclipse" : "Lunar eclipse")} · {t(eclipse.type)}
                 </span>
-                <span className="text-xs text-o-muted tabular-nums">{Math.round(eclipse.obscuration * 100)}%</span>
+                <span className="text-[0.875rem] text-o-muted tabular-nums">{Math.round(eclipse.obscuration * 100)}%</span>
               </div>
-              <span className="text-xs text-o-muted">
+              <span className="text-[0.875rem] text-o-muted">
                 {formatDay(eclipse.peak, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
               </span>
-              <span className="text-xs text-o-muted tabular-nums">
+              <span className="text-[0.875rem] text-o-muted tabular-nums">
                 {t("{begin} – {end}, deepest at {peak}", { begin: clock(eclipse.begin), end: clock(eclipse.end), peak: clock(eclipse.peak) })}
               </span>
             </div>
@@ -236,7 +237,7 @@ function EclipsesTool({ latitude, longitude, timeZone, hour12 }: ToolsContext) {
         <p>
           {t("When the sun or moon is eclipsed, the Prophet ﷺ prayed two rakʿahs with two standings and two bowings in each, with long recitation, and urged remembrance, duʿāʾ and charity until it cleared.")}
         </p>
-        <p className="text-xs text-o-muted">
+        <p className="text-[0.875rem] text-o-muted">
           {t("Pray it in congregation at the mosque where you can; the call is “aṣ-ṣalātu jāmiʿah”. al-Bukhārī 1044, Muslim 901.")}
         </p>
       </Panel>
@@ -297,14 +298,14 @@ function MosquesTool({ latitude, longitude, onUpdate, settings }: ToolsContext) 
   return (
     <div className="grid gap-4">
       <Panel className="grid gap-3 p-4">
-        <p className="text-xs leading-relaxed text-o-muted">
+        <p className="text-[0.875rem] leading-relaxed text-o-muted">
           {t("Searches OpenStreetMap for mosques within 5 km. Your approximate position is sent only when you tap Search.")}
         </p>
         <button
           type="button"
           onClick={() => void search()}
           disabled={state === "loading"}
-          className="flex h-10 items-center justify-center gap-2 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent disabled:opacity-60"
+          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent disabled:opacity-60"
         >
           {state === "loading" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />}
           {t("Search")}
@@ -325,7 +326,7 @@ function MosquesTool({ latitude, longitude, onUpdate, settings }: ToolsContext) 
               <Navigation className="h-4 w-4 shrink-0 text-o-accent" style={{ transform: `rotate(${mosque.bearing}deg)` }} aria-hidden="true" />
               <a href={mapLink(mosque)} target="_blank" rel="noreferrer" className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{mosque.name}</span>
-                <span className="block text-xs text-o-muted tabular-nums">
+                <span className="block text-[0.875rem] text-o-muted tabular-nums">
                   {mosque.distance < 1 ? `${Math.round(mosque.distance * 1000)} m` : `${mosque.distance.toFixed(1)} km`} · {bearingToCompassPoint(mosque.bearing)}
                 </span>
               </a>
@@ -401,7 +402,7 @@ function FlightTool({ settings, timeZone, hour12, fajrAngle, ishaAngle }: ToolsC
         <div key={`${event.key}-${event.time.getTime()}`} className="flex items-center gap-3 px-4 py-3">
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium">{t(PRAYER_LABELS[event.key])}</span>
-            <span className="block text-xs text-o-muted">
+            <span className="block text-[0.875rem] text-o-muted">
               {t("Qibla {deg}° {dir} from the plane", { deg: Math.round(event.qibla), dir: bearingToCompassPoint(event.qibla) })}
             </span>
           </span>
@@ -427,7 +428,7 @@ function FlightTool({ settings, timeZone, hour12, fajrAngle, ishaAngle }: ToolsC
         <Row label={t("To")}>
           <NativeSelect label={t("To")} value={toName} onChange={setToName} options={cityOptions} />
         </Row>
-        <label className="grid gap-1 text-xs text-o-muted">
+        <label className="grid gap-1 text-[0.875rem] text-o-muted">
           {t("Departure (local time at departure)")}
           <input type="datetime-local" value={departure} onChange={(event) => setDeparture(event.target.value)} className={inputClass} />
         </label>
@@ -439,7 +440,7 @@ function FlightTool({ settings, timeZone, hour12, fajrAngle, ishaAngle }: ToolsC
           type="button"
           onClick={() => void calculate()}
           disabled={!departure || fromName === toName}
-          className="flex h-10 items-center justify-center gap-2 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent disabled:opacity-50"
+          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent disabled:opacity-50"
         >
           <Plane className="h-4 w-4" />
           {t("Work out prayer times")}
@@ -455,7 +456,7 @@ function FlightTool({ settings, timeZone, hour12, fajrAngle, ishaAngle }: ToolsC
           <Panel className="divide-y divide-o-line overflow-hidden">{result.rows}</Panel>
         )
       ) : null}
-      <p className="px-1 text-[0.6875rem] leading-relaxed text-o-faint">
+      <p className="text-[0.8125rem] leading-relaxed text-o-muted">
         {t("Follows the sun along the shortest route; real flight paths differ a little. As a traveller you may shorten and combine prayers, and pray seated if you can't stand.")}
       </p>
     </div>

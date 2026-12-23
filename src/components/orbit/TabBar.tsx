@@ -25,8 +25,8 @@ export function TabBar({
   overSky?: boolean;
 }) {
   return (
-    <nav aria-label={t("Main")} className="orbit-tabbar fixed inset-x-0 bottom-0 z-40 border-t border-o-line lg:absolute lg:end-auto lg:top-0 lg:bottom-auto lg:border-0">
-      <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1 lg:flex lg:max-w-none lg:gap-1 lg:px-8 lg:pt-6">
+    <nav aria-label={t("Main")} className="orbit-tabbar fixed inset-x-0 bottom-0 z-40 border-t border-o-line lg:pointer-events-none lg:absolute lg:top-0 lg:bottom-auto lg:border-0">
+      <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1 lg:flex lg:max-w-none lg:gap-1 lg:ps-[max(2rem,calc(50%-42rem))] lg:pt-6 lg:*:pointer-events-auto">
         {TABS.map(({ key, label, icon: Icon }) => {
           const active = key === value;
 
