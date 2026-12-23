@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChevronRight, Play, Search } from "lucide-react";
 
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
@@ -34,6 +34,7 @@ import { ALERT_SOUNDS, requestNotificationPermission } from "@/services/prayerNo
 import type { AlertSound, AppSettings, SettingsPatch } from "@/lib/orbit/settings";
 import type { HijriMethodKey, LocationPreset, MethodKey, PresetKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
+import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { t } from "@/lib/i18n";
 import { useBackHandler } from "@/services/native";
 
@@ -48,6 +49,8 @@ function playPreview(file: string | null) {
 }
 
 type SettingsViewProps = {
+  /** Something about the chosen place that needs an answer (another calculation method). */
+  locationNotice?: ReactNode;
   look: HorizonLook;
   onSkyAtTop?: (atTop: boolean) => void;
   calc: PrayerCalculator;
@@ -281,7 +284,10 @@ function SettingsNav({
   );
 }
 
+const DENIED = "Permission was denied. Allow notifications for Orbit in your settings.";
+
 export function SettingsView({
+  locationNotice,
   look,
   onSkyAtTop,
   calc,
@@ -323,7 +329,7 @@ export function SettingsView({
     } else if (permission === "unsupported") {
       setNotificationError("Notifications aren't supported here.");
     } else {
-      setNotificationError("Permission was denied. Allow notifications for Orbit in your settings.");
+      setNotificationError(DENIED);
     }
   };
   const adjustments = settings.prayerAdjustments;
@@ -373,6 +379,7 @@ export function SettingsView({
           <div className="orbit-flat grid grid-cols-1 gap-9">
             {page === "location" ? (
               <>
+                {locationNotice}
                 <LocationSettings
                   settings={settings}
                   location={location}
@@ -671,7 +678,18 @@ export function SettingsView({
                   <Panel className="divide-y divide-o-line">
                     <Row
                       label={t("Prayer alerts")}
-                      hint={notificationError || t("Scheduled weeks ahead, even when the app is closed.")}
+                      hint={
+                        notificationError ? (
+                          <>
+                            <span className="block text-o-danger">{t(notificationError)}</span>
+                            {notificationError === DENIED ? (
+                              <OpenSettingsButton screen="notifications" className="mt-2" />
+                            ) : null}
+                          </>
+                        ) : (
+                          t("Scheduled weeks ahead, even when the app is closed.")
+                        )
+                      }
                     >
                       <Switch
                         label={t("Prayer alerts")}

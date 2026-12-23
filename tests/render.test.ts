@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import type { FardKey } from "../src/lib/orbit/schedule";
 import type { HorizonKey } from "../src/lib/orbit/horizon";
 
-(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.2.0";
+(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.2.1";
 
 const { ensureLanguage, setLanguage } = await import("../src/lib/i18n");
 const { DEFAULT_SETTINGS } = await import("../src/lib/orbit/settings");
@@ -98,6 +98,10 @@ const tracker = {
   enabled: true,
   getDone: () => [],
   toggle: noop,
+  mark: noop,
+  unmark: noop,
+  notPrayed: noop,
+  saidNo: () => false,
   getQuality: () => "ontime" as const,
   setQuality: noop,
   getSunnah: () => [],

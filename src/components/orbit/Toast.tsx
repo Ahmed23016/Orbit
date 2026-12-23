@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
 
-type Toast = { id: number; text: string; actionLabel?: string; onAction?: () => void };
+type Toast = {
+  id: number;
+  text: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  /** A second choice, shown before the action ("It was late", next to "Undo"). */
+  choice?: { label: string; onAction: () => void };
+};
 
 let nextId = 1;
 const listeners = new Set<(toast: Toast | null) => void>();
@@ -14,7 +21,7 @@ export function showToast(toast: Omit<Toast, "id">) {
   for (const listener of listeners) listener(next);
 }
 
-/** Rendered once by App. Shows the newest toast for five seconds. */
+/** Rendered once by App. Shows the newest toast for five seconds, or eight when there is something to tap. */
 export function ToastHost() {
   const [toast, setToast] = useState<Toast | null>(null);
 
@@ -27,7 +34,7 @@ export function ToastHost() {
 
   useEffect(() => {
     if (!toast) return;
-    const timeoutId = window.setTimeout(() => setToast((current) => (current?.id === toast.id ? null : current)), 5000);
+    const timeoutId = window.setTimeout(() => setToast((current) => (current?.id === toast.id ? null : current)), toast.onAction || toast.choice ? 8000 : 5000);
     return () => window.clearTimeout(timeoutId);
   }, [toast]);
 
@@ -41,6 +48,18 @@ export function ToastHost() {
     >
       <div className="flex max-w-md items-center gap-3 rounded-2xl bg-o-text px-4 py-3 text-sm text-o-bg shadow-xl">
         <span className="min-w-0 flex-1">{toast.text}</span>
+        {toast.choice ? (
+          <button
+            type="button"
+            onClick={() => {
+              setToast(null);
+              toast.choice?.onAction();
+            }}
+            className="-my-2 min-h-10 shrink-0 font-semibold text-o-accent"
+          >
+            {toast.choice.label}
+          </button>
+        ) : null}
         {toast.onAction ? (
           <button
             type="button"
@@ -48,7 +67,7 @@ export function ToastHost() {
               toast.onAction?.();
               setToast(null);
             }}
-            className="shrink-0 font-semibold text-o-accent"
+            className="-my-2 min-h-10 shrink-0 font-semibold text-o-accent"
           >
             {toast.actionLabel ?? t("Undo")}
           </button>

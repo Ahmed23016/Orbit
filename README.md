@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.2.0-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.2.1-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)

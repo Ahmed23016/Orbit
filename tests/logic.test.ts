@@ -20,6 +20,8 @@ import { nextHijriOccurrence, sunnahFastReason, buildDayReminders } from "../src
 import { flightPrayers, greatCirclePoint, nextKaabaTransits, qiblaSunMoments, skyMomentNow, upcomingEclipses, zakatDue } from "../src/lib/orbit/tools";
 import { qadaPlan } from "../src/lib/orbit/trackerStats";
 import { EMPTY_QADA, addMissedPrayers, ramadanDaysOf, unmarkedPrayers, unmarkedRamadanFasts } from "../src/lib/orbit/qada";
+import type { FardKey } from "../src/lib/orbit/schedule";
+import { isPrayerOver, markPrayers, unmarkPrayers } from "../src/lib/orbit/record";
 import { prune } from "../src/hooks/orbit/usePrayerTracker";
 import { appToday, setAppTimeZone } from "../src/lib/orbit/time";
 import { parseTimetable, withTimetable } from "../src/lib/orbit/timetable";
@@ -583,15 +585,18 @@ for (const [name, lat, lng, bearing, km] of [
   const now = new Date(2026, 10, 29, 15, 0); // after Asr began, before Maghrib
   const log: Record<string, string[]> = {
     [dayKey(shiftDay(today, -2))]: ["fajr", "dhuhr", "asr", "maghrib"], // Isha unmarked
-    [dayKey(shiftDay(today, -1))]: [], // tracker not used that day
+    [dayKey(shiftDay(today, -1))]: [], // the whole day forgotten
     [dayKey(today)]: ["fajr"], // Dhuhr over, Asr still running
   };
   const getDone = (day: Date) => (log[dayKey(day)] ?? []) as never[];
   const missed = unmarkedPrayers(getDone, today, now, calcQ, []);
-  check("qaḍāʾ: unmarked Isha two days ago and today's Dhuhr", missed.map((m) => m.prayer).join(",") === "isha,dhuhr", missed.map((m) => m.key).join(","));
-  check("qaḍāʾ: a day with nothing logged isn't counted", !missed.some((m) => m.key.startsWith(dayKey(shiftDay(today, -1)))));
+  check(
+    "qaḍāʾ: unmarked Isha two days ago, all of the forgotten yesterday, and today's Dhuhr",
+    missed.map((m) => m.prayer).join(",") === "isha,fajr,dhuhr,asr,maghrib,isha,dhuhr",
+    missed.map((m) => m.key).join(",")
+  );
   const added = addMissedPrayers(EMPTY_QADA, missed);
-  check("qaḍāʾ: added prayers count up", added.owed.isha === 1 && added.owed.dhuhr === 1);
+  check("qaḍāʾ: added prayers count up", added.owed.isha === 2 && added.owed.dhuhr === 2);
   check("qaḍāʾ: added prayers aren't offered again", unmarkedPrayers(getDone, today, now, calcQ, added.fromTracker).length === 0);
 
   // Ramadan 1447 ran 18 Feb – 19 Mar 2026 (Umm al-Qura).
@@ -603,6 +608,71 @@ for (const [name, lat, lng, bearing, km] of [
   check("ramadan: three unmarked fasts are offered", offer?.days === 3 && offer.year === 1447, JSON.stringify(offer));
   check("ramadan: no offer once the year is settled", unmarkedRamadanFasts(shawwal, kept, [1447], "ummalqura", 0) === null);
   check("ramadan: no offer if the fast tracker wasn't used", unmarkedRamadanFasts(shawwal, [], [], "ummalqura", 0) === null);
+}
+
+// ---------- Human slips: forgot, noticed late, tapped wrong, changed my mind ----------
+{
+  const calcR = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const day = new Date(2026, 11, 22, 12);
+  const next = shiftDay(day, 1);
+  const t0 = calcR(day);
+  const at = (date: Date, minutes: number) => new Date(date.getTime() + minutes * 60000);
+  const midnight = getPrayerWindows(day, calcR).isha;
+
+  // Forgot Dhuhr: whenever it is noticed, the same thing is written down.
+  const fajrOnly = { done: ["fajr"] as FardKey[], q: {}, n: [] };
+  const marked = markPrayers(fajrOnly, EMPTY_QADA, day, ["dhuhr"]);
+  check("slips: marking later is not praying late", marked.record.q.dhuhr === undefined && marked.record.done.join() === "fajr,dhuhr");
+  const answered = markPrayers(fajrOnly, EMPTY_QADA, day, ["dhuhr"], "late");
+  check("slips: late is saved when the person says so", answered.record.q.dhuhr === "late");
+  check("slips: changed my mind, it was on time", markPrayers(answered.record, EMPTY_QADA, day, ["dhuhr"], "ontime").record.q.dhuhr === undefined);
+  check("slips: marking again keeps jamāʿah", markPrayers({ done: ["asr"], q: { asr: "jamaah" }, n: [] }, EMPTY_QADA, day, ["asr", "fajr"]).record.q.asr === "jamaah");
+
+  check("slips: Dhuhr is over once Asr begins", !isPrayerOver(day, "dhuhr", at(t0.asr, -1), calcR) && isPrayerOver(day, "dhuhr", t0.asr, calcR));
+  check("slips: Fajr is over at sunrise", isPrayerOver(day, "fajr", at(t0.sunrise, 1), calcR));
+  check("slips: Isha after midnight is still in time", !isPrayerOver(day, "isha", at(midnight, 60), calcR));
+  check("slips: Isha is over at Fajr", isPrayerOver(day, "isha", calcR(next).fajr, calcR));
+
+  // What is still asked, at each moment someone might notice.
+  const F: FardKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+  const before = { [dayKey(shiftDay(day, -1))]: F };
+  const asks = (log: Record<string, FardKey[]>, prayerDay: Date, now: Date, days = 2) =>
+    unmarkedPrayers((d) => log[dayKey(d)] ?? [], prayerDay, now, calcR, [], days).map((slot) => slot.key.replace(/^.*:/, "")).join();
+  const noDhuhr = F.filter((key) => key !== "dhuhr");
+  const moments: Array<[string, FardKey[], Date, Date]> = [
+    ["in Asr", ["fajr"], day, at(t0.asr, 30)],
+    ["in Maghrib", ["fajr", "asr"], day, at(t0.maghrib, 30)],
+    ["after Isha", ["fajr", "asr", "maghrib"], day, at(t0.isha, 60)],
+    ["after midnight", noDhuhr, day, at(midnight, 60)],
+    ["the next morning", noDhuhr, next, at(calcR(next).fajr, 30)],
+  ];
+  for (const [name, done, prayerDay, now] of moments) {
+    const asked = asks({ ...before, [dayKey(day)]: done }, prayerDay, now);
+    check(`slips: forgotten Dhuhr is asked about ${name}`, asked === "dhuhr", asked);
+  }
+  check("slips: a prayer still running isn't asked about", asks({ ...before, [dayKey(day)]: ["fajr"] }, day, at(t0.dhuhr, 30)) === "");
+  check("slips: a wholly forgotten day is asked about", asks(before, next, at(calcR(next).fajr, 5)) === F.join());
+  check("slips: someone who never used the tracker isn't asked", asks({}, day, at(t0.isha, 60)) === "");
+  check("slips: Today doesn't ask someone who stopped marking days ago", asks({ [dayKey(shiftDay(day, -5))]: F }, day, at(t0.isha, 60)) === "");
+
+  // Added to qaḍāʾ, then remembered: the debt goes away again, once.
+  const slot = unmarkedPrayers((d) => (d < day ? F : ["fajr"]), day, at(t0.asr, 5), calcR, []);
+  const owing = addMissedPrayers({ ...EMPTY_QADA, owed: { ...EMPTY_QADA.owed, dhuhr: 4 } }, slot);
+  const remembered = markPrayers(fajrOnly, owing, day, ["dhuhr"]);
+  check("slips: a prayer remembered after adding it to qaḍāʾ leaves qaḍāʾ", owing.owed.dhuhr === 5 && remembered.qada.owed.dhuhr === 4 && remembered.returned.join() === "dhuhr");
+  const again = markPrayers(unmarkPrayers(remembered.record, ["dhuhr"]), remembered.qada, day, ["dhuhr"]);
+  check("slips: marking twice takes it off only once", again.qada.owed.dhuhr === 4);
+  check("slips: marking other prayers leaves qaḍāʾ alone", markPrayers(fajrOnly, owing, day, ["asr"]).qada === owing);
+
+  // Taking marks away, and the answer "not prayed".
+  const full = { done: F, q: { fajr: "jamaah" as const, asr: "late" as const }, n: [] };
+  const cleared = unmarkPrayers(full, F);
+  check("slips: clearing leaves no stale late or jamāʿah", cleared.done.length === 0 && Object.keys(cleared.q).length === 0);
+  check("slips: the day before clearing is untouched, so Undo restores all of it", full.done.length === 5 && full.q.fajr === "jamaah");
+  const no = unmarkPrayers(fajrOnly, ["dhuhr"], true);
+  check("slips: not prayed is remembered as an answer", no.n.join() === "dhuhr" && !no.done.includes("dhuhr"));
+  const yes = markPrayers(no, EMPTY_QADA, day, ["dhuhr"]);
+  check("slips: and can still change to prayed", yes.record.n.length === 0 && yes.record.done.includes("dhuhr"));
 }
 
 // ---------- Content in Arabic ----------

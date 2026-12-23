@@ -8,10 +8,7 @@ import { getSilentAccess, openSilentAccessSettings, supportsNativeExtras } from 
 import {
   getAlertStatus,
   type AlertStatus,
-  getExactAlarmState,
-  openExactAlarmSettings,
   requestNotificationPermission,
-  type ExactAlarmState,
 } from "@/services/prayerNotifications";
 import { buildFeedbackReport, clearErrors, getErrors, logError } from "@/services/errorLog";
 import {
@@ -22,6 +19,8 @@ import {
   summarizeBackup,
   type Backup,
 } from "@/services/backup";
+import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
+import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
 import { t, tn } from "@/lib/i18n";
 import { parseTimetable, type ParsedTimetable } from "@/lib/orbit/timetable";
 import { formatDay } from "@/lib/orbit/time";
@@ -38,6 +37,16 @@ const JAMAAH_KEYS: JamaahKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha", "ju
 
 const fieldClass =
   "h-9 w-[4.75rem] shrink-0 rounded-lg bg-o-surface-2 px-2 text-center text-sm tabular-nums text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
+
+/** A refused permission, with the way to still allow it. */
+function Refused({ text }: { text: string }) {
+  return (
+    <>
+      <span className="block">{t(text)}</span>
+      <OpenSettingsButton screen="notifications" className="mt-2" />
+    </>
+  );
+}
 
 export function MosqueSettings({
   settings,
@@ -182,7 +191,7 @@ export function QuietSettings({
       <Panel className="divide-y divide-o-line">
         <Row
           label={t("Adhkār reminders")}
-          hint={adhkarHint || t("20 minutes after Fajr and after Asr.")}
+          hint={adhkarHint ? <Refused text={adhkarHint} /> : t("20 minutes after Fajr and after Asr.")}
         >
           <Switch
             label={t("Adhkār reminders")}
@@ -247,29 +256,13 @@ export function QuietSettings({
  * alarms ("Alarms & reminders"). Shown only when something time-critical is on and it's off.
  */
 export function ExactAlarmNotice({ needed }: { needed: boolean }) {
-  const [state, setState] = useState<ExactAlarmState>("unsupported");
-
-  useEffect(() => {
-    if (!needed) return;
-    let active = true;
-    const check = () => void getExactAlarmState().then((next) => active && setState(next));
-    const onVisible = () => {
-      if (document.visibilityState === "visible") check();
-    };
-    check();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      active = false;
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [needed]);
-
-  if (!needed || state !== "denied") return null;
+  const { mayBeLate, allow } = useExactAlarm(needed);
+  if (!mayBeLate) return null;
 
   return (
     <button
       type="button"
-      onClick={() => void openExactAlarmSettings().then(setState)}
+      onClick={allow}
       className="flex w-full items-center gap-3 px-4 py-3.5 text-start transition active:bg-o-surface-2"
     >
       <span className="min-w-0 flex-1">
@@ -328,7 +321,7 @@ export function RamadanSettingsPanel({
                 ]}
               />
             </div>
-            <Row label={t("Suhoor reminder")} hint={hint || t("{n} minutes before Fajr.", { n: ramadan.suhoorMinutes })}>
+            <Row label={t("Suhoor reminder")} hint={hint ? <Refused text={hint} /> : t("{n} minutes before Fajr.", { n: ramadan.suhoorMinutes })}>
               <Switch
                 label={t("Suhoor reminder")}
                 checked={ramadan.suhoorReminder}
@@ -552,7 +545,7 @@ export function JumuahSettingsPanel({
         >
           <Switch label={t("Friday card")} checked={jumuah.enabled} onChange={(enabled) => onUpdate({ jumuah: { enabled } })} />
         </Row>
-        <Row label={t("al-Kahf reminder")} hint={hint || t("A notification on Friday morning, two hours after sunrise.")}>
+        <Row label={t("al-Kahf reminder")} hint={hint ? <Refused text={hint} /> : t("A notification on Friday morning, two hours after sunrise.")}>
           <Switch label={t("al-Kahf reminder")} checked={jumuah.kahfReminder} onChange={(enabled) => void toggleKahf(enabled)} />
         </Row>
       </Panel>
@@ -992,7 +985,7 @@ export function FastingRemindersSettings({
   const toggle = async (enabled: boolean) => {
     setHint("");
     if (enabled && (await requestNotificationPermission()) !== "granted") {
-      setHint(t("Allow notifications for Orbit to get fasting reminders."));
+      setHint("Allow notifications for Orbit to get fasting reminders.");
       return;
     }
     onUpdate({ fastingReminders: enabled });
@@ -1003,7 +996,7 @@ export function FastingRemindersSettings({
       <Panel>
         <Row
           label={t("Fasting reminders")}
-          hint={hint || t("The evening before Mondays and Thursdays, the white days, ʿĀshūrāʾ and Arafah.")}
+          hint={hint ? <Refused text={hint} /> : t("The evening before Mondays and Thursdays, the white days, ʿĀshūrāʾ and Arafah.")}
         >
           <Switch label={t("Fasting reminders")} checked={settings.fastingReminders} onChange={(on) => void toggle(on)} />
         </Row>

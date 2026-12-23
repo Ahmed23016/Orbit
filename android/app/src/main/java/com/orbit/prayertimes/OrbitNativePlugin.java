@@ -188,6 +188,30 @@ public class OrbitNativePlugin extends Plugin {
         }
     }
 
+    /** Orbit's page in the phone's settings, where a refused permission can still be allowed. */
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Context context = getContext();
+        Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.getPackageName(), null));
+        Intent intent = details;
+        if ("notifications".equals(call.getString("screen")) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+        }
+        try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            call.resolve();
+        } catch (Exception error) {
+            try {
+                context.startActivity(details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                call.resolve();
+            } catch (Exception second) {
+                call.reject("Settings unavailable", second);
+            }
+        }
+    }
+
     @PluginMethod
     public void hideCountdown(PluginCall call) {
         NotificationManager manager =

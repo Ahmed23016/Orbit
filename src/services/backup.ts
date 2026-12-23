@@ -31,6 +31,7 @@ export const NOT_BACKED_UP = [
   "orbit:travel-stay",
   "orbit:tips",
   "orbit:seen-version",
+  "orbit:method-settled",
   "orbit:compass-granted",
   "orbit:alert-status",
   "orbit:errors",

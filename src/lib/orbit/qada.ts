@@ -2,7 +2,7 @@
  * Prayers and fasts to make up (qaḍāʾ), and how the rest of the app feeds them: prayers the tracker
  * never saw marked, and Ramadan days that weren't marked as fasted.
  */
-import { getPrayerWindows } from "./insights";
+import { isPrayerOver } from "./record";
 import { FARD_KEYS, dayKey, shiftDay, type FardKey, type PrayerCalculator } from "./schedule";
 import { getHijriParts } from "./time";
 import type { HijriMethodKey } from "./types";
@@ -30,10 +30,13 @@ export const EMPTY_QADA: QadaStore = {
 
 export type MissedSlot = { day: Date; prayer: FardKey; key: string };
 
+/** A day with nothing marked still counts when the tracker was used this many days before it. */
+const IN_USE_DAYS = 3;
+
 /**
- * Prayers in the last `days` days whose time is fully over and that were never marked. Only days on
- * which something was marked count: a day with nothing logged most likely means the tracker
- * wasn't used, not that every prayer was missed.
+ * Prayers in the last `days` days whose time is fully over and that were never marked. A day with
+ * nothing marked counts too if the tracker was in use just before it (a whole day was forgotten);
+ * after a longer silence it most likely means the tracker wasn't used, so nothing is asked.
  */
 export function unmarkedPrayers(
   getDone: (day: Date) => FardKey[],
@@ -48,13 +51,13 @@ export function unmarkedPrayers(
   for (let offset = days - 1; offset >= 0; offset -= 1) {
     const day = shiftDay(prayerDay, -offset);
     const done = getDone(day);
-    if (done.length === 0) continue;
-    const windows = getPrayerWindows(day, calc);
+    const inUse = Array.from({ length: IN_USE_DAYS + 1 }, (_, back) => shiftDay(day, -back)).some(
+      (near) => getDone(near).length > 0
+    );
+    if (!inUse) continue;
     for (const prayer of FARD_KEYS) {
       if (done.includes(prayer)) continue;
-      // Isha stays valid until Fajr; the others until the next prayer (Fajr: sunrise).
-      const end = prayer === "isha" ? calc(shiftDay(day, 1)).fajr : windows[prayer];
-      if (end.getTime() > now.getTime()) continue;
+      if (!isPrayerOver(day, prayer, now, calc)) continue;
       const key = `${dayKey(day)}:${prayer}`;
       if (!skipped.has(key)) out.push({ day, prayer, key });
     }

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef } from "react";
-import { RotateCcw } from "lucide-react";
+import { Minus, RotateCcw } from "lucide-react";
 
 import { BeadScene } from "@/components/orbit/BeadScene";
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { PlaceAndDate, type Setting } from "@/components/orbit/QuietHero";
 import { useNow } from "@/hooks/orbit/useNow";
 import { useSize, useSkyAtTop, useWide } from "@/hooks/orbit/useScene";
+import { showToast } from "@/components/orbit/Toast";
 import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { beadsFor } from "@/lib/orbit/horizon";
 import { getDateInTimeZone } from "@/lib/orbit/time";
@@ -151,11 +152,8 @@ export function TasbihCounter({
           : { ...freshSession(), freePhrase: previous.freePhrase, freeTarget: previous.freeTarget };
       return { ...base, ...(typeof patch === "function" ? patch(base) : patch), day: todayStamp() };
     });
-  const setMode = (value: "after" | "free") => update({ mode: value });
   const setCount = (value: number | ((current: number) => number)) =>
     update((current) => ({ count: typeof value === "function" ? value(current.count) : value }));
-  const setFreePhrase = (value: string) => update({ freePhrase: value });
-  const setFreeTarget = (value: FreeTarget) => update({ freeTarget: value });
   const [stats, setStats] = useStoredState<TasbihStore>("orbit:tasbih", {
     day: todayStamp(),
     today: 0,
@@ -170,7 +168,32 @@ export function TasbihCounter({
   const target = current.target;
   const todayCount = stats.day === todayStamp() ? stats.today : 0;
 
-  const reset = () => update({ step: 0, count: 0 });
+  /** Starting over loses a count that may have taken a while, so it can be taken back. */
+  const startOver = (patch: Partial<TasbihSession>) => {
+    const before = session;
+    update({ count: 0, ...patch });
+    const inSequence = before.mode === "after" && before.step > 0 && before.step < AFTER_PRAYER.length;
+    if (before.count === 0 && !(inSequence && patch.step === 0)) return;
+    showToast({
+      text: t("Counter started over"),
+      actionLabel: t("Undo"),
+      onAction: () => setStored(before),
+    });
+  };
+  const reset = () => startOver({ step: 0 });
+
+  /** One tap too many: one back, also across the end of a step. */
+  const takeBack = () => {
+    if (count === 0 && (mode === "free" || step === 0)) return;
+    vibrate(8);
+    if (count > 0) setCount((value) => Math.max(0, value - 1));
+    else update({ step: step - 1, count: AFTER_PRAYER[step - 1].target - 1 });
+    setStats((s) => ({
+      ...s,
+      today: s.day === todayStamp() ? Math.max(0, s.today - 1) : s.today,
+      total: Math.max(0, s.total - 1),
+    }));
+  };
 
   const tap = () => {
     if (afterDone) {
@@ -208,7 +231,7 @@ export function TasbihCounter({
   });
   const undoRef = useRef(() => {});
   useEffect(() => {
-    undoRef.current = () => setCount((value) => Math.max(0, value - 1));
+    undoRef.current = takeBack;
   });
   useEffect(() => {
     if (!volumeCount) return;
@@ -297,8 +320,7 @@ export function TasbihCounter({
                 role="radio"
                 aria-checked={mode === value}
                 onClick={() => {
-                  setMode(value);
-                  reset();
+                  if (mode !== value) startOver({ mode: value, step: 0 });
                 }}
                 className={cn(
                   "min-h-11 rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-current",
@@ -392,7 +414,9 @@ export function TasbihCounter({
                   key={item.phrase.id}
                   ref={index === step ? showStep : undefined}
                   type="button"
-                  onClick={() => update({ step: index, count: 0 })}
+                  onClick={() => {
+                    if (index !== step) startOver({ step: index });
+                  }}
                   aria-current={index === step ? "step" : undefined}
                   className={cn(
                     chip,
@@ -414,8 +438,7 @@ export function TasbihCounter({
                   type="button"
                   aria-pressed={freePhrase === item.id}
                   onClick={() => {
-                    setFreePhrase(item.id);
-                    setCount(0);
+                    if (freePhrase !== item.id) startOver({ freePhrase: item.id });
                   }}
                   className={cn(
                     chip,
@@ -441,8 +464,8 @@ export function TasbihCounter({
                     aria-pressed={freeTarget === value}
                     aria-label={value === 0 ? t("no limit") : t("of {n}", { n: value })}
                     onClick={() => {
-                      setFreeTarget(value);
-                      setCount(0);
+                      // A new target keeps the count: you may want to go on past it.
+                      update({ freeTarget: value });
                     }}
                     className={cn(
                       "h-11 min-w-10 rounded-lg px-1.5 tabular-nums",
@@ -454,6 +477,15 @@ export function TasbihCounter({
                   </button>
                 ))
               : null}
+            <button
+              type="button"
+              onClick={takeBack}
+              disabled={count === 0 && (mode === "free" || step === 0)}
+              aria-label={t("Take back one")}
+              className={cn("grid h-11 w-11 place-items-center rounded-full active:scale-90 disabled:opacity-30", FOCUS)}
+            >
+              <Minus className="h-[1.125rem] w-[1.125rem]" />
+            </button>
             <button
               type="button"
               onClick={reset}

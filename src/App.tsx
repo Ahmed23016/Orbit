@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { LoaderCircle, MapPin, X } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications, type ActionPerformed } from "@capacitor/local-notifications";
-import { requestNotificationPermission, resetAlertActions, snoozePrayerAlert } from "@/services/prayerNotifications";
+import { cancelSnooze, requestNotificationPermission, resetAlertActions, snoozePrayerAlert } from "@/services/prayerNotifications";
 
 import "./App.css";
 
@@ -11,7 +11,12 @@ import type { PracticeSection } from "@/components/orbit/PracticeView";
 import type { ToolKey } from "@/components/orbit/Tools";
 import { TabBar, type TabKey } from "@/components/orbit/TabBar";
 import { showToast, ToastHost } from "@/components/orbit/Toast";
-import { getPrayerWindows } from "@/lib/orbit/insights";
+import { isPrayerOver, markPrayers, unmarkPrayers } from "@/lib/orbit/record";
+import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
+import type { PrayerQuality } from "@/lib/orbit/trackerStats";
+import { ExactAlarmCard, MethodCard } from "@/components/orbit/TodayNotices";
+import { useMethodHint } from "@/hooks/orbit/useMethodHint";
+import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { YEAR_NIGHT } from "@/components/orbit/YearBand";
 import { TodayView } from "@/components/orbit/TodayView";
 
@@ -37,10 +42,10 @@ import { applyNativeTheme, hideSplash, installBackButton } from "@/services/nati
 import { applyPalette, paletteFor } from "@/lib/orbit/palettes";
 import { horizonFor, skyAt } from "@/lib/orbit/horizon";
 import { useAlertSync, useLocator, useMovedPrompt } from "@/hooks/orbit/useAppServices";
-import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, t } from "@/lib/i18n";
+import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, t, tn } from "@/lib/i18n";
 import { withTimetable } from "@/lib/orbit/timetable";
 import { elevationMinutes } from "@/lib/orbit/settings";
-import { syncCountdown } from "@/services/nativeBridge";
+import { canOpenAppSettings, openAppSettings, syncCountdown } from "@/services/nativeBridge";
 
 const MAX_RECENT_LOCATIONS = 4;
 
@@ -89,6 +94,16 @@ function usePrefersDark() {
   return prefersDark;
 }
 
+/** Alerts were refused earlier: say so, with the way to still allow them. */
+function askForNotifications() {
+  showToast({
+    text: t("Allow notifications for Orbit to get this reminder."),
+    ...(canOpenAppSettings()
+      ? { actionLabel: t("Open phone settings"), onAction: () => openAppSettings("notifications") }
+      : {}),
+  });
+}
+
 const TAB_ORDER: TabKey[] = ["today", "calendar", "practice", "qibla", "settings"];
 
 export default function App() {
@@ -116,6 +131,7 @@ export default function App() {
   const [adhkarSession, setAdhkarSession] = useState<AdhkarSession | null>(null);
   const [tasbihStart, setTasbihStart] = useState<number | undefined>(undefined);
   const tracker = usePrayerTracker();
+  const [qada, setQada, qadaLoaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const prayedPlaces = usePrayedPlaces();
 
   const resolvedTheme =
@@ -229,6 +245,13 @@ export default function App() {
   });
   const moved = movedPrompt.moved;
 
+  // Methods differ by region: after moving to another one, offer the method used there.
+  const methodHint = useMethodHint({
+    enabled: isReady && settings.onboarded && !settings.prayerAdjustments.enabled && !settings.timetable,
+    timeZone: coords.timeZone,
+    method: settings.prayerMethod,
+  });
+
   // Android's ongoing countdown: follows the next prayer; checked every 30 s while the app is open.
   const countdownNow = useNow(30000);
   const countdownTarget = (() => {
@@ -276,12 +299,15 @@ export default function App() {
   const syncAlerts = useAlertSync({ isReady, calc, coords, hour12, settings });
 
   // Tapping an adhkār reminder opens the right list.
-  // Taps on alerts and their buttons; see the handler set below.
-  const alertActionRef = useRef<((event: ActionPerformed) => void) | null>(null);
+  // Taps on alerts and their buttons; handled below.
+  // A tap can start the app: it waits in the queue until the stored records are in.
+  const alertActions = useRef<ActionPerformed[]>([]);
+  const [, setAlertTaps] = useState(0);
   useEffect(() => {
-    const listener = LocalNotifications.addListener("localNotificationActionPerformed", (event) =>
-      alertActionRef.current?.(event)
-    );
+    const listener = LocalNotifications.addListener("localNotificationActionPerformed", (event) => {
+      alertActions.current.push(event);
+      setAlertTaps((n) => n + 1);
+    });
     return () => {
       void listener.then((handle) => handle.remove()).catch(() => {});
     };
@@ -305,49 +331,82 @@ export default function App() {
   const dismissAfterPrayer = useCallback(() => setAfterPrayer(null), []);
 
   /**
-   * The one way a prayer becomes "prayed". A prayer marked on its own day after its time has ended
-   * counts as late; the place is remembered for the Qibla history; a toast offers Undo; and the
-   * after-prayer tasbīḥ is offered.
+   * The one way prayers become "prayed" (the rules are in lib/orbit/record.ts). Forgetting to tap
+   * isn't praying late, so a prayer marked after its time counts as on time and the message asks
+   * whether it was late; `quality` is given when the person already said. Everything can be undone.
    */
-  const markPrayed = (day: Date, prayer: FardKey) => {
-    if (tracker.getDone(day).includes(prayer)) return;
-    tracker.mark(day, prayer);
+  const markPrayed = (day: Date, prayers: FardKey[], quality?: PrayerQuality) => {
+    const before = { record: tracker.getDay(day), qada };
+    const { record, qada: nextQada, added, returned } = markPrayers(before.record, qada, day, prayers, quality);
+    tracker.setDay(day, record);
+    if (nextQada !== qada) setQada(nextQada);
+    if (added.length === 0) return;
+
     const now = new Date();
-    const prayerDay = getPrayerDay(now, getDateInTimeZone(now, coords.timeZone), calc);
-    const isCurrentDay = dayKey(day) === dayKey(prayerDay);
-    if (isCurrentDay) {
-      // Only today's prayers are recorded where you are: ticking off past days doesn't mean you
-      // prayed them here.
-      prayedPlaces.record(coords, `${dayKey(day)}:${prayer}`);
-      if (now > getPrayerWindows(day, calc)[prayer]) tracker.setQuality(day, prayer, "late");
-      setAfterPrayer(prayer);
+    const isCurrentDay = dayKey(day) === dayKey(getPrayerDay(now, getDateInTimeZone(now, coords.timeZone), calc));
+    const running = isCurrentDay ? added.find((prayer) => !isPrayerOver(day, prayer, now, calc)) : undefined;
+    if (running) {
+      // Only a prayer marked in its own time is recorded where you are, and followed by the tasbīḥ:
+      // filling in the past doesn't mean you prayed it here or just now.
+      prayedPlaces.record(coords, `${dayKey(day)}:${running}`);
+      setAfterPrayer(running);
     }
+    for (const prayer of added) void cancelSnooze({ prayer, day: dayKey(day) });
+
+    // One answered in the check-in shows its answer there; nothing more to say.
+    if (quality && added.length === 1 && returned.length === 0) return;
+    const [first] = added;
+    const text =
+      added.length === 1
+        ? t("{prayer} marked as prayed", { prayer: prayerLabel(first, day) })
+        : tn("{n} prayer marked as prayed", "{n} prayers marked as prayed", added.length);
     showToast({
-      text: t("{prayer} marked as prayed", { prayer: prayerLabel(prayer, day) }),
+      text: returned.length > 0 ? `${text}${t(", and taken off your qaḍāʾ")}` : text,
+      choice:
+        !quality && added.length === 1 && isPrayerOver(day, first, now, calc)
+          ? { label: t("It was late"), onAction: () => tracker.setQuality(day, first, "late") }
+          : undefined,
       actionLabel: t("Undo"),
       onAction: () => {
-        tracker.toggle(day, prayer);
-        tracker.setQuality(day, prayer, "ontime");
+        tracker.setDay(day, before.record);
+        if (returned.length > 0) setQada(before.qada);
         setAfterPrayer(null);
       },
     });
   };
 
-  /** Marks or un-marks a prayer. */
-  const togglePrayer = (day: Date, prayer: FardKey) => {
-    if (!tracker.getDone(day).includes(prayer)) {
-      markPrayed(day, prayer);
-      return;
-    }
-    tracker.toggle(day, prayer);
-    tracker.setQuality(day, prayer, "ontime");
+  /** Takes marks away, with Undo (which also brings back "late" and "jamāʿah"). */
+  const unmarkPrayed = (day: Date, prayers: FardKey[], notPrayed = false) => {
+    const before = tracker.getDay(day);
+    const removed = prayers.filter((prayer) => before.done.includes(prayer));
+    // "Not prayed" is only an answer once the time is over; before that it can still be prayed.
+    const isAnswer = notPrayed && prayers.every((prayer) => isPrayerOver(day, prayer, new Date(), calc));
+    tracker.setDay(day, unmarkPrayers(before, prayers, isAnswer));
+    if (removed.length === 0) return;
     setAfterPrayer(null);
+    showToast({
+      text:
+        removed.length === 1
+          ? t("{prayer} is no longer marked", { prayer: prayerLabel(removed[0], day) })
+          : tn("{n} prayer is no longer marked", "{n} prayers are no longer marked", removed.length),
+      actionLabel: t("Undo"),
+      onAction: () => tracker.setDay(day, before),
+    });
   };
 
-  // Taps on alerts and their buttons ("Prayed ✓", "Remind in 10 min"). The listener is registered
-  // once, so it calls through a ref that always sees the current tracker.
+  const togglePrayer = (day: Date, prayer: FardKey) =>
+    tracker.getDone(day).includes(prayer) ? unmarkPrayed(day, [prayer]) : markPrayed(day, [prayer]);
+
+  // Taps on alerts and their buttons ("Prayed ✓", "Remind in 10 min"), once the records have loaded.
+  // Runs after every render on purpose: it needs this render's records, and stops at an empty queue.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    alertActionRef.current = (event) => {
+    if (!isReady || !tracker.isLoaded || !qadaLoaded) return;
+    // One a render, so each sees what the one before it wrote.
+    const event = alertActions.current.shift();
+    if (!event) return;
+    if (alertActions.current.length > 0) setAlertTaps((n) => n + 1);
+    const handle = () => {
       const extra = event.notification.extra as
         | { open?: string; session?: AdhkarSession; prayer?: FardKey; day?: string }
         | undefined;
@@ -361,14 +420,24 @@ export default function App() {
       const [year, month, date] = extra.day.split("-").map(Number);
       const day = new Date(year, month - 1, date, 12);
       if (event.actionId === "prayed") {
-        markPrayed(day, extra.prayer);
+        markPrayed(day, [extra.prayer]);
         setTab("today");
       } else if (event.actionId === "snooze") {
-        void snoozePrayerAlert(event.notification.title ?? "", event.notification.body ?? "");
+        const { prayer } = extra;
+        const sound = prayer === "fajr" ? settings.notifications.fajrSound : settings.notifications.sound;
+        void snoozePrayerAlert(
+          event.notification.title ?? "",
+          event.notification.body ?? "",
+          { prayer, day: extra.day },
+          sound
+        ).then((ok) => {
+          if (ok) showToast({ text: t("Orbit reminds you again in 10 minutes.") });
+        });
       } else {
         setTab("today");
       }
     };
+    handle();
   });
 
   // Alert button titles follow the language.
@@ -432,6 +501,23 @@ export default function App() {
     );
   }
 
+  const methodCard = methodHint.method ? (
+    <MethodCard
+      method={methodHint.method}
+      place={coords.label}
+      onUse={() => {
+        const before = settings.prayerMethod;
+        void updateSettings({ prayerMethod: methodHint.method! });
+        showToast({
+          text: t("Now using {method}", { method: t(calculationMethods[methodHint.method!].label) }),
+          actionLabel: t("Undo"),
+          onAction: () => void updateSettings({ prayerMethod: before }),
+        });
+      }}
+      onKeep={methodHint.keep}
+    />
+  ) : null;
+
   const setting = {
     calc,
     timeZone: coords.timeZone,
@@ -445,6 +531,10 @@ export default function App() {
   const trackerActions = {
     getDone: tracker.getDone,
     toggle: togglePrayer,
+    mark: markPrayed,
+    unmark: unmarkPrayed,
+    notPrayed: (day: Date, prayers: FardKey[]) => unmarkPrayed(day, prayers, true),
+    saidNo: (day: Date, prayer: FardKey) => tracker.getDay(day).n.includes(prayer),
     getQuality: tracker.getQuality,
     setQuality: tracker.setQuality,
     getSunnah: tracker.getSunnah,
@@ -455,7 +545,7 @@ export default function App() {
       turnOn: (prayer: FardKey) => {
         void (async () => {
           if ((await requestNotificationPermission()) !== "granted") {
-            showToast({ text: t("Allow notifications for Orbit to get this reminder.") });
+            askForNotifications();
             return;
           }
           void updateSettings({ notifications: { enabled: true, [prayer]: true } });
@@ -499,7 +589,7 @@ export default function App() {
           <TodayView
             look={look}
             onSkyAtTop={setSkyAtTop}
-            notice={moved !== null ? (
+            notice={<>{moved !== null ? (
           <div className="orbit-fade flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4">
             <MapPin className="h-5 w-5 shrink-0 text-o-accent" />
             <button
@@ -525,6 +615,9 @@ export default function App() {
             </button>
           </div>
             ) : null}
+            {methodCard}
+            <ExactAlarmCard needed={settings.notifications.enabled} />
+            </>}
             latitude={coords.latitude}
             longitude={coords.longitude}
             jamaah={settings.jamaah}
@@ -559,7 +652,7 @@ export default function App() {
               onToggle: (on) => {
                 void (async () => {
                   if (on && (await requestNotificationPermission()) !== "granted") {
-                    showToast({ text: t("Allow notifications for Orbit to get this reminder.") });
+                    askForNotifications();
                     return;
                   }
                   void updateSettings({ qiblaSunReminder: on });
@@ -664,6 +757,7 @@ export default function App() {
           />
         ) : (
           <SettingsView
+            locationNotice={methodCard}
             look={look}
             onSkyAtTop={setSkyAtTop}
             calc={calc}
@@ -694,6 +788,8 @@ export default function App() {
           onUpdate={(patch) => void updateSettings(patch)}
           onLocate={() => void locateMe()}
           isLocating={isLocating}
+          onPresetChange={handlePresetChange}
+          onCoordsChange={handleCoordsChange}
           locationLabel={coords.label}
           timeZone={coords.timeZone}
           locationError={locationErrorMessage}

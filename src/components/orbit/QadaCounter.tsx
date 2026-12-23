@@ -15,6 +15,71 @@ import type { HijriMethodKey } from "@/lib/orbit/types";
 
 type QadaPlanStore = { pace: number; day: string; done: number };
 
+type Numbers = Record<FardKey | "fasts" | "madeUp", string>;
+
+/**
+ * The numbers themselves, to put right. "Made up" is for a prayer you prayed; a wrong estimate or
+ * a mistake is corrected here, without counting as made up.
+ */
+function CorrectNumbers({
+  store,
+  onSave,
+  onCancel,
+}: {
+  store: QadaStore;
+  onSave: (next: Pick<QadaStore, "owed" | "fastsOwed" | "madeUp">) => void;
+  onCancel: () => void;
+}) {
+  const [numbers, setNumbers] = useState<Numbers>(() => ({
+    ...(Object.fromEntries(FARD_KEYS.map((key) => [key, String(store.owed[key] ?? 0)])) as Record<FardKey, string>),
+    fasts: String(store.fastsOwed),
+    madeUp: String(store.madeUp),
+  }));
+  const value = (key: keyof Numbers) => Number(numbers[key] || 0);
+  const fields: Array<[keyof Numbers, string]> = [
+    ...FARD_KEYS.map((key): [FardKey, string] => [key, t(PRAYER_LABELS[key])]),
+    ["fasts", t("Fasts to make up")],
+    ["madeUp", t("Prayers made up so far")],
+  ];
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave({
+          owed: Object.fromEntries(FARD_KEYS.map((key) => [key, value(key)])) as Record<FardKey, number>,
+          fastsOwed: value("fasts"),
+          madeUp: value("madeUp"),
+        });
+      }}
+    >
+      <Panel className="divide-y divide-o-line">
+        {fields.map(([key, label]) => (
+          <label key={key} className="flex min-h-14 items-center justify-between gap-4 px-4 py-2 text-base font-medium">
+            {label}
+            <input
+              value={numbers[key]}
+              onChange={(event) =>
+                setNumbers((current) => ({ ...current, [key]: event.target.value.replace(/[^0-9]/g, "").slice(0, 6) }))
+              }
+              onFocus={(event) => event.target.select()}
+              inputMode="numeric"
+              className="h-11 w-24 shrink-0 rounded-xl bg-o-surface-2 px-3 text-end text-base font-normal tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
+            />
+          </label>
+        ))}
+        <div className="flex justify-end gap-2 px-4 py-3">
+          <button type="button" onClick={onCancel} className="h-11 rounded-xl px-4 text-sm font-medium text-o-muted">
+            {t("Cancel")}
+          </button>
+          <button type="submit" className="h-11 rounded-xl bg-o-accent px-5 text-sm font-medium text-o-on-accent">
+            {t("Save")}
+          </button>
+        </div>
+      </Panel>
+    </form>
+  );
+}
+
 /** How many days a unit of missed time stands for when estimating. */
 const UNIT_DAYS = { days: 1, months: 30, years: 365 } as const;
 type Unit = keyof typeof UNIT_DAYS;
@@ -25,12 +90,19 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
   const [plan, setPlan] = useStoredState<QadaPlanStore>("orbit:qada-plan", { pace: 5, day: "", done: 0 });
   const doneToday = plan.day === todayStamp() ? plan.done : 0;
   const [amount, setAmount] = useState("");
+  const [correcting, setCorrecting] = useState(false);
   const [unit, setUnit] = useState<Unit>("days");
   const totalOwed = FARD_KEYS.reduce((sum, key) => sum + (store.owed[key] ?? 0), 0);
 
   const addMissed = (key: FardKey) => {
     vibrate(8);
+    const before = store;
     setStore((current) => ({ ...current, owed: { ...current.owed, [key]: (current.owed[key] ?? 0) + 1 } }));
+    showToast({
+      text: tn("{n} prayer added to qaḍāʾ", "{n} prayers added to qaḍāʾ", 1),
+      actionLabel: t("Undo"),
+      onAction: () => setStore(before),
+    });
   };
 
   /** One made up: counts down, counts toward today's plan, and can be undone. */
@@ -59,9 +131,11 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
       fastsOwed: Math.max(0, current.fastsOwed + delta),
       fastsMadeUp: current.fastsMadeUp + (delta < 0 ? 1 : 0),
     }));
-    if (delta < 0) {
-      showToast({ text: t("One fast made up. May Allah accept it."), actionLabel: t("Undo"), onAction: () => setStore(before) });
-    }
+    showToast({
+      text: delta < 0 ? t("One fast made up. May Allah accept it.") : tn("{n} fast added to make up", "{n} fasts added to make up", 1),
+      actionLabel: t("Undo"),
+      onAction: () => setStore(before),
+    });
   };
 
   const addAmount = () => {
@@ -134,6 +208,19 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
         </Panel>
       ) : null}
 
+      {correcting ? (
+        <CorrectNumbers
+          store={store}
+          onCancel={() => setCorrecting(false)}
+          onSave={(next) => {
+            const before = store;
+            setStore((current) => ({ ...current, ...next }));
+            setCorrecting(false);
+            showToast({ text: t("Numbers corrected"), actionLabel: t("Undo"), onAction: () => setStore(before) });
+          }}
+        />
+      ) : (
+        <>
       <Panel className="divide-y divide-o-line">
         {FARD_KEYS.map((key) => {
           const owed = store.owed[key] ?? 0;
@@ -198,6 +285,16 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
           {t("Made up")}
         </button>
       </Panel>
+
+      <button
+        type="button"
+        onClick={() => setCorrecting(true)}
+        className="min-h-11 justify-self-start rounded-lg px-1 text-[0.9375rem] font-medium text-o-accent outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
+      >
+        {t("Correct the numbers")}
+      </button>
+        </>
+      )}
 
       <Panel className="p-4">
         <div className="text-base font-medium">{t("Add missed time")}</div>

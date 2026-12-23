@@ -35,11 +35,11 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "A new look: every screen opens with a live horizon that follows the sun and moon.",
-  "Choose your horizon in Settings → Appearance: clear sky, sea, dunes, mountains or plain.",
-  "Your prayers: tap the week on Today to see and correct your days.",
-  "On a computer, Orbit now uses the whole screen.",
-]
+  "Forgot to mark a prayer? Today asks how you prayed it and waits for your answer, also after Isha.",
+  "Marking a prayer later no longer makes it late, and Isha is on time until Fajr.",
+  "Every change can be undone, and qaḍāʾ numbers can be corrected.",
+  "Orbit tells you when a new place uses another calculation method.",
+];
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */
 export function WhatsNew({ version, show }: { version: string; show: boolean }) {

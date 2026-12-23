@@ -37,6 +37,12 @@ import { useBackHandler } from "@/services/native";
 export type TrackerActions = {
   getDone: (day: Date) => FardKey[];
   toggle: (day: Date, prayer: FardKey) => void;
+  /** Marks several at once, with one Undo. `quality` is the person's own answer, when they gave one. */
+  mark: (day: Date, prayers: FardKey[], quality?: PrayerQuality) => void;
+  unmark: (day: Date, prayers: FardKey[]) => void;
+  /** "Not prayed" as an answer: it isn't asked about again. */
+  notPrayed: (day: Date, prayers: FardKey[]) => void;
+  saidNo: (day: Date, prayer: FardKey) => boolean;
   getQuality: (day: Date, prayer: FardKey) => PrayerQuality;
   setQuality: (day: Date, prayer: FardKey, quality: PrayerQuality) => void;
   getSunnah: (day: Date) => SunnahKey[];
@@ -167,7 +173,7 @@ export function PrayersView({
 
   const [qada, setQada] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const owed = FARD_KEYS.reduce((sum, key) => sum + (qada.owed[key] ?? 0), 0);
-  // Prayers left unmarked on days the tracker was used: prayed and not ticked, or missed.
+  // Prayers left unmarked while the tracker was in use: prayed and not ticked, or missed.
   const missed = unmarkedPrayers(getDone, prayerDay, now, calc, qada.fromTracker);
 
   // Marking the whole day leaves out prayers whose time hasn't come.
@@ -310,8 +316,9 @@ export function PrayersView({
               <button
                 type="button"
                 onClick={() => {
-                  if (focus) tracker.toggle(selected, focus);
-                  else for (const key of markable) if (allDone || !done.includes(key)) tracker.toggle(selected, key);
+                  if (focus) tracker.notPrayed(selected, [focus]);
+                  else if (allDone) tracker.unmark(selected, markable);
+                  else tracker.mark(selected, markable);
                   setPicked({ day: selected, prayer: null });
                 }}
                 className={cn(

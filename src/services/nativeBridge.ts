@@ -16,6 +16,9 @@ import { logError } from "@/services/errorLog";
 import { formatDay, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 
+/** Orbit's page in the phone's settings, or its notifications there. */
+export type SettingsScreen = "app" | "notifications";
+
 /** Implemented natively in android/app/src/main/java/com/orbit/prayertimes/OrbitNativePlugin.java */
 type OrbitNativePlugin = {
   updateWidget(options: { data: string }): Promise<void>;
@@ -28,6 +31,7 @@ type OrbitNativePlugin = {
   setBarColors(options: { top: string; bottom: string }): Promise<void>;
   setVolumeKeys(options: { enabled: boolean }): Promise<void>;
   openWallpaperPicker(): Promise<void>;
+  openAppSettings(options: { screen: SettingsScreen }): Promise<void>;
   addListener(event: "volumeKey", handler: (data: { direction: "up" | "down" }) => void): Promise<PluginListenerHandle>;
 };
 
@@ -233,4 +237,19 @@ export async function openSkyWallpaper() {
 /** Android: colours the strips behind the status and navigation bars, where the page doesn't reach them. */
 export function setBarColors(top: string, bottom: string) {
   void OrbitNative.setBarColors({ top, bottom }).catch(() => {});
+}
+
+/** Phones only: a browser has no settings page of its own for Orbit. */
+export function canOpenAppSettings() {
+  return Capacitor.isNativePlatform();
+}
+
+/** Opens Orbit in the phone's settings, to allow what was refused before. */
+export function openAppSettings(screen: SettingsScreen = "app") {
+  if (Capacitor.getPlatform() === "ios") {
+    // Capacitor hands addresses outside the app to iOS, which opens Settings → Orbit for this one.
+    window.location.href = "app-settings:";
+    return;
+  }
+  void OrbitNative.openAppSettings({ screen }).catch((error) => logError("app settings", error));
 }

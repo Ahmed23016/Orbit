@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronRight, LoaderCircle, MapPin, RefreshCw } from "lucide-react";
 
+import { CheckIn } from "@/components/orbit/CheckIn";
 import { DayBanners } from "@/components/orbit/DayBanners";
 import { DayInsights } from "@/components/orbit/DayInsights";
 import { DayPrayers } from "@/components/orbit/DayPrayers";
@@ -181,18 +182,6 @@ export function TodayView({
     return { until: t("until {time}", { time: clock(windows[key]) }) };
   })();
 
-  // The previous prayer, if its time has passed unmarked: a gentle "did you pray it?".
-  const previousUnmarked = (() => {
-    if (!tracker.enabled) return null;
-    const order = FARD_KEYS;
-    const index = current.key === "sunrise" ? 1 : order.indexOf(current.key as FardKey);
-    const previous = index > 0 ? order[index - 1] : "isha";
-    const onDay = index > 0 ? prayerDay : shiftDay(prayerDay, -1);
-    if (tracker.getDone(onDay).includes(previous)) return null;
-    // Only when the tracker is in use that day (something marked), so it never nags new users.
-    if (tracker.getDone(onDay).length === 0 && tracker.getDone(shiftDay(onDay, -1)).length === 0) return null;
-    return { prayer: previous, day: onDay };
-  })();
   const [skyOpen, setSkyOpen] = useState(false);
   const [pull, setPull] = useState(0);
   const pullStart = useRef<number | null>(null);
@@ -408,19 +397,15 @@ export function TodayView({
           ) : null}
         </div>
 
-        {previousUnmarked && !afterPrayer ? (
-          <div className="orbit-fade -mt-1 flex items-center gap-3 rounded-2xl border border-o-line bg-o-surface px-4 py-2.5">
-            <span className="min-w-0 flex-1 text-sm text-o-muted">
-              {t("Did you pray {prayer}?", { prayer: prayerLabel(previousUnmarked.prayer, previousUnmarked.day) })}
-            </span>
-            <button
-              type="button"
-              onClick={() => tracker.toggle(previousUnmarked.day, previousUnmarked.prayer)}
-              className="h-8 shrink-0 rounded-full bg-o-accent-soft px-3 text-xs font-semibold text-o-accent transition active:scale-95"
-            >
-              {t("Mark prayed")}
-            </button>
-          </div>
+        {tracker.enabled ? (
+          <CheckIn
+            tracker={tracker}
+            now={now}
+            today={today}
+            prayerDay={prayerDay}
+            calc={calc}
+            evening={current.key === "isha"}
+          />
         ) : null}
 
         {afterPrayer ? (

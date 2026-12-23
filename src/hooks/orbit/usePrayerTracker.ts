@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Preferences } from "@capacitor/preferences";
 
 import { useStoredState } from "@/hooks/orbit/useStoredState";
+import type { DayRecord } from "@/lib/orbit/record";
 import { dayKey, type FardKey } from "@/lib/orbit/schedule";
 import type { PrayerQuality, SunnahKey, TrackerDetail } from "@/lib/orbit/trackerStats";
 import { logError } from "@/services/errorLog";
@@ -52,23 +53,11 @@ export function usePrayerTracker() {
     void Preferences.set({ key: STORAGE_KEY, value: JSON.stringify(prune(log)) }).catch((error) => logError("tracker write", error));
   }, [log, isLoaded]);
 
-  const toggle = useCallback((day: Date, prayer: FardKey) => {
-    const key = dayKey(day);
-
-    setLog((current) => {
-      const done = current[key] ?? [];
-      return {
-        ...current,
-        [key]: done.includes(prayer) ? done.filter((item) => item !== prayer) : [...done, prayer],
-      };
-    });
-  }, []);
-
   const getDone = useCallback((day: Date) => log[dayKey(day)] ?? [], [log]);
 
   // How each prayer was prayed, and the sunnah prayers, kept beside the log (added in 1.2) so the
   // log's format and older backups stay as they were.
-  const [detail, setDetail] = useStoredState<TrackerDetail>("orbit:tracker-detail", {});
+  const [detail, setDetail, detailLoaded] = useStoredState<TrackerDetail>("orbit:tracker-detail", {});
 
   const getQuality = useCallback(
     (day: Date, prayer: FardKey): PrayerQuality => detail[dayKey(day)]?.q?.[prayer] ?? "ontime",
@@ -106,14 +95,24 @@ export function usePrayerTracker() {
     [setDetail]
   );
 
-  /** Marks a prayer as prayed (never un-marks); used by the alert's "Prayed" button. */
-  const mark = useCallback((day: Date, prayer: FardKey) => {
-    const key = dayKey(day);
-    setLog((current) => {
-      const done = current[key] ?? [];
-      return done.includes(prayer) ? current : { ...current, [key]: [...done, prayer] };
-    });
-  }, []);
+  const getDay = useCallback(
+    (day: Date): DayRecord => {
+      const entry = detail[dayKey(day)];
+      return { done: log[dayKey(day)] ?? [], q: entry?.q ?? {}, n: entry?.n ?? [] };
+    },
+    [log, detail]
+  );
 
-  return { getDone, toggle, mark, getQuality, setQuality, getSunnah, toggleSunnah };
+  /** Writes a day's record (see lib/orbit/record.ts); its sunnah prayers stay as they are. */
+  const setDay = useCallback(
+    (day: Date, record: DayRecord) => {
+      const key = dayKey(day);
+      setLog((current) => ({ ...current, [key]: record.done }));
+      setDetail((current) => ({ ...current, [key]: { ...current[key], q: record.q, n: record.n } }));
+    },
+    [setDetail]
+  );
+
+  /** Nothing may be written before the stored log is in, or loading would overwrite it. */
+  return { isLoaded: isLoaded && detailLoaded, getDone, getDay, setDay, getQuality, setQuality, getSunnah, toggleSunnah };
 }

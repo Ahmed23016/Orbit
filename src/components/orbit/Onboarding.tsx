@@ -6,15 +6,20 @@ import { Bell, Check, ChevronRight, Compass, LoaderCircle, MapPin, MoonStar } fr
 import { NativeSelect, Segmented } from "@/components/orbit/primitives";
 import { calculationMethods, locationPresets, recommendMethod } from "@/lib/orbit/constants";
 import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
-import type { MethodKey, PresetKey } from "@/lib/orbit/types";
+import type { LocationPreset, MethodKey, PresetKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
-import { requestNotificationPermission } from "@/services/prayerNotifications";
+import { CitySearch } from "@/components/orbit/CitySearch";
+import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
+import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
+import { getExactAlarmState, requestNotificationPermission } from "@/services/prayerNotifications";
 import { t } from "@/lib/i18n";
 
 type OnboardingProps = {
   settings: AppSettings;
   onUpdate: (patch: SettingsPatch) => void;
   onLocate: () => void;
+  onPresetChange: (key: PresetKey) => void;
+  onCoordsChange: (location: LocationPreset) => void;
   isLocating: boolean;
   locationLabel: string;
   timeZone: string;
@@ -28,6 +33,8 @@ export function Onboarding({
   settings,
   onUpdate,
   onLocate,
+  onPresetChange,
+  onCoordsChange,
   isLocating,
   locationLabel,
   timeZone,
@@ -35,25 +42,49 @@ export function Onboarding({
 }: OnboardingProps) {
   const [step, setStep] = useState(0);
   const [alertsMessage, setAlertsMessage] = useState("");
+  const [alertsDenied, setAlertsDenied] = useState(false);
   // Each step announces itself: focus its heading so screen readers read the new question.
   useEffect(() => {
     document.querySelector<HTMLElement>("[data-step-heading]")?.focus();
   }, [step]);
   const recommended = recommendMethod(timeZone);
+  // The times are only right for the right place, so it is never filled in silently: a place found
+  // or searched is "custom", a listed city counts once it is tapped.
+  const [cityPicked, setCityPicked] = useState(false);
+  const placeChosen = cityPicked || settings.selectedLocation === "custom";
+  // The method follows the place until someone picks their own.
+  const [methodPicked, setMethodPicked] = useState(false);
+  const followPlace = () => {
+    if (!methodPicked && settings.prayerMethod !== recommended) onUpdate({ prayerMethod: recommended });
+  };
+  const [alertsOn, setAlertsOn] = useState(false);
+  const { mayBeLate, allow } = useExactAlarm(alertsOn);
   const finish = () => {
     // Nothing is "new" to someone who just installed: mark this version's "What's new" as seen.
     void Preferences.set({ key: "orbit:seen-version", value: JSON.stringify(__APP_VERSION__) }).catch(() => {});
     onUpdate({ onboarded: true });
   };
-  const next = () => (step < STEPS - 1 ? setStep(step + 1) : finish());
+  const next = () => {
+    if (step === 1) followPlace();
+    if (step < STEPS - 1) setStep(step + 1);
+    else finish();
+  };
+  const skip = () => {
+    if (step === 1) followPlace();
+    finish();
+  };
 
   const enableAlerts = async () => {
     setAlertsMessage("");
+    setAlertsDenied(false);
     const permission = await requestNotificationPermission();
     if (permission === "granted") {
       onUpdate({ notifications: { enabled: true } });
-      finish();
+      // Android may still hold alerts back by minutes: offer the switch for that before leaving.
+      if ((await getExactAlarmState()) === "denied") setAlertsOn(true);
+      else finish();
     } else {
+      setAlertsDenied(permission !== "unsupported");
       setAlertsMessage(
         permission === "unsupported"
           ? "Alerts aren't supported here. You can still use everything else."
@@ -73,8 +104,8 @@ export function Onboarding({
             />
           ))}
         </div>
-        {step > 0 ? (
-          <button type="button" onClick={finish} className="text-sm text-o-muted">
+        {step > 1 || (step === 1 && placeChosen) ? (
+          <button type="button" onClick={skip} className="text-sm text-o-muted">
             {t("Skip")}
           </button>
         ) : null}
@@ -154,17 +185,25 @@ export function Onboarding({
               {isLocating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Compass className="h-4 w-4" />}
               {t("Use my location")}
             </button>
-            {locationError ? <p className="mt-2 text-xs text-o-danger">{locationError}</p> : null}
+            {locationError ? <p className="mt-2 text-sm text-o-danger">{locationError}</p> : null}
+            {locationError === t("Location permission was denied.") ? (
+              <OpenSettingsButton className="mt-2 self-start" />
+            ) : null}
             <div className="mt-6 text-xs tracking-[0.12em] text-o-faint uppercase">{t("Or pick a city")}</div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="mt-2 grid gap-2">
+            <CitySearch onPick={onCoordsChange}>
+            <div className="grid grid-cols-2 gap-2">
               {(Object.keys(locationPresets) as PresetKey[]).map((key) => (
                 <button
                   key={key}
                   type="button"
-                  onClick={() => onUpdate({ selectedLocation: key })}
+                  onClick={() => {
+                    setCityPicked(true);
+                    onPresetChange(key);
+                  }}
                   className={cn(
                     "h-11 rounded-2xl border text-sm transition",
-                    settings.selectedLocation === key
+                    placeChosen && settings.selectedLocation === key
                       ? "border-o-accent bg-o-accent-soft font-medium text-o-accent"
                       : "border-o-line bg-o-surface"
                   )}
@@ -173,8 +212,16 @@ export function Onboarding({
                 </button>
               ))}
             </div>
-            <p className="mt-4 text-sm text-o-muted">
-              {t("Now set to")}{" "}<span className="font-medium text-o-text">{locationLabel}</span>
+            </CitySearch>
+            </div>
+            <p className="mt-4 text-sm text-o-muted" role="status">
+              {placeChosen ? (
+                <>
+                  {t("Now set to")} <span className="font-medium text-o-text">{t(locationLabel)}</span>
+                </>
+              ) : (
+                t("Choose your place to continue. You can change it later in Settings.")
+              )}
             </p>
           </>
         ) : null}
@@ -191,7 +238,10 @@ export function Onboarding({
                 className="max-w-none"
                 label={t("Calculation method")}
                 value={settings.prayerMethod}
-                onChange={(value) => onUpdate({ prayerMethod: value as MethodKey })}
+                onChange={(value) => {
+                  setMethodPicked(true);
+                  onUpdate({ prayerMethod: value as MethodKey });
+                }}
                 options={(Object.keys(calculationMethods) as MethodKey[]).map((key) => ({
                   value: key,
                   label: `${t(calculationMethods[key].label)}${key === recommended ? t(" (recommended)") : ""}`,
@@ -232,7 +282,19 @@ export function Onboarding({
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted">
               {t("Orbit schedules alerts on your phone, so they arrive even when the app is closed. You can choose the sound, which prayers, and a reminder before each one in Settings.")}
             </p>
-            {alertsMessage ? <p className="mt-4 text-sm text-o-muted">{alertsMessage}</p> : null}
+            {alertsMessage ? <p className="mt-4 text-sm text-o-muted">{t(alertsMessage)}</p> : null}
+            {alertsDenied ? <OpenSettingsButton screen="notifications" className="mt-3 self-start" /> : null}
+            {alertsOn ? (
+              <p className="mt-4 flex items-start gap-2 text-sm leading-relaxed" role="status">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-o-accent" strokeWidth={3} />
+                <span>
+                  {t("Alerts are on.")}{" "}
+                  {mayBeLate
+                    ? t("Android may delay alerts by a few minutes. Turn on “Alarms & reminders” for Orbit.")
+                    : null}
+                </span>
+              </p>
+            ) : null}
           </>
         ) : null}
       </div>
@@ -242,11 +304,11 @@ export function Onboarding({
           <>
             <button
               type="button"
-              onClick={() => void enableAlerts()}
+              onClick={() => (!alertsOn ? void enableAlerts() : mayBeLate ? allow() : finish())}
               className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-o-accent text-[0.9375rem] font-medium text-o-on-accent transition active:scale-[0.98]"
             >
               <Bell className="h-4 w-4" />
-              {t("Turn on alerts")}
+              {!alertsOn ? t("Turn on alerts") : mayBeLate ? t("Allow on-time alerts") : t("Done")}
             </button>
             <button type="button" onClick={finish} className="h-11 text-sm font-medium text-o-muted">
               {t("Not now")}
@@ -256,7 +318,8 @@ export function Onboarding({
           <button
             type="button"
             onClick={next}
-            className="flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-o-accent text-[0.9375rem] font-medium text-o-on-accent transition active:scale-[0.98]"
+            disabled={step === 1 && (!placeChosen || isLocating)}
+            className="flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-o-accent text-[0.9375rem] font-medium text-o-on-accent transition active:scale-[0.98] disabled:opacity-40"
           >
             {step === 0 ? t("Get started") : t("Continue")}
             <ChevronRight className="h-4 w-4" />

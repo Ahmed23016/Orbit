@@ -5,6 +5,7 @@ import { Preferences } from "@capacitor/preferences";
 
 import {
   FARD_KEYS,
+  type FardKey,
   dayKey,
   isValidTime,
   prayerLabel,
@@ -142,20 +143,52 @@ export function resetAlertActions() {
   actionsRegistered = false;
 }
 
-/** The "Remind in 10 min" action: one more alert for the same prayer. */
-export async function snoozePrayerAlert(title: string, body: string) {
-  await LocalNotifications.schedule({
-    notifications: [
-      {
-        id: SNOOZE_ID,
-        title,
-        body,
-        schedule: { at: new Date(Date.now() + 10 * 60000), allowWhileIdle: true },
-        channelId: channelId("chime"),
-        actionTypeId: PRAYER_ACTION_TYPE,
-      },
-    ],
-  }).catch((error) => logError("snooze", error));
+type PrayerSlot = { prayer: FardKey; day: string };
+
+/**
+ * The "Remind in 10 min" action: one more alert for the same prayer. It keeps what the first alert
+ * knew (which prayer, which day), so its own buttons work too.
+ */
+export async function snoozePrayerAlert(title: string, body: string, slot: PrayerSlot, sound: AlertSound) {
+  try {
+    await ensureChannels();
+    await registerActions();
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: SNOOZE_ID,
+          title,
+          body,
+          schedule: { at: new Date(Date.now() + 10 * 60000), allowWhileIdle: true },
+          channelId: channelId(sound),
+          sound: ALERT_SOUNDS[sound].file ?? undefined,
+          actionTypeId: PRAYER_ACTION_TYPE,
+          extra: slot,
+          // As for the other alerts: asking for exact without the permission opens the settings.
+          isExactNotification: (await getExactAlarmState()) !== "denied",
+        },
+      ],
+    });
+    return true;
+  } catch (error) {
+    logError("snooze", error);
+    return false;
+  }
+}
+
+/** The prayer was marked before its "Remind in 10 min" came: no need to remind any more. */
+export async function cancelSnooze(slot: PrayerSlot) {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    const { notifications } = await LocalNotifications.getPending();
+    const pending = notifications.find((item) => item.id === SNOOZE_ID);
+    const extra = pending?.extra as Partial<PrayerSlot> | undefined;
+    if (extra?.prayer === slot.prayer && extra.day === slot.day) {
+      await LocalNotifications.cancel({ notifications: [{ id: SNOOZE_ID }] });
+    }
+  } catch (error) {
+    logError("snooze cancel", error);
+  }
 }
 
 async function ensureChannels() {
@@ -233,10 +266,11 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   }
 }
 
-async function cancelOurs() {
+/** `keepSnooze`: a "Remind in 10 min" someone just asked for survives a refresh of the schedule. */
+async function cancelOurs(keepSnooze: boolean) {
   const { notifications } = await LocalNotifications.getPending();
   // 7000–7999: scheduled by the app; 8000–8999: topped up by the background runner.
-  const ours = notifications.filter((item) => item.id >= ID_BASE && item.id < ID_BASE + 2000);
+  const ours = notifications.filter((item) => item.id >= ID_BASE && item.id < ID_BASE + 2000 && !(keepSnooze && item.id === SNOOZE_ID));
 
   if (ours.length > 0) {
     await LocalNotifications.cancel({ notifications: ours.map(({ id }) => ({ id })) });
@@ -321,7 +355,7 @@ export async function syncPrayerNotifications({
       return;
     }
 
-    await cancelOurs();
+    await cancelOurs(settings.enabled);
     await ensureChannels();
     await registerActions();
 

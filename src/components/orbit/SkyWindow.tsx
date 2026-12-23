@@ -1,3 +1,4 @@
+import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Camera, CameraOff, Compass, Moon, Smartphone, Sun } from "lucide-react";
 
@@ -659,6 +660,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
           </div>
         ) : null}
         {cameraError ? <p className="text-xs text-o-danger">{cameraError}</p> : null}
+        {cameraError ? <OpenSettingsButton className="mt-2" /> : null}
         {camera ? (
           <p className="text-xs text-o-muted">
             {tr("Hold your phone upright and turn until the gold beam is centred. The rings mark where the real sun and moon are; if they line up with the sky, your compass is accurate.")}

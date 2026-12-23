@@ -17,8 +17,8 @@ export const SUNNAH_LABELS: Record<SunnahKey, string> = {
   duha: "Ḍuḥā",
 };
 
-/** Per-day extras: `q` holds non-default qualities, `s` the sunnah prayers prayed. */
-export type TrackerDetail = Record<string, { q?: Partial<Record<FardKey, PrayerQuality>>; s?: SunnahKey[] }>;
+/** Per-day extras: `q` holds non-default qualities, `s` the sunnah prayers prayed, `n` those answered "not prayed". */
+export type TrackerDetail = Record<string, { q?: Partial<Record<FardKey, PrayerQuality>>; s?: SunnahKey[]; n?: FardKey[] }>;
 
 export type TrackerStats = {
   /** Days in a row with all five prayers, ending today (or yesterday while today is still open). */
