@@ -1,6 +1,7 @@
 // Logic checks for Orbit's prayer, calendar and astronomy code. Run with:
 //   npm test
-import { placeArcLabel } from "../src/lib/orbit/sky";
+import { contrastRatio } from "../src/lib/orbit/palettes";
+import { getDayCurve, getLand, landHeightAt, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
 import { createPrayerCalculator, dayKey, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
 import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "../src/lib/orbit/time";
 import { getUpcomingEvents } from "../src/lib/orbit/events";
@@ -717,28 +718,62 @@ for (const [name, lat, lng, bearing, km] of [
   );
 }
 
-// The Today card: the sun or moon never sits on a prayer's name, wherever it is on the arc.
+// Today's horizon: readable at every minute, and the sun's path agrees with the times.
 {
-  const at = (t: number) => ({ x: 160 - 136 * Math.cos(Math.PI * t), y: 96 - 78 * Math.sin(Math.PI * t) });
-  let hits = 0;
-  let outside = 0;
-  for (const name of ["Isha", "Fajr", "Dhuhr", "Maghrib", "العشاء"]) {
-    for (let m = 0.04; m <= 0.96; m += 0.01) {
-      for (let b = 0; b <= 1; b += 0.005) {
-        const body = at(b);
-        const label = placeArcLabel(at(m), name, body);
-        const half = name.length * 2.6;
-        const dx = Math.max(0, Math.abs(body.x - label.x) - half);
-        const dy = Math.max(0, label.y - 7 - body.y, body.y - (label.y + 2));
-        if (Math.hypot(dx, dy) < 7) hits += 1;
-        if (label.x - half < 0 || label.x + half > 320 || label.y < 7) outside += 1;
+  const day = (month: number, date: number) => new Date(2026, month - 1, date, 12);
+  const places: Array<[string, number, number]> = [["Amsterdam", 52.37, 4.9], ["Makkah", 21.42, 39.83], ["Cape Town", -33.92, 18.42], ["Oslo", 59.91, 10.75]];
+  const dates = [day(3, 20), day(6, 21), day(9, 22), day(12, 23)];
+  let heading = 21;
+  let label = 21;
+  let offHorizon = 0;
+  let offScreen = 0;
+  let notMirrored = 0;
+  let jump = 0;
+  for (const [, latitude, longitude] of places) {
+    const calc = createPrayerCalculator(latitude, longitude, "mwl", "shafi");
+    for (const date of dates) {
+      const times = calc(date);
+      const box = { width: 375, horizon: 420, up: 142, down: 36 };
+      let last: string[] | null = null;
+      for (let minute = 0; minute < 1440; minute += 5) {
+        const now = new Date(times.dhuhr.getTime() + (minute - 720) * 60000);
+        const { colors } = skyAt(now, times);
+        for (let y = 0; y <= 0.46; y += 0.02) heading = Math.min(heading, contrastRatio("#ffffff", skyColorAt(colors, y)));
+        for (let y = 0.4; y <= 1; y += 0.02) {
+          const background = skyColorAt(colors, y);
+          label = Math.min(label, contrastRatio(inkOn(background), background));
+        }
+        const channel = (hex: string, index: number) => parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16);
+        if (last) colors.forEach((color, at) => [0, 1, 2].forEach((c) => (jump = Math.max(jump, Math.abs(channel(color, c) - channel(last![at], c))))));
+        last = colors;
+        const curve = getDayCurve(now, times, box);
+        const mirrored = getDayCurve(now, times, { ...box, rtl: true });
+        if (!curve || !mirrored) { offScreen += 1; continue; }
+        for (const edge of [times.sunrise, times.maghrib]) if (Math.abs(curve.y(edge.getTime()) - box.horizon) > 0.01) offHorizon += 1;
+        const x = curve.x(now.getTime());
+        if (x < 5 || x > 370) offScreen += 1;
+        if (Math.abs(x + mirrored.x(now.getTime()) - 375) > 0.01) notMirrored += 1;
       }
     }
   }
-  check("arc labels: never under the sun or moon", hits === 0, `${hits}`);
-  check("arc labels: always inside the card", outside === 0, `${outside}`);
-  const dot = at(0.5);
-  check("arc labels: under the dot when nothing is near", placeArcLabel(dot, "Dhuhr", at(0.1)).y === dot.y + 14);
+  check("horizon: the prayer's name is readable on every sky", heading >= 4.5, heading.toFixed(2));
+  check("horizon: labels are readable at every height", label >= 4.4, label.toFixed(2));
+  check("horizon: the path crosses the horizon at sunrise and Maghrib", offHorizon === 0, `${offHorizon}`);
+  check("horizon: now is always on screen", offScreen === 0, `${offScreen}`);
+  check("horizon: Arabic mirrors the path", notMirrored === 0, `${notMirrored}`);
+  check("horizon: the sky never jumps in colour", jump <= 24, `${jump}`);
+  const amsterdam = createPrayerCalculator(52.37, 4.9, "mwl", "shafi")(day(12, 23));
+  check("horizon: no path when the sun doesn't rise", getDayCurve(new Date(), { ...amsterdam, sunrise: new Date(NaN) }, { width: 375, horizon: 420, up: 142, down: 36 }) === null);
+  check("horizon: an unknown saved style falls back to Clear", horizonFor("city") === "clear" && horizonFor(undefined) === "clear");
+  check("horizon: settings from before it existed get the first style", normalizeSettings({ palette: "sage" }).horizon === "clear");
+  // The land in front must be tall enough to sit behind Maghrib's name, and the same every time.
+  for (const { key } of HORIZONS) {
+    const land = getLand(key, 375, 420);
+    const ok = land.every((layer) => !/NaN/.test(layer.path + (layer.shade ?? "")) && layer.top < 142) && JSON.stringify(land) === JSON.stringify(getLand(key, 375, 420));
+    check(`horizon: ${key} land is well formed`, ok);
+    if (land.length) check(`horizon: ${key} covers Maghrib's name`, land[land.length - 1].edge.every(([, height]) => height > 14), "front");
+    check(`horizon: ${key} land height`, land.length ? Math.abs(Math.max(...Array.from({ length: 376 }, (_, x) => landHeightAt(land, x))) - Math.max(...land.map((l) => l.top))) < 1.5 : landHeightAt(land, 100) === 0);
+  }
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

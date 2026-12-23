@@ -198,7 +198,7 @@ export function DayInsights({
             />
             {nextEvent ? (
               <InfoRow
-                label={nextEvent.name}
+                label={t(nextEvent.name)}
                 hint={`${nextEvent.hijri.day} ${nextEvent.hijri.monthName}`}
                 value={formatDaysAway(nextEvent.daysAway)}
               />

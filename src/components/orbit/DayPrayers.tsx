@@ -1,0 +1,79 @@
+import { Check } from "lucide-react";
+
+import { t } from "@/lib/i18n";
+import { PRAYER_KEYS, prayerLabel, type FardKey, type PrayerKey } from "@/lib/orbit/schedule";
+import { formatClock } from "@/lib/orbit/time";
+import type { PrayerSet } from "@/lib/orbit/types";
+import { cn } from "@/lib/utils";
+
+type DayPrayersProps = {
+  times: PrayerSet;
+  day: Date;
+  timeZone: string;
+  hour12: boolean;
+  next: PrayerKey;
+  /** When set, prayers before this moment are dimmed and can be marked as prayed. */
+  now?: Date;
+  /** Congregation times, shown under the adhan time. */
+  jamaah?: Partial<Record<PrayerKey, Date | null>>;
+  onSelect: (key: PrayerKey) => void;
+  /** Leave out to hide the ticks. */
+  prayed?: { done: FardKey[]; onToggle: (key: FardKey) => void };
+};
+
+/** The day's times as a quiet list: tap a name for its details, tap the circle to mark it prayed. */
+export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, onSelect, prayed }: DayPrayersProps) {
+  return (
+    <ul>
+      {PRAYER_KEYS.map((key) => {
+        const isNext = key === next;
+        const started = now ? times[key].getTime() <= now.getTime() : false;
+        const name = prayerLabel(key, day);
+        const done = key !== "sunrise" && prayed?.done.includes(key) === true;
+
+        return (
+          <li key={key} aria-current={isNext ? "time" : undefined} className="flex items-center">
+            <button
+              type="button"
+              onClick={() => onSelect(key)}
+              aria-label={`${t("{prayer} details", { prayer: name })}, ${formatClock(times[key], timeZone, hour12)}`}
+              className={cn(
+                "flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg text-start text-[1.0625rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70",
+                isNext ? "text-o-accent" : started || key === "sunrise" ? "text-o-muted" : "text-o-text",
+              )}
+            >
+              <span className="truncate">{name}</span>
+              <span className="text-end tabular-nums">
+                {formatClock(times[key], timeZone, hour12)}
+                {jamaah?.[key] ? (
+                  <span className="block text-xs font-normal text-o-faint">
+                    {t("Jamāʿah")} {formatClock(jamaah[key]!, timeZone, hour12)}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+            {prayed ? (
+              key !== "sunrise" && started ? (
+                <button
+                  type="button"
+                  aria-pressed={done}
+                  aria-label={t("{prayer} prayed", { prayer: name })}
+                  onClick={() => prayed.onToggle(key)}
+                  className="-me-3 grid h-12 w-12 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:scale-90"
+                >
+                  {done ? (
+                    <Check className="orbit-pop h-[1.125rem] w-[1.125rem] text-o-accent" strokeWidth={2.2} />
+                  ) : (
+                    <span className="h-4 w-4 rounded-full border-[1.5px] border-o-faint" />
+                  )}
+                </button>
+              ) : (
+                <span className="-me-3 h-12 w-12 shrink-0" />
+              )
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

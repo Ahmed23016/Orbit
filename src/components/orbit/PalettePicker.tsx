@@ -66,7 +66,7 @@ export function PalettePicker({
   return (
     <div className="px-4 py-3">
       <div className="text-sm">{t("Colours")}</div>
-      <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label={t("Colours")}>
+      <div className="mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-3" role="radiogroup" aria-label={t("Colours")}>
         {PALETTES.map((palette) => {
           const active = palette.key === value;
           return (

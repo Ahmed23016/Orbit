@@ -13,10 +13,20 @@ const TABS: Array<{ key: TabKey; label: string; icon: LucideIcon }> = [
   { key: "settings", label: "Settings", icon: Settings2 },
 ];
 
-export function TabBar({ value, onChange }: { value: TabKey; onChange: (tab: TabKey) => void }) {
+/** The main menu: along the bottom on a phone, along the top (words only) on a wide screen. */
+export function TabBar({
+  value,
+  onChange,
+  overSky = false,
+}: {
+  value: TabKey;
+  onChange: (tab: TabKey) => void;
+  /** Today's sky is behind the menu on a wide screen, so its words are white. */
+  overSky?: boolean;
+}) {
   return (
-    <nav aria-label={t("Main")} className="orbit-tabbar fixed inset-x-0 bottom-0 z-40 border-t border-o-line">
-      <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1">
+    <nav aria-label={t("Main")} className="orbit-tabbar fixed inset-x-0 bottom-0 z-40 border-t border-o-line lg:absolute lg:end-auto lg:top-0 lg:bottom-auto lg:border-0">
+      <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1 lg:flex lg:max-w-none lg:gap-1 lg:px-8 lg:pt-6">
         {TABS.map(({ key, label, icon: Icon }) => {
           const active = key === value;
 
@@ -28,12 +38,14 @@ export function TabBar({ value, onChange }: { value: TabKey; onChange: (tab: Tab
               aria-current={active ? "page" : undefined}
               className={cn(
                 "group flex h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium transition-colors",
-                active ? "text-o-text" : "text-o-faint hover:text-o-muted"
+                "outline-none focus-visible:ring-2 focus-visible:ring-current lg:h-11 lg:rounded-lg lg:px-3 lg:text-base",
+                active ? "text-o-text lg:font-semibold" : "text-o-faint hover:text-o-muted lg:font-normal",
+                overSky && "lg:text-white lg:hover:text-white"
               )}
             >
               <span
                 className={cn(
-                  "grid h-8 w-12 place-items-center rounded-full transition-all duration-300",
+                  "grid h-8 w-12 place-items-center rounded-full transition-all duration-300 lg:hidden",
                   active ? "bg-o-accent-soft text-o-accent" : "group-active:scale-90"
                 )}
               >

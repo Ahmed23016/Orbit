@@ -8,6 +8,18 @@ export { AR_NAME_MEANINGS, AR_REFS };
  */
 export const AR: Record<string, string> = {
   // ---------- Prayers, tabs, common ----------
+  // ---------- Today's horizon ----------
+  "Clear sky": "سماء صافية",
+  "Sea": "بحر",
+  "Dunes": "كثبان",
+  "Mountains": "جبال",
+  "Plain": "بسيط",
+  "Horizon": "الأفق",
+  "The view at the top of Today.": "المنظر في أعلى شاشة اليوم.",
+  ", at {time}": "، عند {time}",
+  "This week": "هذا الأسبوع",
+  "Coming up": "المناسبة القادمة",
+  "{n} of {total} prayed": "{n} من {total}",
   // ---------- Rasd al-Qibla, simple mode ----------
   "Right now the sun is over the Kaʿbah": "الشمس الآن فوق الكعبة",
   "Every shadow in daylight points straight away from Makkah. Stand with your shadow in front of you, then turn around: you are facing the Qibla.": "كل ظل تحت الشمس يشير الآن عكس مكة تمامًا. قف وظلك أمامك ثم استدر: أنت الآن تستقبل القبلة.",

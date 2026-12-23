@@ -3,12 +3,16 @@
 import { createElement as h, type ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 
+import type { HorizonKey } from "../src/lib/orbit/horizon";
+
 (globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "test";
 
 const { ensureLanguage, setLanguage } = await import("../src/lib/i18n");
 const { DEFAULT_SETTINGS } = await import("../src/lib/orbit/settings");
 const { createPrayerCalculator } = await import("../src/lib/orbit/schedule");
 const { locationPresets, calculationMethods, getMethodDetails } = await import("../src/lib/orbit/constants");
+const { paletteFor } = await import("../src/lib/orbit/palettes");
+const { HORIZONS } = await import("../src/lib/orbit/horizon");
 const { TodayView } = await import("../src/components/orbit/TodayView");
 const { MonthView } = await import("../src/components/orbit/MonthView");
 const { PracticeView } = await import("../src/components/orbit/PracticeView");
@@ -52,7 +56,9 @@ const tracker = {
   toggleSunnah: noop,
 };
 
+const look = (style: string, dark = true) => ({ style: style as HorizonKey, dark, tokens: paletteFor(settings.palette)[dark ? "dark" : "light"] });
 const todayProps = () => ({
+  look: look("clear"),
   latitude: place.latitude,
   longitude: place.longitude,
   jamaah: settings.jamaah,
@@ -83,6 +89,9 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
     h(TodayView, todayProps()),
     /class=/,
   ],
+  ...HORIZONS.flatMap(({ key }) =>
+    [true, false].map((dark): [string, ReactElement] => [`Today, ${key} ${dark ? "dark" : "light"}`, h(TodayView, { ...todayProps(), look: look(key, dark) })])
+  ),
   [
     "Today, everything on (Cape Town)",
     h(TodayView, {
@@ -114,6 +123,7 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
     "Settings",
     h(SettingsView, {
       settings,
+      dark: false,
       location: place,
       onUpdate: noop,
       onReset: noop,

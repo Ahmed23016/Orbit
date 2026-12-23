@@ -29,11 +29,13 @@ import {
   type FardKey,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
-import { SKY_GRADIENTS, getSkyPhase } from "@/lib/orbit/sky";
+import { SKY_GLOWS, getSkyPhase } from "@/lib/orbit/sky";
 import { formatClock, formatCountdown, getDateInTimeZone, setAppTimeZone } from "@/lib/orbit/time";
 import type { LocationPreset, PresetKey } from "@/lib/orbit/types";
 import { applyNativeTheme, hideSplash, installBackButton } from "@/services/native";
-import { applyPalette } from "@/lib/orbit/palettes";
+import { applyPalette, paletteFor } from "@/lib/orbit/palettes";
+import { horizonFor, skyAt } from "@/lib/orbit/horizon";
+import { cn } from "@/lib/utils";
 import { useAlertSync, useLocator, useMovedPrompt } from "@/hooks/orbit/useAppServices";
 import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, t } from "@/lib/i18n";
 import { withTimetable } from "@/lib/orbit/timetable";
@@ -66,7 +68,7 @@ function SkyGlow({ calc, timeZone }: { calc: PrayerCalculator; timeZone: string 
       aria-hidden="true"
       className="pointer-events-none fixed inset-x-0 top-0 h-[28rem] transition-[background] duration-1000"
       style={{
-        background: `radial-gradient(120% 65% at 50% 0%, ${SKY_GRADIENTS[phase].glow}, transparent 72%)`,
+        background: `radial-gradient(120% 65% at 50% 0%, ${SKY_GLOWS[phase].glow}, transparent 72%)`,
       }}
     />
   );
@@ -208,14 +210,25 @@ export default function App() {
     ]
   );
 
+  const horizon = horizonFor(settings.horizon);
+  const look = useMemo(
+    () => ({ style: horizon, tokens: paletteFor(settings.palette)[resolvedTheme], dark: resolvedTheme === "dark" }),
+    [horizon, settings.palette, resolvedTheme]
+  );
+  const [skyAtTop, setSkyAtTop] = useState(false);
+  const skyNow = useNow(60000);
+  const skyTop =
+    skyAtTop && horizon !== "plain" ? skyAt(skyNow, calc(getDateInTimeZone(skyNow, coords.timeZone))).colors[0] : null;
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", resolvedTheme === "dark");
     root.style.colorScheme = resolvedTheme;
     const tokens = applyPalette(settings.palette, resolvedTheme);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", tokens.bg);
-    applyNativeTheme(resolvedTheme, tokens.bg);
-  }, [resolvedTheme, settings.palette]);
+    // Over Today's sky the status bar takes the sky's colour, with white icons.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", skyTop ?? tokens.bg);
+    applyNativeTheme(skyTop ? "dark" : resolvedTheme, skyTop ?? tokens.bg);
+  }, [resolvedTheme, settings.palette, skyTop]);
 
   // Text size: everything is sized in rem, so the root font size scales the whole interface.
   useEffect(() => {
@@ -425,8 +438,8 @@ export default function App() {
 
   return (
     <div className="orbit-app" key={settings.language}>
-      <SkyGlow calc={calc} timeZone={coords.timeZone} />
-      <main className="orbit-main relative mx-auto w-full max-w-xl">
+      {tab === "today" ? null : <SkyGlow calc={calc} timeZone={coords.timeZone} />}
+      <main className={cn("orbit-main relative mx-auto w-full", tab === "today" ? "orbit-main-today" : "max-w-xl")}>
         <Suspense
           fallback={
             <div className="grid h-60 place-items-center">
@@ -436,8 +449,12 @@ export default function App() {
         >
         <ErrorBoundary key={tab}>
         <div className={slide ? `orbit-slide-${slide}` : undefined}>
-        {tab === "today" && moved !== null ? (
-          <div className="orbit-fade mb-4 flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4">
+        {tab === "today" ? (
+          <TodayView
+            look={look}
+            onSkyAtTop={setSkyAtTop}
+            notice={moved !== null ? (
+          <div className="orbit-fade flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4">
             <MapPin className="h-5 w-5 shrink-0 text-o-accent" />
             <button
               type="button"
@@ -461,9 +478,7 @@ export default function App() {
               <X className="h-4 w-4" />
             </button>
           </div>
-        ) : null}
-        {tab === "today" ? (
-          <TodayView
+            ) : null}
             latitude={coords.latitude}
             longitude={coords.longitude}
             jamaah={settings.jamaah}
@@ -607,6 +622,7 @@ export default function App() {
         ) : (
           <SettingsView
             settings={settings}
+            dark={look.dark}
             location={coords}
             onUpdate={(patch) => void updateSettings(patch)}
             onReset={() => void resetSettings()}
@@ -623,7 +639,7 @@ export default function App() {
         </Suspense>
       </main>
 
-      <TabBar value={tab} onChange={changeTab} />
+      <TabBar value={tab} onChange={changeTab} overSky={tab === "today" && horizon !== "plain"} />
       <ToastHost />
 
       {!settings.onboarded ? (

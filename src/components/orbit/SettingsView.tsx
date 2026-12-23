@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
+import { HorizonPicker } from "@/components/orbit/HorizonPicker";
 import { PalettePicker } from "@/components/orbit/PalettePicker";
+import { horizonFor } from "@/lib/orbit/horizon";
 import {
   BellRing,
   Building2,
@@ -72,6 +74,8 @@ function playPreview(file: string | null) {
 
 type SettingsViewProps = {
   settings: AppSettings;
+  /** The theme showing right now. */
+  dark: boolean;
   location: LocationPreset;
   onUpdate: (patch: SettingsPatch) => void;
   onReset: () => void;
@@ -268,6 +272,7 @@ function SettingsHome({
 
 export function SettingsView({
   settings,
+  dark,
   location,
   onUpdate,
   onReset,
@@ -819,6 +824,12 @@ export function SettingsView({
               className="w-56"
             />
           </Row>
+          <HorizonPicker
+            value={horizonFor(settings.horizon)}
+            palette={settings.palette}
+            dark={dark}
+            onChange={(horizon) => onUpdate({ horizon })}
+          />
           <PalettePicker value={settings.palette} onChange={(palette) => onUpdate({ palette })} />
           <Row label={t("Text size")}>
             <Segmented

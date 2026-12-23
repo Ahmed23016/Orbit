@@ -14,9 +14,54 @@
   padding-right: max(1rem, env(safe-area-inset-right));
 }
 
+/* Today draws its own sky up to the edges of the screen. */
+.orbit-main-today {
+  padding-top: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* Today's side margins, and the space above the first line for the status bar. */
+.orbit-page {
+  max-width: 88rem;
+  margin-inline: auto;
+  padding-left: max(1.375rem, env(safe-area-inset-left));
+  padding-right: max(1.375rem, env(safe-area-inset-right));
+}
+
+.orbit-horizon > .orbit-page {
+  padding-top: calc(1rem + env(safe-area-inset-top));
+}
+
 .orbit-tabbar {
   padding-bottom: env(safe-area-inset-bottom);
-  background: color-mix(in srgb, var(--o-surface) 97%, transparent);
+  background: var(--o-surface);
+}
+
+/* A wide screen: the menu moves to the top. */
+@media (min-width: 64rem) {
+  .orbit-main {
+    padding-top: 6rem;
+    padding-bottom: 4rem;
+  }
+
+  .orbit-main-today {
+    padding-top: 0;
+  }
+
+  .orbit-page {
+    padding-left: 2.75rem;
+    padding-right: 2.75rem;
+  }
+
+  .orbit-horizon > .orbit-page {
+    padding-top: 1.5rem;
+  }
+
+  .orbit-tabbar {
+    padding-bottom: 0;
+    background: none;
+  }
 }
 
 .orbit-app details > summary {

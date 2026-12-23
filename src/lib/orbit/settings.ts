@@ -1,3 +1,4 @@
+import type { HorizonKey } from "./horizon";
 import type { PaletteKey } from "./palettes";
 import type {
   HijriMethodKey,
@@ -135,6 +136,8 @@ export type AppSettings = {
   theme: ThemePreference;
   /** Colour palette (see palettes.ts); each has a light and a dark version. */
   palette: PaletteKey;
+  /** The view at the top of Today (see horizon.ts). */
+  horizon: HorizonKey;
   /** How much darker the live wallpaper is drawn: 0 (as designed) to 0.75. */
   wallpaperDim: number;
   timeFormat: TimeFormat;
@@ -226,6 +229,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notifications: DEFAULT_NOTIFICATION_SETTINGS,
   theme: "system",
   palette: "sand",
+  horizon: "clear",
   wallpaperDim: 0,
   timeFormat: "24h",
   showTracker: true,
