@@ -186,14 +186,15 @@ export async function reverseGeocode(latitude: number, longitude: number) {
   return name;
 }
 
+/** Only a position rounded to about 1 km leaves the phone; a town's name needs no more. */
 async function reverseGeocodeOnline(latitude: number, longitude: number) {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), GEOCODE_TIMEOUT_MS);
 
   try {
     const params = new URLSearchParams({
-      lat: String(latitude),
-      lon: String(longitude),
+      lat: latitude.toFixed(2),
+      lon: longitude.toFixed(2),
       format: "jsonv2",
       zoom: "10",
     });

@@ -446,7 +446,7 @@ export function MonthView({
                 aria-label={t("Previous month")}
                 className={ROUND_BUTTON}
               >
-                <ChevronLeft className="h-5 w-5 rtl:rotate-180" />
+                <ChevronLeft className="h-5 w-5" />
               </button>
               <button
                 type="button"
@@ -454,7 +454,7 @@ export function MonthView({
                 aria-label={t("Next month")}
                 className={ROUND_BUTTON}
               >
-                <ChevronRight className="h-5 w-5 rtl:rotate-180" />
+                <ChevronRight className="h-5 w-5" />
               </button>
             </div>
           </div>

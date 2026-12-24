@@ -249,6 +249,7 @@ svg.lucide {
   direction: inherit;
 }
 
+/* The one place where arrows turn around; turning them on the icon as well would undo it. */
 [dir="rtl"] .lucide-chevron-right,
 [dir="rtl"] .lucide-chevron-left,
 [dir="rtl"] .lucide-arrow-right,

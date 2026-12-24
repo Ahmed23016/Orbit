@@ -13,7 +13,7 @@ import { TabBar, type TabKey } from "@/components/orbit/TabBar";
 import { showToast, ToastHost } from "@/components/orbit/Toast";
 import { getTravelInfo } from "@/lib/orbit/insights";
 import { isValidPause, latestPause, pausedOn, releasePaused, type Pause } from "@/lib/orbit/pause";
-import { isPrayerOver, markPrayers, unmarkPrayers } from "@/lib/orbit/record";
+import { isPrayerOver, markPrayers, prayerStart, unmarkPrayers } from "@/lib/orbit/record";
 import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
 import type { PrayerQuality } from "@/lib/orbit/trackerStats";
 import {
@@ -58,7 +58,7 @@ import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, setShow
 import { adoptPlaces, madeHere, settingsHere } from "@/lib/orbit/localTuning";
 import { timetableEnded, withTimetable } from "@/lib/orbit/timetable";
 import { elevationMinutes, type SettingsPatch } from "@/lib/orbit/settings";
-import type { SettingsPage } from "@/components/orbit/SettingsView";
+import type { SettingsPage } from "@/lib/orbit/settingsSearch";
 import { canOpenAppSettings, openAppSettings, syncCountdown } from "@/services/nativeBridge";
 
 const MAX_RECENT_LOCATIONS = 4;
@@ -509,7 +509,18 @@ export default function App() {
       const [year, month, date] = extra.day.split("-").map(Number);
       const day = new Date(year, month - 1, date, 12);
       if (event.actionId === "prayed") {
-        markPrayed(day, extra.also ? [extra.also, extra.prayer] : [extra.prayer]);
+        // "Asr in 15 min" has the button too, for afterwards. Before its time there is nothing to mark.
+        const start = prayerStart(day, extra.prayer, calc, traveling);
+        if (start.getTime() > Date.now()) {
+          showToast({
+            text: t("{prayer} begins at {time}. You can mark it from then on.", {
+              prayer: prayerLabel(extra.prayer, day),
+              time: formatClock(start, coords.timeZone, hour12),
+            }),
+          });
+        } else {
+          markPrayed(day, extra.also ? [extra.also, extra.prayer] : [extra.prayer]);
+        }
         setTab("today");
       } else if (event.actionId === "snooze") {
         const { prayer } = extra;
@@ -834,8 +845,17 @@ export default function App() {
                         Math.abs(place.location.longitude - coords.longitude) < 0.005
                     );
                     const next = places[(at + 1) % places.length];
+                    const before: SettingsPatch = {
+                      selectedLocation: settings.selectedLocation,
+                      customCoords: settings.customCoords,
+                      recentLocations: settings.recentLocations,
+                    };
                     handleCoordsChange(next.location);
-                    showToast({ text: t("Switched to {place}", { place: t(next.name) }) });
+                    showToast({
+                      text: t("Switched to {place}", { place: t(next.name) }),
+                      actionLabel: t("Undo"),
+                      onAction: () => void updateSettings(before),
+                    });
                     return next.name;
                   }
                 : undefined
@@ -907,7 +927,14 @@ export default function App() {
             locationLabel={coords.label}
             hour12={hour12}
             places={prayedPlaces.places}
-            onRemovePlace={prayedPlaces.remove}
+            onRemovePlace={(place) => {
+              prayedPlaces.remove(place);
+              showToast({
+                text: t("{place} removed", { place: t(place.label) }),
+                actionLabel: t("Undo"),
+                onAction: () => prayedPlaces.restore(place),
+              });
+            }}
           />
         ) : (
           <SettingsView

@@ -65,7 +65,7 @@ export function ToolsHub({ initialTool = null, ...ctx }: ToolsContext & { initia
     return (
       <div className="grid gap-4">
         <button type="button" onClick={() => setOpen(null)} className="flex items-center min-h-11 gap-2 justify-self-start text-[0.9375rem] font-medium text-o-accent">
-          <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+          <ArrowLeft className="h-4 w-4" />
           {t("All tools")}
         </button>
         <h2 className="text-[1.5rem] font-medium tracking-tight">{t(tool.title)}</h2>
@@ -89,7 +89,7 @@ export function ToolsHub({ initialTool = null, ...ctx }: ToolsContext & { initia
               <span className="block text-base font-medium">{t(title)}</span>
               <span className="mt-0.5 block text-[0.9375rem] leading-snug text-o-muted">{t(hint)}</span>
             </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-o-muted rtl:rotate-180" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-o-muted" />
           </button>
         </li>
       ))}

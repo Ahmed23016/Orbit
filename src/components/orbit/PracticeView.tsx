@@ -145,7 +145,7 @@ export function PracticeView({
                     </span>
                     <span className="flex items-center gap-2 text-[0.9375rem] text-o-muted">
                       <span className="text-end tabular-nums lg:text-start">{values[key]}</span>
-                      <ChevronRight className="h-4 w-4 shrink-0 lg:hidden rtl:rotate-180" />
+                      <ChevronRight className="h-4 w-4 shrink-0 lg:hidden" />
                     </span>
                   </button>
                 </li>

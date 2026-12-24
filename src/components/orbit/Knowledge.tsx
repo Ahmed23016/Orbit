@@ -3,6 +3,7 @@ import { Bookmark, BookOpenText, Check, ChevronRight, Copy, Search, Share2, X } 
 
 import { Disclosure, Panel, SectionLabel } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
+import { useModal } from "@/hooks/orbit/useModal";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor, type Dua } from "@/lib/orbit/knowledge";
 import { guideFor } from "@/lib/orbit/prayerGuide";
@@ -50,20 +51,11 @@ export function PrayerSheet({
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
 
   const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    // Move focus into the sheet for keyboard and screen-reader users; give it back on close.
-    const opener = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
-    return () => {
-      document.body.style.overflow = previous;
-      opener?.focus?.();
-    };
-  }, []);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModal(dialogRef, closeRef);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={prayerLabel(prayer, day)}>
+    <div ref={dialogRef} className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={prayerLabel(prayer, day)}>
       <button type="button" aria-label={t("Close")} onClick={onClose} className="orbit-fade absolute inset-0 bg-black/50" />
       <div
         className="orbit-sheet relative max-h-[86vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-o-line bg-o-bg px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] shadow-2xl"

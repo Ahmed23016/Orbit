@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { PalettePicker } from "@/components/orbit/PalettePicker";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Preferences } from "@capacitor/preferences";
 import { Bell, Check, ChevronRight, Compass, LoaderCircle, MapPin, MoonStar } from "lucide-react";
 
@@ -15,6 +15,7 @@ import { WEB_ALERTS } from "@/components/orbit/ExtraSettings";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
 import { getExactAlarmState, requestNotificationPermission } from "@/services/prayerNotifications";
+import { useModal } from "@/hooks/orbit/useModal";
 import { t } from "@/lib/i18n";
 
 type OnboardingProps = {
@@ -44,6 +45,8 @@ export function Onboarding({
   locationError,
 }: OnboardingProps) {
   const [step, setStep] = useState(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModal(dialogRef);
   const [alertsMessage, setAlertsMessage] = useState("");
   const [alertsDenied, setAlertsDenied] = useState(false);
   // Each step announces itself: focus its heading so screen readers read the new question.
@@ -97,7 +100,7 @@ export function Onboarding({
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Orbit" className="orbit-fade fixed inset-0 z-[60] flex flex-col bg-o-bg px-6 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+24px)]">
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Orbit" className="orbit-fade fixed inset-0 z-[60] flex flex-col bg-o-bg px-6 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+24px)]">
       <div className="flex items-center justify-between">
         <div className="flex gap-1.5" aria-label={t("Step {n} of {total}", { n: step + 1, total: STEPS })}>
           {Array.from({ length: STEPS }, (_, index) => (
@@ -177,13 +180,13 @@ export function Onboarding({
             <MapPin className="h-8 w-8 text-o-accent" />
             <h1 tabIndex={-1} data-step-heading className="mt-4 text-2xl font-semibold tracking-tight outline-none">{t("Where are you?")}</h1>
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted">
-              {t("Prayer times depend on your exact location. It stays on your phone.")}
+              {t("Prayer times depend on where you are. Your location is saved only on your phone. To find the name of your town, it is sent to OpenStreetMap, rounded to about 1 km.")}
             </p>
             <button
               type="button"
               onClick={onLocate}
               disabled={isLocating}
-              className="mt-6 flex h-12 items-center justify-center gap-2 rounded-2xl bg-o-accent text-[0.9375rem] font-medium text-o-on-accent transition active:scale-[0.98] disabled:opacity-70"
+              className="mt-6 flex h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-o-accent text-[0.9375rem] font-medium text-o-on-accent transition active:scale-[0.98] disabled:opacity-70"
             >
               {isLocating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Compass className="h-4 w-4" />}
               {t("Use my location")}

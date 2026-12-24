@@ -1,9 +1,10 @@
-import { useEffect, useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { X } from "lucide-react";
 
 import { MoonGlyph } from "@/components/orbit/MoonGlyph";
 import { SkyWindow } from "@/components/orbit/SkyWindow";
 import { Panel, SectionLabel } from "@/components/orbit/primitives";
+import { useModal } from "@/hooks/orbit/useModal";
 import { useNow } from "@/hooks/orbit/useNow";
 import { bearingToCompassPoint, distanceToMakkahKm, qiblaDirection } from "@/lib/orbit/astronomy";
 import { moonPosition, sunPosition } from "@/lib/orbit/celestial";
@@ -66,13 +67,9 @@ export function SkyView({
   // Back button / Escape closes the view.
   useBackHandler(onClose);
 
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, []);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useModal(dialogRef, closeRef);
 
   const sun = sunPosition(now, latitude, longitude);
   const moon = moonPosition(now, latitude, longitude);
@@ -112,6 +109,7 @@ export function SkyView({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t("The sky now")}
@@ -126,6 +124,7 @@ export function SkyView({
             </p>
           </div>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label={t("Close")}

@@ -20,6 +20,13 @@ const MAX_PLACES = 60;
 /** Recently counted "day:prayer" keys, so un-ticking and re-ticking doesn't count twice. */
 const MAX_COUNTED = 40;
 
+/** The list with a removed place put back. A prayer marked there since has made it anew: they become one. */
+export function withPlace(places: PrayedPlace[], place: PrayedPlace): PrayedPlace[] {
+  const again = places.find((item) => distanceKm(item.latitude, item.longitude, place.latitude, place.longitude) < SAME_PLACE_KM);
+  const whole = again ? { ...place, lastAt: again.lastAt, prayers: place.prayers + again.prayers } : place;
+  return [...places.filter((item) => item !== again), whole].sort((a, b) => b.lastAt.localeCompare(a.lastAt)).slice(0, MAX_PLACES);
+}
+
 /** A travel diary: every place you've marked a prayer from, merged within 15 km. */
 export function usePrayedPlaces() {
   const [store, setStore] = useStoredState<{ places: PrayedPlace[]; counted: string[] }>("orbit:places", {
@@ -79,5 +86,11 @@ export function usePrayedPlaces() {
     [setStore]
   );
 
-  return { places: store.places, record, remove };
+  /** Undoes `remove`. */
+  const restore = useCallback(
+    (place: PrayedPlace) => setStore((current) => ({ ...current, places: withPlace(current.places, place) })),
+    [setStore]
+  );
+
+  return { places: store.places, record, remove, restore };
 }

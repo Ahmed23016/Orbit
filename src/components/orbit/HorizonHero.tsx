@@ -88,7 +88,8 @@ export function HorizonHero({
         down={wide ? 62 : 36}
         scale={wide ? 1.55 : 1}
         moon={moon}
-        clock={wide ? (time) => formatClock(time, timeZone, hour12) : undefined}
+        clock={(time) => formatClock(time, timeZone, hour12)}
+        stacked={!wide}
       />
 
       {/* The whole drawing opens the sky view; the buttons in the header sit above it. */}
@@ -124,8 +125,9 @@ export function HorizonHero({
           </p>
         ) : null}
       </div>
-      {/* Room for the sun's path; on a wide screen it rises beside the writing instead of below it. */}
-      <div className="h-[17.5rem] lg:h-[24rem]" />
+      {/* Room for the sun's path; on a wide screen it rises beside the writing instead of below it.
+          On a phone the path keeps its size: with larger text only its labels need more. */}
+      <div className="h-[calc(236px+2.75rem)] lg:h-[24rem]" />
     </section>
   );
 }

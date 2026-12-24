@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.6.0-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.6.1-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -31,13 +31,14 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
   adjustments and an elevation setting. A mosque's timetable can be imported as a CSV file and is
   then used instead of the calculation for the days it covers. The timetable, jamāʿah times and
   adjustments only count near the place they were set for (within 50 km).
-- The Today screen shows the next prayer, a countdown, when the current prayer's time ends, and the
+- The Today screen shows the times of the day on the sun's path, the next prayer, a countdown, when the current prayer's time ends, and the
   Hijri date (which changes at Maghrib).
 - Below that is one suggestion that fits the moment: morning or evening adhkār, the Friday sunnahs, a
   sunnah fast the evening before, and in Ramadan the time until iftar or the end of suhoor. It goes
   away when it is done, or for the day with the cross.
 - Alerts can be set per prayer, with their own lead time, plus an optional alert before the mosque's
-  jamāʿah and quiet hours. Each alert has "Prayed ✓" and "Remind in 10 min" buttons. Alerts are
+  jamāʿah and quiet hours. Each alert has "Prayed ✓" (which counts from the start of the prayer's
+  time) and "Remind in 10 min" buttons. Alerts are
   scheduled weeks ahead so they continue when the app is not opened. An optional reminder comes before
   a prayer's time ends if it isn't marked yet, and a marked prayer no longer rings. Quiet hours count
   for every reminder except suhoor; those that can move come just before or after.
@@ -131,7 +132,8 @@ analytics. Prayer times, time zones and the city list work offline.
 
 The app contacts outside services only in these cases:
 
-- City search and the place name for "Use my location": OpenStreetMap Nominatim.
+- City search and the place name for "Use my location": OpenStreetMap Nominatim. For the name, only a
+  position rounded to about 1 km is sent.
 - Mosques nearby, when Search is pressed: OpenStreetMap Overpass.
 - The optional "Look up" card: cloud cover from Open-Meteo, using a location rounded to about 10 km.
 

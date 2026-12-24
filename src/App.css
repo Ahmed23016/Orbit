@@ -9,6 +9,8 @@
 
 /* Every screen draws its own sky up to the edges, so only the menu needs room. */
 .orbit-main {
+  /* A tab sliding in must not make the page wider than the screen. */
+  overflow-x: clip;
   padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
 }
 

@@ -205,7 +205,7 @@ export function CheckIn({
                 {": "}
                 {done >= FARD_KEYS.length ? t("all five marked") : t("{n} of 5 marked", { n: done })}
               </span>
-              <ChevronRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+              <ChevronRight className="h-4 w-4 shrink-0" />
             </button>
           ) : (
             <h3 className={title}>

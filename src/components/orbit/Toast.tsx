@@ -55,7 +55,7 @@ export function ToastHost() {
               setToast(null);
               toast.choice?.onAction();
             }}
-            className="-my-2 min-h-10 shrink-0 font-semibold text-o-accent"
+            className="-my-2 min-h-10 shrink-0 font-semibold underline underline-offset-4"
           >
             {toast.choice.label}
           </button>
@@ -67,7 +67,7 @@ export function ToastHost() {
               toast.onAction?.();
               setToast(null);
             }}
-            className="-my-2 min-h-10 shrink-0 font-semibold text-o-accent"
+            className="-my-2 min-h-10 shrink-0 font-semibold underline underline-offset-4"
           >
             {toast.actionLabel ?? t("Undo")}
           </button>

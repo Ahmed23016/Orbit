@@ -41,6 +41,7 @@ import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { t } from "@/lib/i18n";
 import { supportsNativeExtras } from "@/services/nativeBridge";
 import { Capacitor } from "@capacitor/core";
+import { searchSettings, SETTINGS_GROUPS, type SettingsPage } from "@/lib/orbit/settingsSearch";
 import { isElsewhere, isTuned, settingsHere } from "@/lib/orbit/localTuning";
 import { useBackHandler } from "@/services/native";
 
@@ -118,86 +119,6 @@ function AngleField({
   );
 }
 
-export type SettingsPage = "location" | "prayer" | "alerts" | "seasons" | "mosque" | "appearance" | "data";
-
-/** The Settings home: grouped entries, each opening its own page, plus search. */
-const SETTINGS_GROUPS: Array<{
-  key: SettingsPage;
-  title: string;
-  hint: string;
-  /** Names of the settings on that page, for search (English; matched in Arabic too). */
-  keywords: string[];
-}> = [
-  {
-    key: "location",
-    title: "Location & places",
-    hint: "Where times are calculated, saved places, travel",
-    keywords: [
-      "Location",
-      "Locate",
-      "Search a city",
-      "Saved places",
-      "Enter coordinates",
-      "Locate on startup",
-      "Travel",
-      "Traveller mode",
-    ],
-  },
-  {
-    key: "prayer",
-    title: "Prayer times",
-    hint: "Method, Asr, time format, fine-tuning, Hijri date",
-    keywords: [
-      "Calculation method",
-      "Asr",
-      "Time format",
-      "High latitudes",
-      "Fine-tune minutes",
-      "Custom angles",
-      "Hijri date",
-      "Hijri calendar",
-    ],
-  },
-  {
-    key: "alerts",
-    title: "Alerts & tracker",
-    hint: "Prayer alerts, sounds, tracker, silence during prayer",
-    keywords: [
-      "Prayer alerts",
-      "Remind me",
-      "Prayer tracker",
-      "Adhkār reminders",
-      "Silence during prayer",
-      "If a prayer isn't marked yet",
-      "Allow on-time alerts",
-    ],
-  },
-  {
-    key: "seasons",
-    title: "Ramadan & Jumuʿah",
-    hint: "Ramadan mode, suhoor and iftar, the Friday card",
-    keywords: ["Ramadan mode", "Imsak", "Suhoor reminder", "Iftar alert", "Friday card", "I pray Jumuʿah", "al-Kahf reminder", "Rasd al-Qibla"],
-  },
-  {
-    key: "mosque",
-    title: "Mosque",
-    hint: "Jamāʿah times and your mosque's timetable",
-    keywords: ["Mosque name", "Jamāʿah times", "Mosque timetable", "Import CSV", "Find a mosque nearby"],
-  },
-  {
-    key: "appearance",
-    title: "Appearance & language",
-    hint: "Theme, text size, language, Today screen",
-    keywords: ["Theme", "Horizon", "Colours", "Text size", "Language", "Today screen", "Pronunciation", "English meanings", "Home screen widgets"],
-  },
-  {
-    key: "data",
-    title: "Backup & about",
-    hint: "Save or restore your data, send feedback",
-    keywords: ["Backup", "Save backup", "Restore", "Send feedback", "Reset settings"],
-  },
-];
-
 /** What each page is set to, in a few words. */
 function summaryOf(settings: AppSettings, location: LocationPreset): Record<SettingsPage, string> {
   const onOff = (on: boolean) => (on ? t("On") : t("Off"));
@@ -231,15 +152,9 @@ function SettingsNav({
   location: LocationPreset;
 }) {
   const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const matches = q
-    ? SETTINGS_GROUPS.flatMap((group) =>
-        group.keywords
-          .filter((keyword) => keyword !== "Home screen widgets" || supportsNativeExtras())
-          .filter((keyword) => keyword.toLowerCase().includes(q) || t(keyword).toLowerCase().includes(q))
-          .map((keyword) => ({ group, keyword })),
-      )
-    : [];
+  const q = query.trim();
+  const matches = searchSettings(q, t, supportsNativeExtras());
+  const alertsOn = settings.notifications.enabled;
   const summary = summaryOf(settingsHere(settings, location), location);
 
   return (
@@ -260,18 +175,21 @@ function SettingsNav({
       ) : null}
       <ul className="mt-2 lg:mt-4">
         {q
-          ? matches.map(({ group, keyword }) => (
-              <li key={`${group.key}-${keyword}`} className="border-b border-o-line lg:border-0">
+          ? matches.map(({ page: found, title, entry }) => (
+              <li key={`${found}-${entry.name}`} className="border-b border-o-line lg:border-0">
                 <button
                   type="button"
                   onClick={() => {
                     setQuery("");
-                    onOpen(group.key);
+                    onOpen(found);
                   }}
                   className={cn(NAV_ROW, "min-h-14 py-2.5")}
                 >
-                  <span className="block text-base font-medium">{t(keyword)}</span>
-                  <span className="block text-[0.875rem] text-o-muted">{t(group.title)}</span>
+                  <span className="block text-base font-medium">{t(entry.name)}</span>
+                  <span className="block text-[0.875rem] text-o-muted">
+                    {t(title)}
+                    {entry.needsAlerts && !alertsOn ? `${t(", ")}${t("after turning on alerts")}` : null}
+                  </span>
                 </button>
               </li>
             ))
@@ -289,7 +207,7 @@ function SettingsNav({
                     </span>
                     <span className="mt-0.5 block truncate text-[0.9375rem] text-o-muted">{summary[key]}</span>
                   </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-o-muted lg:hidden rtl:rotate-180" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-o-muted lg:hidden" />
                 </button>
               </li>
             ))}

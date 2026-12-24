@@ -1,0 +1,160 @@
+/**
+ * The pages of Settings and what is on them, with the search over it. Pure, so a test can check that
+ * every setting on the screens is found.
+ */
+export type SettingsPage = "location" | "prayer" | "alerts" | "seasons" | "mosque" | "appearance" | "data";
+
+export type SettingEntry = {
+  /** Its name on the page (English; matched and shown in Arabic too). */
+  name: string;
+  /** Other words people look for, in English and Arabic. Never shown. */
+  words?: string;
+  /** Only on the page once alerts are on, which the result then says. */
+  needsAlerts?: boolean;
+  /** Only in the Android app. */
+  android?: boolean;
+};
+
+export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries: SettingEntry[] }> = [
+  {
+    key: "location",
+    title: "Location & places",
+    entries: [
+      { name: "Locate", words: "gps current position موقعي" },
+      { name: "Search a city", words: "town change country بلد" },
+      { name: "Saved places", words: "home work favourite favorite switch" },
+      { name: "Enter coordinates", words: "latitude longitude" },
+      { name: "Locate on startup", words: "automatic gps refresh" },
+      { name: "Travel", words: "journey trip qasr shorten combine home سفر قصر جمع" },
+      { name: "Traveller mode", words: "traveler journey trip qasr shorten combine مسافر" },
+    ],
+  },
+  {
+    key: "prayer",
+    title: "Prayer times",
+    entries: [
+      { name: "Calculation method", words: "mwl isna egyptian makkah convention wrong times" },
+      { name: "Asr", words: "hanafi shafi madhab school shadow مذهب حنفي" },
+      { name: "Time format", words: "12 24 hour clock am pm ساعة" },
+      { name: "High latitudes", words: "north summer twilight night" },
+      { name: "Elevation", words: "height altitude mountain floor metres" },
+      { name: "Fine-tune minutes", words: "adjust correct offset minutes earlier later" },
+      { name: "Custom angles", words: "degrees fajr isha maghrib angle" },
+      { name: "Hijri date", words: "islamic adjustment day moon" },
+      { name: "Hijri calendar", words: "islamic umm al-qura sighting" },
+    ],
+  },
+  {
+    key: "alerts",
+    title: "Alerts & tracker",
+    entries: [
+      { name: "Prayer alerts", words: "notifications adhan azan athan reminder إشعارات أذان" },
+      { name: "Remind me", words: "minutes before early lead", needsAlerts: true },
+      { name: "A different time for some prayers", words: "minutes before each per prayer", needsAlerts: true },
+      { name: "If a prayer isn't marked yet", words: "forgot missed last call reminder", needsAlerts: true },
+      { name: "Sound", words: "tone volume adhan silent vibrate vibration ring نغمة اهتزاز", needsAlerts: true },
+      { name: "Fajr sound", words: "tone wake vibrate vibration adhan", needsAlerts: true },
+      { name: "Allow on-time alerts", words: "late exact alarm permission", android: true },
+      { name: "Prayer tracker", words: "record tick mark streak history" },
+      { name: "Quiet hours", words: "do not disturb sleep night mute still alert for fajr", needsAlerts: true },
+      { name: "Countdown in notifications", words: "ongoing status bar", android: true },
+      { name: "Adhkār reminders", words: "zikr dhikr morning evening athkar" },
+      { name: "Silence during prayer", words: "mute quiet ringer do not disturb mosque focus" },
+    ],
+  },
+  {
+    key: "seasons",
+    title: "Ramadan & Jumuʿah",
+    entries: [
+      { name: "Ramadan mode", words: "fasting ramadhan صيام" },
+      { name: "Imsak", words: "suhoor sahur stop eating" },
+      { name: "Suhoor reminder", words: "sahur sehri wake fasting" },
+      { name: "Iftar alert", words: "iftaar break fast fasting" },
+      { name: "Friday card", words: "jumuah jummah jumma" },
+      { name: "I pray Jumuʿah", words: "friday jummah jumma dhuhr" },
+      { name: "al-Kahf reminder", words: "surah friday jummah jumma سورة" },
+      { name: "Fasting reminders", words: "sunnah fasts monday thursday white days ashura arafah صيام" },
+      { name: "Rasd al-Qibla", words: "sun shadow qiblah remind me each day" },
+    ],
+  },
+  {
+    key: "mosque",
+    title: "Mosque",
+    entries: [
+      { name: "Mosque name", words: "masjid my mosque" },
+      { name: "Jamāʿah times", words: "iqamah iqama jamaat congregation إقامة" },
+      { name: "Mosque timetable", words: "csv import masjid schedule file" },
+      { name: "Import CSV", words: "timetable file" },
+      { name: "Find a mosque nearby", words: "masjid map near" },
+    ],
+  },
+  {
+    key: "appearance",
+    title: "Appearance & language",
+    entries: [
+      { name: "Theme", words: "dark light night mode ليلي داكن" },
+      { name: "Horizon", words: "sky sea dunes mountains plain picture background" },
+      { name: "Colours", words: "color colors palette sand sage ocean" },
+      { name: "Text size", words: "font bigger larger letters خط" },
+      { name: "Language", words: "arabic english العربية" },
+      { name: "Today screen", words: "cards home" },
+      { name: "Simple mode", words: "easy calm hide less" },
+      { name: "Daily āyah or ḥadīth", words: "verse quran name of the day" },
+      { name: "Day insights", words: "duha tahajjud sun moon" },
+      { name: "Live sky wallpaper", words: "background home screen", android: true },
+      { name: "Look up", words: "moon clouds" },
+      { name: "Tips", words: "hints help" },
+      { name: "Pronunciation", words: "transliteration latin letters" },
+      { name: "English meanings", words: "translation ترجمة" },
+      { name: "Home screen widgets", words: "widget", android: true },
+    ],
+  },
+  {
+    key: "data",
+    title: "Backup & about",
+    entries: [
+      { name: "Backup", words: "export new phone transfer" },
+      { name: "Save backup", words: "export new phone transfer" },
+      { name: "Restore", words: "import backup new phone transfer" },
+      { name: "Send feedback", words: "contact problem bug report" },
+      { name: "About", words: "version" },
+      { name: "Reset settings", words: "default clear" },
+    ],
+  },
+];
+
+/**
+ * Letters as people type them: no accents, ʿ or ʾ ("jamaah" finds Jamāʿah), and in Arabic no vowel
+ * signs, with the forms of alif, yāʾ and tāʾ marbūṭa alike.
+ */
+export const plainLetters = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}|\u0640/gu, "")
+    .replace(/[ʿʾ'’‘`]/g, "")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+export type SettingMatch = { page: SettingsPage; title: string; entry: SettingEntry };
+
+/** Every setting in which all the words are found; those with them in their name come first. */
+export function searchSettings(query: string, translate: (text: string) => string, android: boolean): SettingMatch[] {
+  const words = plainLetters(query).split(" ").filter(Boolean);
+  if (words.length === 0) return [];
+  const named: SettingMatch[] = [];
+  const related: SettingMatch[] = [];
+  for (const { key, title, entries } of SETTINGS_GROUPS) {
+    for (const entry of entries) {
+      if (entry.android && !android) continue;
+      const name = plainLetters(`${entry.name} ${translate(entry.name)}`);
+      const all = `${name} ${plainLetters(`${entry.words ?? ""} ${title} ${translate(title)}`)}`;
+      const match = { page: key, title, entry };
+      if (words.every((word) => name.includes(word))) named.push(match);
+      else if (words.every((word) => all.split(" ").some((part) => part.startsWith(word)))) related.push(match);
+    }
+  }
+  return [...named, ...related];
+}

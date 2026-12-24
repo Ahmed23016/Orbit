@@ -872,7 +872,12 @@ export function TimetableSettings({
               {timetable ? (
                 <button
                   type="button"
-                  onClick={() => onUpdate({ timetable: null })}
+                  onClick={() => {
+                    // With the mosque it belongs to, so Undo works from anywhere.
+                    const before: SettingsPatch = { timetable, madeFor: { timetable: settings.madeFor.timetable } };
+                    onUpdate({ timetable: null });
+                    showToast({ text: t("Timetable removed"), actionLabel: t("Undo"), onAction: () => onUpdate(before) });
+                  }}
                   className="h-10 rounded-xl bg-o-surface-2 px-4 text-sm font-medium text-o-muted"
                 >
                   {t("Remove")}

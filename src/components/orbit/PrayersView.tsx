@@ -108,7 +108,7 @@ function Pager({
     <div className="-me-3 ms-auto flex items-center">
       <span className="me-1 whitespace-nowrap text-[0.9375rem] text-o-muted tabular-nums">{label}</span>
       <button type="button" aria-label={earlier} onClick={onEarlier} className={button}>
-        <ChevronLeft className="h-[1.125rem] w-[1.125rem] rtl:rotate-180" />
+        <ChevronLeft className="h-[1.125rem] w-[1.125rem]" />
       </button>
       <button
         type="button"
@@ -117,7 +117,7 @@ function Pager({
         disabled={!onLater}
         className={cn(button, "-ms-2")}
       >
-        <ChevronRight className="h-[1.125rem] w-[1.125rem] rtl:rotate-180" />
+        <ChevronRight className="h-[1.125rem] w-[1.125rem]" />
       </button>
     </div>
   );

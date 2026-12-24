@@ -35,9 +35,9 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Orbit can remind you once before a prayer's time ends, if you haven't marked it yet.",
-  "Fewer alerts: iftar and Maghrib come as one, and a prayer you marked no longer rings.",
-  "Quiet hours now count for every reminder except suhoor.",
+  "Today shows the time of every prayer on the sun's path, also with large text.",
+  "Undo is easy to read, and also there when you remove a place or a timetable or switch place.",
+  "Search in Settings finds every setting.",
 ];
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */

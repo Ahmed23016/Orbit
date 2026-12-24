@@ -5,6 +5,7 @@ import { CitySearch } from "@/components/orbit/CitySearch";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { inputClass } from "@/components/orbit/fields";
 import { Disclosure, Panel, Row, Switch } from "@/components/orbit/primitives";
+import { showToast } from "@/components/orbit/Toast";
 import { t } from "@/lib/i18n";
 import { locationPresets } from "@/lib/orbit/constants";
 import { resolveTimeZone } from "@/lib/orbit/location";
@@ -140,23 +141,25 @@ function SavedPlaces({
             <span key={place.name} className="flex items-center">
               <button
                 type="button"
-                onClick={() => (editing ? undefined : onCoordsChange(place.location))}
+                onClick={() => {
+                  if (!editing) return onCoordsChange(place.location);
+                  onUpdate({ savedPlaces: places.filter((item) => item.name !== place.name) });
+                  showToast({
+                    text: t("{place} removed", { place: t(place.name) }),
+                    actionLabel: t("Undo"),
+                    onAction: () => onUpdate({ savedPlaces: places }),
+                  });
+                }}
+                aria-label={editing ? t("Remove {place}", { place: t(place.name) }) : undefined}
                 className={cn(
                   "flex h-8 max-w-[11rem] items-center gap-1.5 rounded-full px-3 text-xs font-medium transition",
                   active ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-text"
                 )}
-                aria-pressed={active}
+                aria-pressed={editing ? undefined : active}
               >
                 <span className="truncate">{t(place.name)}</span>
                 {editing ? (
-                  <X
-                    className="h-3.5 w-3.5 shrink-0"
-                    aria-label={t("Remove {place}", { place: t(place.name) })}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onUpdate({ savedPlaces: places.filter((item) => item.name !== place.name) });
-                    }}
-                  />
+                  <X className="h-3.5 w-3.5 shrink-0" />
                 ) : null}
               </button>
             </span>

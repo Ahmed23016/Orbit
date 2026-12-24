@@ -96,7 +96,7 @@ export function LinkRow({ title, value, onClick }: { title: string; value?: stri
         <span className="text-base font-medium">{title}</span>
         <span className="flex min-w-0 items-center gap-2 text-[0.9375rem] text-o-muted">
           <span className="truncate tabular-nums">{value}</span>
-          <ChevronRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+          <ChevronRight className="h-4 w-4 shrink-0" />
         </span>
       </button>
     </div>

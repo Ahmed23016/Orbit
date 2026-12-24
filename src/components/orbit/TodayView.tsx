@@ -394,7 +394,7 @@ export function TodayView({
                 <WeekDots week={week} getDone={tracker.getDone} getPaused={tracker.getPaused} />
                 <span className="mt-3 flex items-center gap-1 text-[0.9375rem] text-o-muted">
                   {t("See your prayers")}
-                  <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+                  <ChevronRight className="h-4 w-4" />
                 </span>
               </button>
             </section>
@@ -495,7 +495,7 @@ export function TodayView({
                   </span>
                 </span>
                 <WeekDots small week={week} getDone={tracker.getDone} getPaused={tracker.getPaused} />
-                <ChevronRight className="h-4 w-4 shrink-0 text-o-muted rtl:rotate-180" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-o-muted" />
               </button>
             ) : null}
 
