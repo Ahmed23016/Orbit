@@ -7,7 +7,10 @@ import { t } from "@/lib/i18n";
 import { calculationMethods } from "@/lib/orbit/constants";
 import type { AppSettings } from "@/lib/orbit/settings";
 import { formatDay, formatDuration, getTimeZoneOffsetMinutes } from "@/lib/orbit/time";
-import type { MethodKey } from "@/lib/orbit/types";
+import { elsewhere } from "@/lib/orbit/localTuning";
+import { recordName } from "@/lib/orbit/recordNames";
+import { markDamagedSeen, useStorageProblems } from "@/services/safeStorage";
+import type { LocationPreset, MethodKey } from "@/lib/orbit/types";
 
 /** Something that affects whether the times or alerts are right, with one way to fix it and one to leave it. One shows at a time. */
 function Notice({
@@ -22,8 +25,8 @@ function Notice({
   text: string;
   action: string;
   onAction: () => void;
-  dismiss: string;
-  onDismiss: () => void;
+  dismiss?: string;
+  onDismiss?: () => void;
 }) {
   const button =
     "min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
@@ -35,9 +38,11 @@ function Notice({
         <button type="button" onClick={onAction} className={`${button} bg-o-accent text-o-on-accent`}>
           {action}
         </button>
-        <button type="button" onClick={onDismiss} className={`${button} text-o-text`}>
-          {dismiss}
-        </button>
+        {dismiss ? (
+          <button type="button" onClick={onDismiss} className={`${button} text-o-text`}>
+            {dismiss}
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -67,6 +72,85 @@ export function MethodCard({
       onAction={onUse}
       dismiss={t("Keep mine")}
       onDismiss={onKeep}
+    />
+  );
+}
+
+/** Away from the place some corrections were made for: they rest until the return. Said once a place. */
+export function ElsewhereNotice({
+  settings,
+  here,
+  onOpen,
+}: {
+  settings: AppSettings;
+  here: LocationPreset;
+  onOpen: (page: "mosque" | "prayer") => void;
+}) {
+  const [settled, setSettled, loaded] = useStoredState<string[]>("orbit:away-settled", []);
+  const away = elsewhere(settings, here);
+  if (!loaded || away.length === 0) return null;
+  const from = settings.madeFor[away[0]];
+  const pair = `${from?.label ?? "?"}|${here.latitude.toFixed(0)},${here.longitude.toFixed(0)}`;
+  if (settled.includes(pair)) return null;
+  const mosque = away.includes("timetable") || away.includes("jamaah");
+  const place = from ? t(from.label) : t("another place");
+  return (
+    <Notice
+      title={t("Calculated times in {place}", { place: t(here.label) })}
+      text={
+        mosque
+          ? t("Your mosque's times are for {place}, so they aren't used here. They come back when you do.", { place })
+          : t("Your own corrections are for {place}, so they aren't used here. They come back when you do.", { place })
+      }
+      action={t("OK")}
+      onAction={() => setSettled([...settled, pair].slice(-20))}
+      dismiss={t("See settings")}
+      onDismiss={() => onOpen(mosque ? "mosque" : "prayer")}
+    />
+  );
+}
+
+/** The imported timetable has run out; until a new one is added the times are calculated. */
+export function TimetableEndedNotice({ ended, onAdd, onCalculate }: { ended: Date | null; onAdd: () => void; onCalculate: () => void }) {
+  if (!ended) return null;
+  return (
+    <Notice
+      title={t("Your mosque's timetable has ended")}
+      text={t("It ran until {date}. Since then Orbit calculates the times, which can differ from your mosque's.", {
+        date: formatDay(ended, { day: "numeric", month: "long" }),
+      })}
+      action={t("Add a new one")}
+      onAction={onAdd}
+      dismiss={t("Keep calculated times")}
+      onDismiss={onCalculate}
+    />
+  );
+}
+
+/** Records that couldn't be read: nothing is thrown away, and it isn't kept quiet. */
+export function DamagedNotice({ onRestore }: { onRestore: () => void }) {
+  const { damaged, unread } = useStorageProblems();
+  if (unread) {
+    return (
+      <Notice
+        title={t("Your records couldn't be opened")}
+        text={t("Nothing was deleted, but what you mark now isn't saved. Open Orbit again; that usually helps.")}
+        action={t("Open again")}
+        onAction={() => window.location.reload()}
+      />
+    );
+  }
+  const fresh = damaged.filter((item) => !item.seen);
+  if (fresh.length === 0) return null;
+  const names = [...new Set(fresh.map((item) => recordName(item.key)))].join(t(", "));
+  return (
+    <Notice
+      title={t("Some records are damaged")}
+      text={t("Orbit couldn't read: {names}. It kept a copy of the damaged data. If you have a backup, you can restore it.", { names })}
+      action={t("Restore a backup")}
+      onAction={onRestore}
+      dismiss={t("OK")}
+      onDismiss={() => void markDamagedSeen()}
     />
   );
 }

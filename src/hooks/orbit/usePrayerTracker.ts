@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Preferences } from "@capacitor/preferences";
 
 import { useStoredState } from "@/hooks/orbit/useStoredState";
@@ -6,6 +6,7 @@ import type { DayRecord } from "@/lib/orbit/record";
 import { dayKey, type FardKey } from "@/lib/orbit/schedule";
 import type { PrayerQuality, SunnahKey, TrackerDetail } from "@/lib/orbit/trackerStats";
 import { logError } from "@/services/errorLog";
+import { readStored } from "@/services/safeStorage";
 
 const STORAGE_KEY = "orbit:tracker";
 
@@ -22,22 +23,18 @@ export function prune(log: TrackerLog): TrackerLog {
 export function usePrayerTracker() {
   const [log, setLog] = useState<TrackerLog>({});
   const [isLoaded, setIsLoaded] = useState(false);
+  const writable = useRef(true);
 
   useEffect(() => {
     let cancelled = false;
 
     void (async () => {
-      try {
-        const { value } = await Preferences.get({ key: STORAGE_KEY });
-        if (!cancelled && value) {
-          setLog(JSON.parse(value) as TrackerLog);
-        }
-      } catch (error) {
-        // A broken log should never block the app.
-        logError("tracker read", error);
-      } finally {
-        if (!cancelled) setIsLoaded(true);
-      }
+      // A broken log never blocks the app, and is never written over before a copy is kept.
+      const stored = await readStored(STORAGE_KEY, (found) => typeof found === "object" && !Array.isArray(found));
+      if (cancelled) return;
+      writable.current = stored.writable;
+      if (stored.value !== undefined) setLog(prune(stored.value as TrackerLog));
+      setIsLoaded(true);
     })();
 
     return () => {
@@ -46,7 +43,7 @@ export function usePrayerTracker() {
   }, []);
 
   useEffect(() => {
-    if (!isLoaded) {
+    if (!isLoaded || !writable.current) {
       return;
     }
 

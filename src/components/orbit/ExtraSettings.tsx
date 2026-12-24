@@ -16,11 +16,25 @@ import {
   shareTextFile,
 } from "@/services/backup";
 import { RestoreBackup } from "@/components/orbit/RestoreBackup";
+import { showToast } from "@/components/orbit/Toast";
+import { zonedTime } from "@/lib/orbit/jamaah";
+import { isElsewhere, untuned, type TuningKey } from "@/lib/orbit/localTuning";
+import { recordName } from "@/lib/orbit/recordNames";
+import { PRAYER_KEYS, PRAYER_LABELS, dayKey, isSameDay, type PrayerCalculator } from "@/lib/orbit/schedule";
+import { removeDamaged, useStorageProblems } from "@/services/safeStorage";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
-import { t } from "@/lib/i18n";
-import { parseTimetable, type ParsedTimetable } from "@/lib/orbit/timetable";
-import { formatDay } from "@/lib/orbit/time";
+import { t, tn } from "@/lib/i18n";
+import {
+  parseTimetable,
+  timetableDays,
+  timetableEnded,
+  timetableFits,
+  type ParsedTimetable,
+  type Timetable,
+  type TimetableProblem,
+} from "@/lib/orbit/timetable";
+import { formatClock, formatDay, getDateInTimeZone } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { ReplayTipsButton } from "@/components/orbit/Tip";
 import { Capacitor } from "@capacitor/core";
@@ -45,16 +59,81 @@ function Refused({ text }: { text: string }) {
   );
 }
 
+/**
+ * Set for another place, so not in use here. Null when it does count here; the settings themselves
+ * are shown then.
+ */
+export function ElsewhereCard({
+  of: key,
+  settings,
+  location,
+  onUpdate,
+}: {
+  of: TuningKey;
+  settings: AppSettings;
+  location: LocationPreset;
+  onUpdate: (patch: SettingsPatch) => void;
+}) {
+  if (!isElsewhere(settings, key, location)) return null;
+  const from = settings.madeFor[key];
+  const here = t(location.label);
+  const change = (patch: SettingsPatch, text: string) => {
+    const before: SettingsPatch = { [key]: settings[key], madeFor: { [key]: from } };
+    onUpdate(patch);
+    showToast({ text, actionLabel: t("Undo"), onAction: () => onUpdate(before) });
+  };
+  const button = "min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium";
+  return (
+    <div className="grid gap-3 px-4 py-4">
+      <p className="text-[0.9375rem] leading-relaxed">
+        {from
+          ? t("Set for {place}, so not used in {here}. It comes back when you do.", { place: t(from.label), here })
+          : t("This doesn't match {here}, so it isn't used.", { here })}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => change({ madeFor: { [key]: location } }, t("Now used in {here}", { here }))}
+          className={button}
+        >
+          {t("Use it here too")}
+        </button>
+        {key === "timetable" ? null : (
+          <button
+            type="button"
+            onClick={() => change({ ...untuned(key), madeFor: { [key]: location } }, t("Cleared, ready for {here}", { here }))}
+            className={button}
+          >
+            {t("Set up for {here} instead", { here })}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function MosqueSettings({
   settings,
+  location,
   onUpdate,
   onFindMosque,
 }: {
   settings: AppSettings;
+  location: LocationPreset;
   onUpdate: (patch: SettingsPatch) => void;
   onFindMosque?: () => void;
 }) {
   const jamaah = settings.jamaah;
+  if (isElsewhere(settings, "jamaah", location)) {
+    return (
+      <div>
+        <SectionLabel>{jamaah.mosqueName || t("Jamāʿah times")}</SectionLabel>
+        <Panel>
+          <ElsewhereCard of="jamaah" settings={settings} location={location} onUpdate={onUpdate} />
+        </Panel>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -419,6 +498,47 @@ export function BackupSettings() {
           )}
         </RestoreBackup>
       </Panel>
+      <DamagedCopies />
+    </div>
+  );
+}
+
+/** Records Orbit couldn't read, set aside: to save, send to someone who can repair them, or remove. */
+function DamagedCopies() {
+  const { damaged } = useStorageProblems();
+  const [confirm, setConfirm] = useState(false);
+  if (damaged.length === 0) return null;
+  return (
+    <div className="mt-6">
+      <SectionLabel>{t("Damaged records")}</SectionLabel>
+      <Panel className="grid gap-3 p-4">
+        <p className="text-[0.9375rem] leading-relaxed text-o-muted">
+          {t("Orbit couldn't read {names} and kept this copy. It may still be possible to repair it.", {
+            names: [...new Set(damaged.map((item) => recordName(item.key)))].join(t(", ")),
+          })}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              void shareTextFile("orbit-damaged-records.json", JSON.stringify(damaged, null, 2), "application/json").catch((error) =>
+                logError("damaged copy", error)
+              )
+            }
+            className="min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
+          >
+            {t("Save the copy")}
+          </button>
+          <button
+            type="button"
+            onClick={() => (confirm ? void removeDamaged() : setConfirm(true))}
+            onBlur={() => setConfirm(false)}
+            className={cn("min-h-10 px-3.5 text-sm font-medium", confirm ? "text-o-danger" : "text-o-muted")}
+          >
+            {confirm ? t("Tap again to remove it for good") : t("Remove")}
+          </button>
+        </div>
+      </Panel>
     </div>
   );
 }
@@ -611,24 +731,35 @@ export function FeedbackSettings({ settings, timeZone }: { settings: AppSettings
   );
 }
 
+const PROBLEMS: Record<TimetableProblem["problem"], string> = {
+  date: "line {n} has no date",
+  times: "line {n} misses times",
+  order: "the times on line {n} aren't in order",
+};
+
 export function TimetableSettings({
   settings,
+  location,
+  calcFor,
   onUpdate,
 }: {
   settings: AppSettings;
+  location: LocationPreset;
+  /** The calculated times of a place, to see whether a file can be for it. */
+  calcFor: (place: LocationPreset) => PrayerCalculator;
   onUpdate: (patch: SettingsPatch) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<{ name: string; parsed: ParsedTimetable } | null>(null);
   const [message, setMessage] = useState("");
   const timetable = settings.timetable;
+  const today = getDateInTimeZone(new Date(), location.timeZone);
+  const ended = timetableEnded(timetable, today);
+  // Today when the file covers it, else its first day: a wrong afternoon shows at once.
+  const sample = preview ? (timetableDays(preview.parsed.rows).find((day) => isSameDay(day, today)) ?? preview.parsed.first) : null;
+  const fits = !preview || timetableFits(preview.parsed.rows, calcFor(location), location.timeZone);
   const range = (rows: Record<string, unknown>) => {
-    const days = Object.keys(rows)
-      .map((key) => {
-        const [y, m, d] = key.split("-").map(Number);
-        return new Date(y, m - 1, d, 12);
-      })
-      .sort((a, b) => a.getTime() - b.getTime());
+    const days = timetableDays(rows as Timetable["rows"]);
     if (!days.length) return "";
     const fmt = (date: Date) => formatDay(date, { day: "numeric", month: "short", year: "numeric" });
     return `${fmt(days[0])} – ${fmt(days[days.length - 1])}`;
@@ -658,7 +789,12 @@ export function TimetableSettings({
         {timetable ? (
           <Row
             label={timetable.name || t("Imported timetable")}
-            hint={t("{n} days · {range}", { n: Object.keys(timetable.rows).length, range: range(timetable.rows) })}
+            hint={
+              <>
+                {t("{n} days · {range}", { n: Object.keys(timetable.rows).length, range: range(timetable.rows) })}
+                {ended ? <span className="block text-o-danger">{t("Ended. The times are calculated until you add a new one.")}</span> : null}
+              </>
+            }
           >
             <Switch
               label={t("Use the mosque's times")}
@@ -667,6 +803,7 @@ export function TimetableSettings({
             />
           </Row>
         ) : null}
+        {timetable ? <ElsewhereCard of="timetable" settings={settings} location={location} onUpdate={onUpdate} /> : null}
 
         {preview ? (
           <div className="grid gap-3 px-4 py-4 text-sm">
@@ -674,10 +811,32 @@ export function TimetableSettings({
               {t("{n} days · {range}", { n: preview.parsed.days, range: range(preview.parsed.rows) })}
               {preview.parsed.errors.length ? (
                 <span className="block text-[0.8125rem] text-o-muted">
-                  {t("{n} lines skipped", { n: preview.parsed.errors.length })}: {preview.parsed.errors.slice(0, 3).join("; ")}
+                  {tn("{n} line skipped", "{n} lines skipped", preview.parsed.errors.length)}: {preview.parsed.errors.slice(0, 3).map(({ line, problem }) => t(PROBLEMS[problem], { n: line })).join(t(", "))}
                 </span>
               ) : null}
             </p>
+            {sample ? (
+              <div>
+                <p className="text-[0.8125rem] text-o-muted">
+                  {t("Check one day: {date}", { date: formatDay(sample, { weekday: "long", day: "numeric", month: "long" }) })}
+                </p>
+                <ul className="mt-1.5 grid grid-cols-3 gap-x-4 gap-y-1.5">
+                  {PRAYER_KEYS.filter((key) => preview.parsed.rows[dayKey(sample)][key]).map((key) => (
+                    <li key={key}>
+                      <span className="block text-[0.8125rem] text-o-muted">{t(PRAYER_LABELS[key])}</span>
+                      <span className="tabular-nums">
+                        {formatClock(zonedTime(sample, preview.parsed.rows[dayKey(sample)][key]!, location.timeZone)!, location.timeZone, settings.timeFormat === "12h")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {fits ? null : (
+              <p role="alert" className="leading-relaxed text-o-danger">
+                {t("Sunrise and Maghrib in this file are far from those in {place}. Is it for another place?", { place: t(location.label) })}
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setPreview(null)} className="h-10 rounded-xl bg-o-surface-2 text-sm font-medium">
                 {t("Cancel")}
@@ -685,7 +844,7 @@ export function TimetableSettings({
               <button
                 type="button"
                 onClick={() => {
-                  onUpdate({ timetable: { name: preview.name, enabled: true, rows: preview.parsed.rows } });
+                  onUpdate({ timetable: { name: preview.name, enabled: true, rows: preview.parsed.rows }, madeFor: { timetable: location } });
                   setPreview(null);
                 }}
                 className="h-10 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent"
@@ -843,13 +1002,20 @@ export function TodayScreenSettings({
   );
 }
 
+/** A website can't wake itself up. */
+export const WEB_ALERTS = "In a browser, alerts only come while Orbit is open. The Android app also alerts you when it is closed.";
+
 /** How far ahead alerts are scheduled, from the last sync; says so when the last sync failed. */
 export function AlertCoverage({ enabled }: { enabled: boolean }) {
   const [status, setStatus] = useState<AlertStatus | null>(null);
   useEffect(() => {
     void getAlertStatus().then(setStatus);
   }, [enabled]);
-  if (!enabled || !status) return null;
+  if (!enabled) return null;
+  if (!Capacitor.isNativePlatform()) {
+    return <p className="text-[0.9375rem] leading-relaxed text-o-muted">{t(WEB_ALERTS)}</p>;
+  }
+  if (!status) return null;
   const until = status.until ? formatDay(new Date(status.until), { weekday: "short", day: "numeric", month: "long" }) : null;
   return (
     <p className={cn("text-[0.9375rem] leading-relaxed", status.ok ? "text-o-muted" : "text-o-danger")}>
@@ -918,13 +1084,23 @@ export function QuietHoursSettings({
 export function ElevationSettings({
   settings,
   onUpdate,
-  latitude,
+  location,
 }: {
   settings: AppSettings;
   onUpdate: (patch: SettingsPatch) => void;
-  latitude: number;
+  location: LocationPreset;
 }) {
-  const shift = elevationMinutes(settings.elevation, latitude);
+  const shift = elevationMinutes(settings.elevation, location.latitude);
+  if (isElsewhere(settings, "elevation", location)) {
+    return (
+      <div>
+        <SectionLabel>{t("Elevation")}</SectionLabel>
+        <Panel>
+          <ElsewhereCard of="elevation" settings={settings} location={location} onUpdate={onUpdate} />
+        </Panel>
+      </div>
+    );
+  }
   return (
     <Panel>
       <Row

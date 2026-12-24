@@ -122,6 +122,8 @@ export type TodayCards = { reminder: boolean; insights: boolean; lookUp?: boolea
 export type SavedPlace = { name: string; location: LocationPreset };
 
 export type AppSettings = {
+  /** The place each of these was set for (see localTuning.ts); null: somewhere unknown, not here. */
+  madeFor: Partial<Record<"timetable" | "jamaah" | "timeOffsets" | "elevation", LocationPreset | null>>;
   selectedLocation: LocationSelectionKey;
   customCoords: LocationPreset | null;
   lastCurrentLocationAt: string | null;
@@ -257,6 +259,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   // A fresh install starts calm; onboarding asks, and existing users keep everything (see normalize).
   simpleMode: true,
   zakatHawl: null,
+  madeFor: {},
   showMeanings: true,
   showPronunciation: true,
   timetable: null,
@@ -274,7 +277,8 @@ type NestedKeys =
   | "travel"
   | "jumuah"
   | "todayCards"
-  | "quietHours";
+  | "quietHours"
+  | "madeFor";
 
 export type SettingsPatch = Omit<Partial<AppSettings>, NestedKeys> & {
   notifications?: Partial<NotificationSettings>;
@@ -290,6 +294,7 @@ export type SettingsPatch = Omit<Partial<AppSettings>, NestedKeys> & {
   jumuah?: Partial<JumuahSettings>;
   todayCards?: Partial<TodayCards>;
   quietHours?: Partial<QuietHours>;
+  madeFor?: AppSettings["madeFor"];
 };
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
@@ -318,6 +323,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     jumuah: { ...base.jumuah, ...patch.jumuah },
     todayCards: { ...base.todayCards, ...patch.todayCards },
     quietHours: { ...base.quietHours, ...patch.quietHours },
+    madeFor: { ...base.madeFor, ...patch.madeFor },
   };
 }
 

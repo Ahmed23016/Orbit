@@ -20,6 +20,7 @@ import {
   JumuahSettingsPanel,
   LiveCountdownSettings,
   MosqueSettings,
+  ElsewhereCard,
   WidgetSettings,
   QuietHoursSettings,
   QuietSettings,
@@ -39,6 +40,8 @@ import { cn } from "@/lib/utils";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { t } from "@/lib/i18n";
 import { supportsNativeExtras } from "@/services/nativeBridge";
+import { Capacitor } from "@capacitor/core";
+import { isElsewhere, isTuned, settingsHere } from "@/lib/orbit/localTuning";
 import { useBackHandler } from "@/services/native";
 
 let previewAudio: HTMLAudioElement | null = null;
@@ -65,6 +68,8 @@ type SettingsViewProps = {
   initialPage?: SettingsPage | null;
   /** Goes to the mosque search. */
   onFindMosque?: () => void;
+  /** The times calculated for a place, without corrections. */
+  calcFor: (place: LocationPreset) => PrayerCalculator;
   onPresetChange: (key: PresetKey) => void;
   onCoordsChange: (location: LocationPreset) => void;
   onLocateMe: () => void;
@@ -234,7 +239,7 @@ function SettingsNav({
           .map((keyword) => ({ group, keyword })),
       )
     : [];
-  const summary = summaryOf(settings, location);
+  const summary = summaryOf(settingsHere(settings, location), location);
 
   return (
     <nav aria-label={t("Settings")}>
@@ -311,6 +316,7 @@ export function SettingsView({
   locationErrorMessage,
   initialPage = null,
   onFindMosque,
+  calcFor,
 }: SettingsViewProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const wide = useWide();
@@ -324,6 +330,7 @@ export function SettingsView({
   useBackHandler(picked && !wide ? () => setPage(null) : null);
   const [notificationError, setNotificationError] = useState("");
   const notifications = settings.notifications;
+  const jamaah = settingsHere(settings, location).jamaah;
 
   const toggleNotifications = async (enabled: boolean) => {
     setNotificationError("");
@@ -479,7 +486,7 @@ export function SettingsView({
                       title={
                         <span className="flex items-center gap-2">
                           {t("Fine-tune minutes")}
-                          {Object.values(settings.timeOffsets).some((value) => value !== 0) ? (
+                          {isTuned(settings, "timeOffsets") && !isElsewhere(settings, "timeOffsets", location) ? (
                             <span className="rounded-full bg-o-accent-soft px-2 py-0.5 text-[0.6875rem] font-semibold text-o-accent">
                               {t("On")}
                             </span>
@@ -487,6 +494,12 @@ export function SettingsView({
                         </span>
                       }
                     >
+                      {isElsewhere(settings, "timeOffsets", location) ? (
+                        <div className="-mx-4">
+                          <ElsewhereCard of="timeOffsets" settings={settings} location={location} onUpdate={onUpdate} />
+                        </div>
+                      ) : (
+                      <>
                       <p className="pb-3 text-xs text-o-muted">
                         {t(
                           "Shift any time to match your mosque's printed timetable. Applies everywhere: the list, notifications, widgets and silencing.",
@@ -544,6 +557,8 @@ export function SettingsView({
                           {t("Reset all to 0")}
                         </button>
                       ) : null}
+                      </>
+                      )}
                     </Disclosure>
 
                     <Disclosure title={t("Custom angles")}>
@@ -635,7 +650,7 @@ export function SettingsView({
                   </Panel>
                 </div>
 
-                <ElevationSettings settings={settings} onUpdate={onUpdate} latitude={location.latitude} />
+                <ElevationSettings settings={settings} onUpdate={onUpdate} location={location} />
                 <div>
                   <SectionLabel>{t("Hijri date")}</SectionLabel>
                   <Panel className="divide-y divide-o-line">
@@ -695,7 +710,9 @@ export function SettingsView({
                             ) : null}
                           </>
                         ) : (
-                          t("Scheduled weeks ahead, even when the app is closed.")
+                          Capacitor.isNativePlatform()
+                            ? t("Scheduled weeks ahead, even when the app is closed.")
+                            : t("At each prayer, while Orbit is open.")
                         )
                       }
                     >
@@ -775,11 +792,11 @@ export function SettingsView({
                             ))}
                           </div>
                         </Disclosure>
-                        {settings.jamaah.enabled ? (
+                        {jamaah.enabled ? (
                           <div className="grid gap-2">
                             <span className="text-xs text-o-faint">
                               {t("Before the jamāʿah at {mosque}", {
-                                mosque: settings.jamaah.mosqueName || t("your mosque"),
+                                mosque: jamaah.mosqueName || t("your mosque"),
                               })}
                             </span>
                             <Segmented
@@ -870,9 +887,9 @@ export function SettingsView({
 
             {page === "mosque" ? (
               <>
-                <MosqueSettings settings={settings} onUpdate={onUpdate} onFindMosque={onFindMosque} />
+                <MosqueSettings settings={settings} location={location} onUpdate={onUpdate} onFindMosque={onFindMosque} />
 
-                <TimetableSettings settings={settings} onUpdate={onUpdate} />
+                <TimetableSettings settings={settings} location={location} calcFor={calcFor} onUpdate={onUpdate} />
               </>
             ) : null}
 

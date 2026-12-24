@@ -244,6 +244,11 @@ svg {
   direction: ltr;
 }
 
+/* Icons have no text; they follow the page, so one placed at the end of a field sits at its end. */
+svg.lucide {
+  direction: inherit;
+}
+
 [dir="rtl"] .lucide-chevron-right,
 [dir="rtl"] .lucide-chevron-left,
 [dir="rtl"] .lucide-arrow-right,

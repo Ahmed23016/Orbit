@@ -40,6 +40,8 @@ export type ToolsContext = {
   ishaAngle: number;
   /** Settings → Mosque, where its jamāʿah times are entered. */
   onOpenMosqueSettings: () => void;
+  /** Saves "my mosque" for this place; an empty name takes it back. */
+  onChooseMosque: (name: string) => void;
 };
 
 export type ToolKey = "zakat" | "eclipses" | "mosques" | "flight";
@@ -344,7 +346,7 @@ function EclipsesTool({ latitude, longitude, timeZone, hour12 }: ToolsContext) {
 
 type Mosque = { id: string; name: string; latitude: number; longitude: number; distance: number; bearing: number };
 
-function MosquesTool({ latitude, longitude, onUpdate, settings, onOpenMosqueSettings }: ToolsContext) {
+function MosquesTool({ latitude, longitude, settings, onChooseMosque, onOpenMosqueSettings }: ToolsContext) {
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [mosques, setMosques] = useState<Mosque[]>([]);
 
@@ -383,16 +385,6 @@ function MosquesTool({ latitude, longitude, onUpdate, settings, onOpenMosqueSett
       logError("mosque search", error);
       setState("error");
     }
-  };
-
-  const chooseMosque = (name: string) => {
-    const before = settings.jamaah.mosqueName;
-    onUpdate({ jamaah: { mosqueName: name } });
-    showToast({
-      text: name ? t("{mosque} is now your mosque", { mosque: name }) : t("No longer your mosque"),
-      actionLabel: t("Undo"),
-      onAction: () => onUpdate({ jamaah: { mosqueName: before } }),
-    });
   };
 
   const mapLink = (mosque: Mosque) =>
@@ -456,7 +448,7 @@ function MosquesTool({ latitude, longitude, onUpdate, settings, onOpenMosqueSett
               </a>
               <button
                 type="button"
-                onClick={() => chooseMosque(settings.jamaah.mosqueName === mosque.name ? "" : mosque.name)}
+                onClick={() => onChooseMosque(settings.jamaah.mosqueName === mosque.name ? "" : mosque.name)}
                 aria-pressed={settings.jamaah.mosqueName === mosque.name}
                 className={cn(
                   "min-h-10 shrink-0 rounded-[0.625rem] px-3 text-sm font-medium",

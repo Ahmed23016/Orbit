@@ -1,8 +1,9 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Preferences } from "@capacitor/preferences";
 import { haptic } from "@/services/native";
 import { appToday, worshipDay } from "@/lib/orbit/time";
 import { logError } from "@/services/errorLog";
+import { readStored } from "@/services/safeStorage";
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -22,6 +23,10 @@ export function mergeStored<T>(initial: T, stored: unknown): T {
   return (stored ?? initial) as T;
 }
 
+/** Whether a stored value is the kind of thing this record holds; if not, it is kept as damaged. */
+const fitsShape = (initial: unknown, stored: unknown) =>
+  isPlainObject(initial) ? isPlainObject(stored) : Array.isArray(initial) ? Array.isArray(stored) : true;
+
 /** Every mounted useStoredState per key, so a change in one place shows everywhere at once. */
 const listeners = new Map<string, Set<(value: unknown) => void>>();
 
@@ -33,6 +38,8 @@ const listeners = new Map<string, Set<(value: unknown) => void>>();
 export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>, boolean] {
   const [value, setValue] = useState<T>(initial);
   const [loaded, setLoaded] = useState(false);
+  // Off when what is stored couldn't be read: saving would then destroy it.
+  const writable = useRef(true);
 
   useEffect(() => {
     const set = listeners.get(key) ?? new Set();
@@ -48,17 +55,11 @@ export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStat
     let cancelled = false;
 
     void (async () => {
-      try {
-        const stored = await Preferences.get({ key });
-        if (!cancelled && stored.value) {
-          setValue(mergeStored(initial, JSON.parse(stored.value)));
-        }
-      } catch (error) {
-        // Corrupt or unavailable storage: keep the initial value.
-        logError(`storage read ${key}`, error);
-      } finally {
-        if (!cancelled) setLoaded(true);
-      }
+      const stored = await readStored(key, (found) => fitsShape(initial, found));
+      if (cancelled) return;
+      writable.current = stored.writable;
+      if (stored.value !== undefined) setValue(mergeStored(initial, stored.value));
+      setLoaded(true);
     })();
 
     return () => {
@@ -70,7 +71,9 @@ export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStat
 
   useEffect(() => {
     if (loaded) {
-      void Preferences.set({ key, value: JSON.stringify(value) }).catch((error) => logError(`storage write ${key}`, error));
+      if (writable.current) {
+        void Preferences.set({ key, value: JSON.stringify(value) }).catch((error) => logError(`storage write ${key}`, error));
+      }
       // Tell the other copies; one that already has this value ignores it (same reference).
       for (const listener of listeners.get(key) ?? []) listener(value);
     }

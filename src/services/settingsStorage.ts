@@ -8,8 +8,12 @@ import {
   type SettingsPatch,
 } from "@/lib/orbit/settings";
 import { logError } from "@/services/errorLog";
+import { readStored } from "@/services/safeStorage";
 
 const STORAGE_KEY = "orbit:settings";
+
+/** Off when the stored settings couldn't be read: saving would then destroy them. */
+let writable = true;
 
 function canUsePreferences() {
   return typeof window !== "undefined";
@@ -20,21 +24,13 @@ export async function getSettings(): Promise<AppSettings> {
     return DEFAULT_SETTINGS;
   }
 
-  try {
-    const { value } = await Preferences.get({ key: STORAGE_KEY });
-    if (!value) {
-      return DEFAULT_SETTINGS;
-    }
-
-    return normalizeSettings(JSON.parse(value) as Partial<AppSettings>);
-  } catch (error) {
-    logError("settings load", error);
-    return DEFAULT_SETTINGS;
-  }
+  const stored = await readStored(STORAGE_KEY, (value) => typeof value === "object" && !Array.isArray(value));
+  writable = stored.writable;
+  return stored.value === undefined ? DEFAULT_SETTINGS : normalizeSettings(stored.value as Partial<AppSettings>);
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {
-  if (!canUsePreferences()) {
+  if (!canUsePreferences() || !writable) {
     return;
   }
 

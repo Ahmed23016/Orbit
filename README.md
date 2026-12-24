@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.5.0-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.5.1-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -29,7 +29,8 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 - Times are calculated on the device with [`adhan`](https://github.com/batoulapps/adhan-js). All
   common calculation methods are available, with both Asr opinions, high-latitude rules, per-prayer
   adjustments and an elevation setting. A mosque's timetable can be imported as a CSV file and is
-  then used instead of the calculation for the days it covers.
+  then used instead of the calculation for the days it covers. The timetable, jamāʿah times and
+  adjustments only count near the place they were set for (within 50 km).
 - The Today screen shows the next prayer, a countdown, when the current prayer's time ends, and the
   Hijri date (which changes at Maghrib).
 - Below that is one suggestion that fits the moment: morning or evening adhkār, the Friday sunnahs, a

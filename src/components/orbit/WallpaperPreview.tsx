@@ -6,6 +6,7 @@ import { paletteFor } from "@/lib/orbit/palettes";
 import { PRAYER_KEYS, createPrayerCalculator, getPrayerTimeline, isValidTime, prayerLabel } from "@/lib/orbit/schedule";
 import type { AppSettings } from "@/lib/orbit/settings";
 import { formatClock, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
+import { settingsHere } from "@/lib/orbit/localTuning";
 import type { LocationPreset } from "@/lib/orbit/types";
 import { drawWallpaper, loadWallpaperFonts, type WallpaperScene } from "@/lib/orbit/wallpaperArt";
 
@@ -27,6 +28,7 @@ export function WallpaperPreview({ settings, location, className }: { settings: 
     };
   }, []);
 
+  const { timeOffsets } = useMemo(() => settingsHere(settings, location), [settings, location]);
   const calc = useMemo(
     () =>
       createPrayerCalculator(
@@ -36,9 +38,9 @@ export function WallpaperPreview({ settings, location, className }: { settings: 
         settings.madhab,
         settings.prayerAdjustments,
         settings.highLatitude,
-        settings.timeOffsets
+        timeOffsets
       ),
-    [location.latitude, location.longitude, settings.prayerMethod, settings.madhab, settings.prayerAdjustments, settings.highLatitude, settings.timeOffsets]
+    [location.latitude, location.longitude, settings.prayerMethod, settings.madhab, settings.prayerAdjustments, settings.highLatitude, timeOffsets]
   );
 
   const hour12 = settings.timeFormat === "12h";

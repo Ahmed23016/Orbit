@@ -35,10 +35,9 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Forgot something? Unmarked prayers from the last five weeks stay in view, and a finished zakāt year waits until it's taken care of.",
-  "Mark a fast on any day in Calendar, also one you are making up.",
-  "Keep favourite duʿāʾs, copy or share them, and add your own dhikr to the tasbīḥ.",
-  "New phone? Restore a backup from the welcome screen.",
+  "Your mosque's times and your own corrections are only used where you set them. Elsewhere Orbit calculates.",
+  "Timetables in 12-hour time are read correctly, and Orbit tells you when a timetable has ended.",
+  "If a record is ever damaged, Orbit keeps a copy and says so.",
 ];
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */

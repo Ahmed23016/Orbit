@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { PalettePicker } from "@/components/orbit/PalettePicker";
 import { useEffect, useState } from "react";
 import { Preferences } from "@capacitor/preferences";
@@ -10,6 +11,7 @@ import type { LocationPreset, MethodKey, PresetKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { CitySearch } from "@/components/orbit/CitySearch";
 import { RestoreBackup } from "@/components/orbit/RestoreBackup";
+import { WEB_ALERTS } from "@/components/orbit/ExtraSettings";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
 import { getExactAlarmState, requestNotificationPermission } from "@/services/prayerNotifications";
@@ -281,7 +283,9 @@ export function Onboarding({
             <Bell className="h-8 w-8 text-o-accent" />
             <h1 tabIndex={-1} data-step-heading className="mt-4 text-2xl font-semibold tracking-tight outline-none">{t("Get an alert at each prayer?")}</h1>
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted">
-              {t("Orbit schedules alerts on your phone, so they arrive even when the app is closed. You can choose the sound, which prayers, and a reminder before each one in Settings.")}
+              {Capacitor.isNativePlatform()
+                ? t("Orbit schedules alerts on your phone, so they arrive even when the app is closed. You can choose the sound, which prayers, and a reminder before each one in Settings.")
+                : t(WEB_ALERTS)}
             </p>
             {alertsMessage ? <p className="mt-4 text-sm text-o-muted">{t(alertsMessage)}</p> : null}
             {alertsDenied ? <OpenSettingsButton screen="notifications" className="mt-3 self-start" /> : null}

@@ -394,7 +394,7 @@ for (const [name, lat, lng, bearing, km] of [
   ].join("\n");
   const parsed = parseTimetable(csv);
   check("timetable: both date formats", parsed.days === 3 && "2026-12-1" in parsed.rows && "2026-12-2" in parsed.rows, String(parsed.days));
-  check("timetable: bad lines reported", parsed.errors.length === 1, parsed.errors.join("|"));
+  check("timetable: bad lines reported", parsed.errors.length === 1, JSON.stringify(parsed.errors));
   check("timetable: missing cell skipped, row kept", parsed.rows["2026-12-3"].sunrise === undefined && parsed.rows["2026-12-3"].fajr === "06:32");
   const base = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
   const mosque = withTimetable(base, { name: "Test", enabled: true, rows: parsed.rows }, "Europe/Amsterdam");
@@ -900,6 +900,75 @@ for (const [name, lat, lng, bearing, km] of [
   setAttendsJumuah(false);
   check("jamāʿah: someone praying Dhuhr on Friday gets its time, not Jumuʿah's", at() !== withJumuah);
   setAttendsJumuah(true);
+}
+
+// ---------- Right times everywhere, and records that aren't lost ----------
+{
+  const { adoptPlaces, elsewhere, madeHere, settingsHere, untuned } = await import("../src/lib/orbit/localTuning");
+  const { mergeSettings } = await import("../src/lib/orbit/settings");
+  const { timetableEnded, timetableFits } = await import("../src/lib/orbit/timetable");
+  const place = (label: string, latitude: number, longitude: number, timeZone: string) => ({ label, latitude, longitude, timeZone });
+  const amsterdam = place("Amsterdam", 52.37, 4.9, "Europe/Amsterdam");
+  const haarlem = place("Haarlem", 52.38, 4.64, "Europe/Amsterdam");
+  const dubai = place("Dubai", 25.2, 55.27, "Asia/Dubai");
+  const calcFor = (at: typeof dubai) => createPrayerCalculator(at.latitude, at.longitude, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const day = new Date(2026, 11, 24, 12);
+  const at = (rows: string, date = "2026-12-24") => parseTimetable(`date,fajr,sunrise,dhuhr,asr,maghrib,isha\n${date},${rows}`);
+  const row = (parsed: ReturnType<typeof at>) => Object.values(parsed.rows).map((times) => Object.values(times).join(" ")).join("|");
+
+  const full = "06:40 08:48 12:45 14:20 16:31 18:35";
+  check("timetable: 12-hour times without pm", row(at("6:40,8:48,12:45,2:20,4:31,6:35")) === full, row(at("6:40,8:48,12:45,2:20,4:31,6:35")));
+  check("timetable: with am and pm", row(at("6:40 am,8:48 AM,12:45 pm,2:20 p.m.,4:31pm,6:35 pm")) === full);
+  check("timetable: Dhuhr at 1", row(at("6:40,8:48,1:15,2:30,4:31,6:35")).includes("13:15 14:30"));
+  check("timetable: 24-hour stays as it is", row(at(full.replaceAll(" ", ","))) === full);
+  const wrong = at("06:40,08:48,12:45,04:20,16:31,18:35");
+  check("timetable: a time out of order is refused, not guessed", wrong.days === 0 && wrong.errors[0]?.problem === "order" && wrong.errors[0].line === 2);
+  const summer = at("3:20,5:18,13:45,18:10,22:05,00:20", "2026-06-21");
+  const june = new Date(2026, 5, 21, 12);
+  const late = withTimetable(calcFor(amsterdam), { name: "", enabled: true, rows: summer.rows }, "Europe/Amsterdam")(june).isha;
+  check("timetable: Isha after midnight belongs to the evening before", formatClock(late, "Europe/Amsterdam") === "00:20" && late.getTime() > calcFor(amsterdam)(june).maghrib.getTime());
+  check("timetable: also in 12-hour time", row(at("3:20,5:18,1:45,6:10,10:05,12:20", "2026-06-21")).endsWith("22:05 24:20"));
+  // Imported by an earlier version, which stored the afternoon as night.
+  const older = { name: "Old", enabled: true, rows: { "2026-12-24": { fajr: "06:40", sunrise: "08:48", dhuhr: "12:45", asr: "02:20", maghrib: "04:31", isha: "06:35" } } };
+  check("timetable: one imported earlier is read right too", formatClock(withTimetable(calcFor(amsterdam), older, "Europe/Amsterdam")(day).asr, "Europe/Amsterdam") === "14:20");
+
+  const rows = at(full.replaceAll(" ", ",")).rows;
+  const timetable = { name: "Mosque", enabled: true, rows };
+  check("timetable: fits its own city, not Dubai", timetableFits(rows, calcFor(amsterdam), amsterdam.timeZone) && !timetableFits(rows, calcFor(dubai), dubai.timeZone));
+  check("timetable: ends the day after its last", timetableEnded(timetable, day) === null && timetableEnded(timetable, shiftDay(day, 1)) !== null && timetableEnded({ ...timetable, enabled: false }, shiftDay(day, 1)) === null);
+
+  let mine = DEFAULT_SETTINGS;
+  const set = (patch: Parameters<typeof madeHere>[1], here: typeof dubai) => (mine = mergeSettings(mine, madeHere(mine, patch, here)));
+  set({ timetable }, amsterdam);
+  set({ jamaah: { enabled: true, mosqueName: "Al Kabir" } }, amsterdam);
+  set({ timeOffsets: { fajr: 5 } }, amsterdam);
+  set({ elevation: 100 }, amsterdam);
+  const away = settingsHere(mine, dubai);
+  check("places: nothing made for Amsterdam counts in Dubai", away.timetable === null && !away.jamaah.enabled && away.jamaah.mosqueName === "" && away.timeOffsets.fajr === 0 && away.elevation === 0);
+  check("places: the times there are the calculated ones", +withTimetable(calcFor(dubai), away.timetable, dubai.timeZone)(day).fajr === +calcFor(dubai)(day).fajr);
+  check("places: a town nearby still counts, and so does coming back", settingsHere(mine, haarlem) === mine && settingsHere(mine, amsterdam).timetable === timetable);
+  check("places: other settings stay", settingsHere(mergeSettings(mine, { madhab: "hanafi" }), dubai).madhab === "hanafi");
+  const before = mine;
+  set({ timeOffsets: { isha: 2 } }, haarlem);
+  check("places: a change nearby keeps the place", mine.madeFor.timeOffsets === amsterdam && mine.timeOffsets.fajr === 5);
+  mine = before;
+  set({ jamaah: { mosqueName: "Jumeirah" } }, dubai);
+  check("places: a mosque chosen in Dubai doesn't take Amsterdam's times", mine.jamaah.mosqueName === "Jumeirah" && !mine.jamaah.enabled && mine.madeFor.jamaah === dubai && mine.madeFor.timetable === amsterdam);
+  mine = mergeSettings(mine, { jamaah: before.jamaah, madeFor: { jamaah: before.madeFor.jamaah } });
+  check("places: undo brings Amsterdam's back", settingsHere(mine, amsterdam).jamaah.enabled && !settingsHere(mine, dubai).jamaah.enabled);
+  set({ timetable: { ...timetable, enabled: false } }, dubai);
+  check("places: switching the timetable off isn't moving it", mine.madeFor.timetable === amsterdam);
+  mine = mergeSettings(before, { ...untuned("elevation"), madeFor: { elevation: dubai } });
+  check("places: cleared for here is empty", !elsewhere(mine, dubai).includes("elevation") && mine.elevation === 0);
+
+  // Settings saved before places were remembered.
+  const legacy = { ...DEFAULT_SETTINGS, timetable, timeOffsets: { ...DEFAULT_SETTINGS.timeOffsets, fajr: 5 } };
+  const adopted = (settings: typeof legacy, here: typeof dubai) => mergeSettings(settings, adoptPlaces(settings, here, calcFor) ?? {});
+  check("update at home: everything keeps working", settingsHere(adopted(legacy, amsterdam), amsterdam).timetable === timetable && adopted(legacy, amsterdam).madeFor.timeOffsets === amsterdam);
+  check("update while in Dubai: the timetable isn't taken for Dubai's", settingsHere(adopted(legacy, dubai), dubai).timetable === null);
+  const withRecent = { ...legacy, recentLocations: [dubai, amsterdam] };
+  check("update while in Dubai: a known place it fits is found", adopted(withRecent, dubai).madeFor.timetable === amsterdam);
+  check("update: asked only once", adoptPlaces(adopted(legacy, dubai), amsterdam, calcFor) === null && adoptPlaces(DEFAULT_SETTINGS, dubai, calcFor) === null);
 }
 
 // ---------- Content in Arabic ----------

@@ -16,7 +16,16 @@ import { isValidPause, latestPause, pausedOn, releasePaused, type Pause } from "
 import { isPrayerOver, markPrayers, unmarkPrayers } from "@/lib/orbit/record";
 import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
 import type { PrayerQuality } from "@/lib/orbit/trackerStats";
-import { AlertsBlockedCard, ExactAlarmCard, MethodCard, ZakatCard, ZoneNotice } from "@/components/orbit/TodayNotices";
+import {
+  AlertsBlockedCard,
+  DamagedNotice,
+  ElsewhereNotice,
+  ExactAlarmCard,
+  MethodCard,
+  TimetableEndedNotice,
+  ZakatCard,
+  ZoneNotice,
+} from "@/components/orbit/TodayNotices";
 import { useMethodHint } from "@/hooks/orbit/useMethodHint";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { YEAR_NIGHT } from "@/components/orbit/YearBand";
@@ -46,8 +55,10 @@ import { applyPalette, paletteFor } from "@/lib/orbit/palettes";
 import { horizonFor, skyAt } from "@/lib/orbit/horizon";
 import { useAlertSync, useLocator, useMovedPrompt } from "@/hooks/orbit/useAppServices";
 import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, setShowPronunciation, t, tn } from "@/lib/i18n";
-import { withTimetable } from "@/lib/orbit/timetable";
-import { elevationMinutes } from "@/lib/orbit/settings";
+import { adoptPlaces, madeHere, settingsHere } from "@/lib/orbit/localTuning";
+import { timetableEnded, withTimetable } from "@/lib/orbit/timetable";
+import { elevationMinutes, type SettingsPatch } from "@/lib/orbit/settings";
+import type { SettingsPage } from "@/components/orbit/SettingsView";
 import { canOpenAppSettings, openAppSettings, syncCountdown } from "@/services/nativeBridge";
 
 const MAX_RECENT_LOCATIONS = 4;
@@ -139,7 +150,7 @@ export default function App() {
   const [qada, setQada, qadaLoaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const [pauses, setPauses] = useStoredState<Pause[]>("orbit:pauses", NO_PAUSES);
   const getPaused = useCallback((day: Date) => pausedOn(pauses, day), [pauses]);
-  const [settingsPage, setSettingsPage] = useState<"location" | "mosque" | null>(null);
+  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
   // Changes to bring the open tab back to its first page.
   const [tabVisit, setTabVisit] = useState(0);
   const prayedPlaces = usePrayedPlaces();
@@ -155,6 +166,29 @@ export default function App() {
         : locationPresets[settings.selectedLocation],
     [settings.selectedLocation, settings.customCoords]
   );
+  // Jamāʿah times, a timetable and corrections only count at the place they were made for.
+  const local = useMemo(() => settingsHere(settings, coords), [settings, coords]);
+  const calcFor = useCallback(
+    (place: LocationPreset) =>
+      createPrayerCalculator(
+        place.latitude,
+        place.longitude,
+        settings.prayerMethod,
+        settings.madhab,
+        settings.prayerAdjustments,
+        settings.highLatitude
+      ),
+    [settings.prayerMethod, settings.madhab, settings.prayerAdjustments, settings.highLatitude]
+  );
+  const updateHere = useCallback(
+    (patch: SettingsPatch) => void updateSettings(madeHere(settings, patch, coords)),
+    [settings, coords, updateSettings]
+  );
+  // Settings from before 2.5.1 don't say which place they were made for yet.
+  useEffect(() => {
+    const adopted = isReady && settings.onboarded ? adoptPlaces(settings, coords, calcFor) : null;
+    if (adopted) void updateSettings(adopted);
+  }, [isReady, settings, coords, calcFor, updateSettings]);
   const traveling =
     settings.travel.enabled && getTravelInfo(settings.travel.home, coords, settings.travel.thresholdKm)?.traveling === true;
   setAttendsJumuah(settings.jumuah.attends && !traveling);
@@ -162,17 +196,17 @@ export default function App() {
   setAppTimeZone(coords.timeZone);
 
   // Elevation: seen from higher up, the sun rises a little earlier and sets a little later.
-  const elevationShift = elevationMinutes(settings.elevation, coords.latitude);
+  const elevationShift = elevationMinutes(local.elevation, coords.latitude);
   const offsets = useMemo(
     () =>
       elevationShift
         ? {
-            ...settings.timeOffsets,
-            sunrise: settings.timeOffsets.sunrise - elevationShift,
-            maghrib: settings.timeOffsets.maghrib + elevationShift,
+            ...local.timeOffsets,
+            sunrise: local.timeOffsets.sunrise - elevationShift,
+            maghrib: local.timeOffsets.maghrib + elevationShift,
           }
-        : settings.timeOffsets,
-    [settings.timeOffsets, elevationShift]
+        : local.timeOffsets,
+    [local.timeOffsets, elevationShift]
   );
 
   const calculated = useMemo(
@@ -199,8 +233,8 @@ export default function App() {
 
   // A mosque's imported timetable overrides the calculation on the days it covers.
   const calc = useMemo(
-    () => withTimetable(calculated, settings.timetable, coords.timeZone),
-    [calculated, settings.timetable, coords.timeZone]
+    () => withTimetable(calculated, local.timetable, coords.timeZone),
+    [calculated, local.timetable, coords.timeZone]
   );
 
   // Counters for adhkār and tasbīḥ turn at Fajr, so an evening isn't cut off at midnight.
@@ -263,7 +297,7 @@ export default function App() {
 
   // Methods differ by region: after moving to another one, offer the method used there.
   const methodHint = useMethodHint({
-    enabled: isReady && settings.onboarded && !settings.prayerAdjustments.enabled && !settings.timetable,
+    enabled: isReady && settings.onboarded && !settings.prayerAdjustments.enabled && !local.timetable,
     timeZone: coords.timeZone,
     method: settings.prayerMethod,
   });
@@ -312,7 +346,7 @@ export default function App() {
     []
   );
 
-  const syncAlerts = useAlertSync({ isReady, calc, coords, hour12, settings });
+  const syncAlerts = useAlertSync({ isReady, calc, coords, hour12, settings: local });
 
   // Tapping an adhkār reminder opens the right list.
   // Taps on alerts and their buttons; handled below.
@@ -575,12 +609,21 @@ export default function App() {
     hijriMethod: settings.hijriMethod,
     hijriAdjustment: settings.hijriAdjustment,
   };
+  const chooseMosque = (name: string) => {
+    const before: SettingsPatch = { jamaah: settings.jamaah, madeFor: { jamaah: settings.madeFor.jamaah } };
+    updateHere({ jamaah: { mosqueName: name } });
+    showToast({
+      text: name ? t("{mosque} is now your mosque", { mosque: name }) : t("No longer your mosque"),
+      actionLabel: t("Undo"),
+      onAction: () => void updateSettings(before),
+    });
+  };
   const openTool = (tool: ToolKey) => {
     changeTab("practice");
     setPracticeTool(tool);
     setPracticeSection("more");
   };
-  const openSettingsPage = (page: "location" | "mosque") => {
+  const openSettingsPage = (page: SettingsPage) => {
     changeTab("settings");
     setSettingsPage(page);
   };
@@ -680,6 +723,22 @@ export default function App() {
             {moved === null && !isLocating ? (
               <ZoneNotice place={coords.label} timeZone={coords.timeZone} now={skyNow} onChange={() => openSettingsPage("location")} />
             ) : null}
+            <DamagedNotice onRestore={() => openSettingsPage("data")} />
+            <ElsewhereNotice settings={settings} here={coords} onOpen={openSettingsPage} />
+            <TimetableEndedNotice
+              ended={timetableEnded(local.timetable, getDateInTimeZone(skyNow, coords.timeZone))}
+              onAdd={() => openSettingsPage("mosque")}
+              onCalculate={() => {
+                const { timetable } = settings;
+                if (!timetable) return;
+                void updateSettings({ timetable: { ...timetable, enabled: false } });
+                showToast({
+                  text: t("Times are calculated from now on"),
+                  actionLabel: t("Undo"),
+                  onAction: () => void updateSettings({ timetable }),
+                });
+              }}
+            />
             {methodCard}
             <AlertsBlockedCard
               enabled={settings.notifications.enabled}
@@ -698,7 +757,7 @@ export default function App() {
             </>}
             latitude={coords.latitude}
             longitude={coords.longitude}
-            jamaah={settings.jamaah}
+            jamaah={local.jamaah}
             ramadan={settings.ramadan}
             jumuah={settings.jumuah}
             travel={settings.travel}
@@ -802,8 +861,9 @@ export default function App() {
             tasbihStart={tasbihStart}
             initialTool={practiceTool}
             tools={{
-              settings,
-              onUpdate: (patch) => void updateSettings(patch),
+              settings: local,
+              onUpdate: updateHere,
+              onChooseMosque: chooseMosque,
               latitude: coords.latitude,
               longitude: coords.longitude,
               timeZone: coords.timeZone,
@@ -852,7 +912,8 @@ export default function App() {
             calc={calc}
             settings={settings}
             location={coords}
-            onUpdate={(patch) => void updateSettings(patch)}
+            calcFor={calcFor}
+            onUpdate={updateHere}
             onReset={() => void resetSettings()}
             onPresetChange={handlePresetChange}
             onCoordsChange={handleCoordsChange}

@@ -38,6 +38,8 @@ export const NOT_BACKED_UP = [
   "orbit:seen-version",
   "orbit:method-settled",
   "orbit:zone-settled",
+  "orbit:away-settled",
+  "orbit:damaged",
   "orbit:compass-granted",
   "orbit:alert-status",
   "orbit:errors",
