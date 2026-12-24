@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import type { FardKey } from "../src/lib/orbit/schedule";
 import type { HorizonKey } from "../src/lib/orbit/horizon";
 
-(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.6.1";
+(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.7.0";
 
 const { ensureLanguage, setLanguage } = await import("../src/lib/i18n");
 const { DEFAULT_SETTINGS } = await import("../src/lib/orbit/settings");
@@ -204,6 +204,7 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ],
   ["Your prayers, nothing marked", h(PrayersView, { ...prayersProps(), tracker })],
   // Right by the Kaʿbah, in the far north (no sunset in summer) and just east of the date line.
+  ["Qibla, in words", h(QiblaView, qiblaProps()), /<span aria-live="polite">South-east<\/span>/],
   ["Qibla, Makkah", h(QiblaView, { ...qiblaProps(), latitude: 21.42, longitude: 39.83 })],
   ["Qibla, Longyearbyen", h(QiblaView, { ...qiblaProps(), latitude: 78.22, longitude: 15.65 })],
   ["Qibla, Fiji", h(QiblaView, { ...qiblaProps(), latitude: -17.7, longitude: 178.1 })],
@@ -219,6 +220,10 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
       tracker: { ...tracker, simple: true },
     }),
   ],
+  // Simple mode: the times stand in the list at the top, and there is no path with names on it.
+  ["Today, simple", h(TodayView, { ...todayProps(), simple: true }), /^(?!.*<tspan).*today-times/s],
+  ["Today, simple and paused", h(TodayView, { ...todayProps(), simple: true, tracker: { ...tracker, getPaused: () => ["fajr", "dhuhr", "asr", "maghrib", "isha"] as FardKey[] } })],
+  ["Today, simple without tracker", h(TodayView, { ...todayProps(), simple: true, tracker: { ...tracker, enabled: false } }), /^(?!.*Mark prayed)/s],
   ["Calendar", h(MonthView, monthProps()), /Islamic midnight/],
   ["Worship", h(PracticeView, worshipProps("tasbih")), /of 3</],
   ["Settings", h(SettingsView, settingsProps()), /Search settings/],
@@ -272,6 +277,7 @@ for (const [name, element] of screens()) renders(`${name} (Arabic)`, element);
   };
   const arabicScreens: Array<[string, ReactElement]> = [
     ["Today", h(TodayView, todayProps())],
+    ["Today, simple", h(TodayView, { ...todayProps(), simple: true })],
     ["Your prayers", h(PrayersView, prayersProps())],
     ["Qibla", h(QiblaView, qiblaProps())],
     ["Calendar", h(MonthView, monthProps())],

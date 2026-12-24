@@ -1343,6 +1343,117 @@ for (const [name, lat, lng, bearing, km] of [
   check("undo: a removed timetable comes back, with its mosque", removed.timetable === null && settingsHere(undone, amsterdam).timetable?.name === "Mosque" && settingsHere(undone, london).timetable === null);
 }
 
+// ---------- Backups: undoing a restore, and the reminder ----------
+{
+  const { addCopy, daysToBackUp, NO_BACKUP, prayersNotIn } = await import("../src/lib/orbit/backupRules");
+  check("restore: says what the backup doesn't have", prayersNotIn({ "2026-12-1": ["fajr", "asr"], "2026-12-2": ["isha"] }, { "2026-12-1": ["fajr"] }) === 2 && prayersNotIn({ "2026-12-1": ["fajr"] }, undefined) === 1 && prayersNotIn(null, {}) === 0);
+  const copy = (id: string, tracker: string) => ({ id, at: "2026-12-24T12:00:00.000Z", kind: "restore" as const, prayers: 0, data: { "orbit:tracker": tracker, "orbit:qada": null } });
+  const three = [copy("4", "d"), copy("3", "c"), copy("2", "b"), copy("1", "a")].reduceRight((list, item) => addCopy(list, item), [] as ReturnType<typeof addCopy>);
+  check("restore: keeps the last three", three.map((item) => item.id).join() === "4,3,2");
+  check("restore: the same state twice is one copy", addCopy(three, copy("5", "b")).map((item) => item.id).join() === "5,4,3");
+
+  // The whole way through storage: wrong file, undo, and undo of the undo.
+  const { restoreBackup, putBackCopy } = await import("../src/services/backup");
+  const store = new Map<string, string>();
+  let full = "";
+  let reloads = 0;
+  let room = Infinity;
+  const localStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      const used = [...store].reduce((sum, [other, text]) => sum + (other === key || other.endsWith("orbit:errors") ? 0 : text.length), 0);
+      if (used + value.length > room) throw new Error("full");
+      if (full && key.endsWith(full)) throw new Error("full");
+      store.set(key, value);
+    },
+    removeItem: (key: string) => void store.delete(key),
+  };
+  const { window: realWindow } = globalThis as { window: unknown };
+  Object.assign(globalThis, { window: { localStorage, location: { reload: () => (reloads += 1) } } });
+  const at = (key: string) => store.get(`CapacitorStorage.${key}`) ?? null;
+  const put = (key: string, value: unknown) => store.set(`CapacitorStorage.${key}`, JSON.stringify(value));
+  type Copies = ReturnType<typeof addCopy>;
+  const copies = () => JSON.parse(at("orbit:before-restore") ?? "[]") as Copies;
+  put("orbit:tracker", { "2026-12-23": ["fajr", "dhuhr"] });
+  put("orbit:pauses", [{ from: { day: "2026-12-1", prayer: "fajr" }, until: null }]);
+  put("orbit:settings", { onboarded: true, language: "ar" });
+  store.set("CapacitorStorage.orbit:qada", '{"cut');
+  const mine = ["orbit:tracker", "orbit:pauses", "orbit:settings", "orbit:qada"].map(at).join("|");
+  const old = parseBackup(JSON.stringify({ app: "orbit", version: 1, createdAt: "2026-06-01T10:00:00.000Z", data: { "orbit:tracker": { "2026-5-31": ["isha"] } } }));
+
+  await restoreBackup(old);
+  check("restore: the backup takes the place of the records", at("orbit:tracker") === '{"2026-5-31":["isha"]}' && at("orbit:pauses") === null && at("orbit:qada") === null && reloads === 1);
+  check("restore: without settings in it, the settings stay", at("orbit:settings")?.includes('"ar"') === true);
+  check("restore: the last backup is the one restored", JSON.parse(at("orbit:last-backup")!).at === "2026-06-01T10:00:00.000Z");
+  check("restore: what was here is kept", copies().length === 1 && copies()[0].prayers === 2 && !copies()[0].seen);
+
+  // A prayer marked before noticing it was the wrong file isn't lost by going back.
+  put("orbit:tracker", { "2026-5-31": ["isha"], "2026-12-24": ["fajr"] });
+  await putBackCopy(copies()[0]);
+  check("undo restore: everything as it was, also what couldn't be read", ["orbit:tracker", "orbit:pauses", "orbit:settings", "orbit:qada"].map(at).join("|") === mine && at("orbit:last-backup") === null);
+  check("undo restore: can itself be undone", copies().length === 1 && copies()[0].kind === "undo" && copies()[0].data["orbit:tracker"]?.includes("2026-12-24") === true);
+
+  // Storage full halfway: back to how it was.
+  const failed = async (task: Promise<void>) => task.then(() => false, () => true);
+  const records = () => JSON.stringify([...store].filter(([key]) => !key.endsWith("orbit:errors")).sort());
+  const before = records();
+  full = "orbit:last-backup";
+  check("restore: stopped halfway, nothing has changed", (await failed(restoreBackup(old))) && records() === before);
+  full = "orbit:before-restore";
+  check("restore: no copy, no restore", (await failed(restoreBackup(old))) && ["orbit:tracker", "orbit:pauses", "orbit:settings", "orbit:qada"].map(at).join("|") === mine);
+  full = "";
+  // Room for the copy, but not for the records of a much larger backup besides it.
+  const large = { ...old, data: { ...old.data, "orbit:places": { places: [], counted: Array.from({ length: 500 }, (_, index) => `2026-1-1:${index}`) } } };
+  room = JSON.parse(before).reduce((sum: number, [, text]: string[]) => sum + text.length, 0) + 1200;
+  check("restore: storage full, nothing has changed", (await failed(restoreBackup(large))) && records() === before);
+  room = Infinity;
+  store.clear();
+  put("orbit:settings", { onboarded: false });
+  await restoreBackup(old);
+  check("restore: a new phone has nothing to go back to", copies().length === 0 && at("orbit:tracker") !== null);
+  Object.assign(globalThis, { window: realWindow });
+
+  const now = new Date(2026, 11, 24, 12);
+  const daysAgo = (n: number) => shiftDay(now, -n);
+  const log = (from: number, to: number) => Object.fromEntries(Array.from({ length: from - to }, (_, index) => [dayKey(daysAgo(from - index)), ["fajr"]]));
+  const made = (n: number, later: number | null = null) => ({ at: daysAgo(n).toISOString(), later: later === null ? null : daysAgo(later).toISOString() });
+  check("backup reminder: not in the first weeks", daysToBackUp(log(40, 0), NO_BACKUP, now) === 0);
+  check("backup reminder: after two months of prayers", daysToBackUp(log(61, 0), NO_BACKUP, now) === 61);
+  check("backup reminder: not for a few marks long ago", daysToBackUp(log(300, 290), NO_BACKUP, now) === 0);
+  check("backup reminder: counts from the last backup", daysToBackUp(log(400, 0), made(20), now) === 0 && daysToBackUp(log(400, 0), made(70), now) === 69);
+  check("backup reminder: Not now lasts half a year", daysToBackUp(log(400, 0), { at: null, later: daysAgo(100).toISOString() }, now) === 0 && daysToBackUp(log(400, 0), { at: null, later: daysAgo(181).toISOString() }, now) === 400);
+  check("backup reminder: empty days and a broken date don't count", daysToBackUp({ ...Object.fromEntries(Object.keys(log(90, 0)).map((key) => [key, []])) }, NO_BACKUP, now) === 0 && daysToBackUp(log(61, 0), { at: "?", later: null }, now) === 61);
+}
+
+// ---------- "Remind in 10 min" on an early alert ----------
+{
+  const { planAlerts, snoozedTitle } = await import("../src/lib/orbit/alertPlan");
+  const start = new Date(2026, 11, 24, 14, 15);
+  const at = (minutes: number) => new Date(start.getTime() + minutes * 60000);
+  check("snooze: counts again from when it comes back", snoozedTitle("Asr in 15 min", "Asr", 15, start, at(-5)) === "Asr in 5 min");
+  check("snooze: once it has begun, says so", snoozedTitle("Asr in 5 min", "Asr", 5, start, at(5)) === "It's time for Asr" && snoozedTitle("Asr in 10 min", "Asr", 10, start, at(0)) === "It's time for Asr");
+  check("snooze: other alerts keep their title", snoozedTitle("Asr isn't marked yet", "Asr", undefined, start, at(90)) === "Asr isn't marked yet");
+  const calc = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS);
+  const day = new Date(2026, 11, 24, 12);
+  const plan = (minutesBefore: number) => planAlerts({ calc, today: day, now: new Date(2026, 11, 24, 1), settings: { ...DEFAULT_SETTINGS.notifications, enabled: true, minutesBefore }, timeZone: "Europe/Amsterdam", hour12: false, locationLabel: "Amsterdam" }, 0, 1).filter((alert) => alert.kind === "prayer");
+  check("snooze: an early alert knows how early it is", plan(15).length === 5 && plan(15).every((alert) => alert.extra?.lead === 15) && plan(0).every((alert) => alert.extra?.lead === undefined));
+}
+
+// ---------- Buttons are easy to hit ----------
+{
+  const small: string[] = [];
+  for (const file of readdirSync("src/components/orbit").filter((name) => name.endsWith(".tsx"))) {
+    const source = readFileSync(`src/components/orbit/${file}`, "utf8");
+    for (const match of source.matchAll(/<button\b[\s\S]*?<\/button>/g)) {
+      // The button's own classes: up to the end of its opening tag.
+      const own = match[0].slice(0, match[0].search(/\n\s*>|[^=]>(?=[\n{<])/) + 1 || undefined);
+      if (/["\s](?:min-)?h-(?:5|6|7|8|9|10)["\s]/.test(own) && !own.includes("orbit-touch")) small.push(`${file}: ${own.match(/["\s]((?:min-)?h-\d+)["\s]/)?.[1]}`);
+    }
+  }
+  // A cell of the twelve-week overview: twelve of them side by side, and the day can be opened elsewhere.
+  check("touch: buttons lower than 44 px answer around themselves", small.filter((item) => item !== "PrayersView.tsx: h-7").length === 0, small.join(", "));
+}
+
 // ---------- Looking around: the Qibla screen's view ----------
 {
   const view = { width: 400, center: 350, span: 90 };

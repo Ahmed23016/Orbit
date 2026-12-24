@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 
 import { t } from "@/lib/i18n";
@@ -20,10 +21,12 @@ type DayPrayersProps = {
   onSelect?: (key: PrayerKey) => void;
   /** Leave out to hide the ticks. */
   prayed?: { done: FardKey[]; paused?: FardKey[]; onToggle: (key: FardKey) => void };
+  /** More about one prayer, below its row. `button` says it can be marked there, so the row needs no circle. */
+  under?: { key: PrayerKey; content: ReactNode; button: boolean };
 };
 
 /** The day's times as a quiet list: tap a name for its details, tap the circle to mark it prayed. */
-export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, onSelect, prayed }: DayPrayersProps) {
+export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, onSelect, prayed, under }: DayPrayersProps) {
   return (
     <ul>
       {PRAYER_KEYS.map((key) => {
@@ -33,7 +36,7 @@ export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, on
         const done = key !== "sunrise" && prayed?.done.includes(key) === true;
         const row = cn(
           "flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-start text-[1.0625rem] font-medium",
-          isNext ? "text-o-accent" : started || key === "sunrise" ? "text-o-muted" : "text-o-text",
+          isNext ? "text-o-accent" : under?.key === key && key !== "sunrise" ? "text-o-text" : started || key === "sunrise" ? "text-o-muted" : "text-o-text",
         );
         const content = (
           <>
@@ -50,7 +53,7 @@ export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, on
         );
 
         return (
-          <li key={key} aria-current={isNext ? "time" : undefined} className="flex items-center">
+          <li key={key} aria-current={isNext ? "time" : undefined} className="flex flex-wrap items-center">
             {onSelect ? (
               <button
                 type="button"
@@ -64,7 +67,7 @@ export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, on
               <div className={row}>{content}</div>
             )}
             {prayed ? (
-              key !== "sunrise" && started ? (
+              key !== "sunrise" && started && !(under?.button && under.key === key && !done) ? (
                 <button
                   type="button"
                   aria-pressed={done}
@@ -84,6 +87,7 @@ export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, on
                 <span className="-me-3 h-12 w-12 shrink-0" />
               )
             ) : null}
+            {under?.key === key ? <div className="w-full pb-2.5">{under.content}</div> : null}
           </li>
         );
       })}

@@ -15,13 +15,16 @@ import { getTravelInfo } from "@/lib/orbit/insights";
 import { isValidPause, latestPause, pausedOn, releasePaused, type Pause } from "@/lib/orbit/pause";
 import { isPrayerOver, markPrayers, prayerStart, unmarkPrayers } from "@/lib/orbit/record";
 import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
+import { snoozedTitle } from "@/lib/orbit/alertPlan";
 import type { PrayerQuality } from "@/lib/orbit/trackerStats";
 import {
   AlertsBlockedCard,
+  BackupNotice,
   DamagedNotice,
   ElsewhereNotice,
   ExactAlarmCard,
   MethodCard,
+  RestoredNotice,
   TimetableEndedNotice,
   ZakatCard,
   ZoneNotice,
@@ -497,7 +500,7 @@ export default function App() {
     if (alertActions.current.length > 0) setAlertTaps((n) => n + 1);
     const handle = () => {
       const extra = event.notification.extra as
-        | { open?: string; session?: AdhkarSession; prayer?: FardKey; also?: FardKey; day?: string }
+        | { open?: string; session?: AdhkarSession; prayer?: FardKey; also?: FardKey; day?: string; lead?: number }
         | undefined;
       if (extra?.open === "adhkar") {
         setPracticeSection("adhkar");
@@ -523,13 +526,15 @@ export default function App() {
         }
         setTab("today");
       } else if (event.actionId === "snooze") {
-        const { prayer } = extra;
+        const { prayer, lead } = extra;
+        const at = new Date(Date.now() + 10 * 60000);
         const sound = prayer === "fajr" ? settings.notifications.fajrSound : settings.notifications.sound;
         void snoozePrayerAlert(
-          event.notification.title ?? "",
+          snoozedTitle(event.notification.title ?? "", prayerLabel(prayer, day), lead, calc(day)[prayer], at),
           event.notification.body ?? "",
-          { prayer, day: extra.day, ...(extra.also ? { also: extra.also } : {}) },
-          sound
+          { prayer, day: extra.day, ...(extra.also ? { also: extra.also } : {}), ...(lead ? { lead } : {}) },
+          sound,
+          at
         ).then((ok) => {
           if (ok) showToast({ text: t("Orbit reminds you again in 10 minutes.") });
         });
@@ -713,6 +718,7 @@ export default function App() {
           <TodayView
             look={look}
             onSkyAtTop={setSkyAtTop}
+            simple={settings.simpleMode}
             notice={<>{moved !== null ? (
           <div className="orbit-fade flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4">
             <MapPin className="h-5 w-5 shrink-0 text-o-accent" />
@@ -739,6 +745,7 @@ export default function App() {
             </button>
           </div>
             ) : null}
+            <RestoredNotice />
             {moved === null && !isLocating ? (
               <ZoneNotice place={coords.label} timeZone={coords.timeZone} now={skyNow} onChange={() => openSettingsPage("location")} />
             ) : null}
@@ -773,6 +780,7 @@ export default function App() {
             />
             <ZakatCard settings={settings} onOpen={() => openTool("zakat")} />
             <ExactAlarmCard needed={settings.notifications.enabled} />
+            {tracker.isLoaded ? <BackupNotice log={tracker.log} now={skyNow} onOpen={() => openSettingsPage("data")} /> : null}
             </>}
             latitude={coords.latitude}
             longitude={coords.longitude}

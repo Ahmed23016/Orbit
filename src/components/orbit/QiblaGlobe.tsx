@@ -111,7 +111,7 @@ export function QiblaGlobe({ latitude, longitude, locationLabel, places = [] }: 
           type="button"
           onClick={() => setRotation(initialRotation)}
           aria-label={t("Re-centre the globe")}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 transition active:scale-90"
+          className="orbit-touch grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 transition active:scale-90"
         >
           <RotateCcw className="h-4 w-4" />
         </button>

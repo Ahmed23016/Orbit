@@ -129,14 +129,14 @@ function OwnForm({ own, onSave, onRemove, onCancel }: { own: OwnPhrase | null; o
         />
       </label>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={!text.trim()} className="min-h-10 rounded-[0.625rem] bg-o-accent px-3.5 text-sm font-medium text-o-on-accent disabled:opacity-40">
+        <button type="submit" disabled={!text.trim()} className="orbit-touch min-h-10 rounded-[0.625rem] bg-o-accent px-3.5 text-sm font-medium text-o-on-accent disabled:opacity-40">
           {t("Save")}
         </button>
-        <button type="button" onClick={onCancel} className="min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium">
+        <button type="button" onClick={onCancel} className="orbit-touch min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium">
           {t("Cancel")}
         </button>
         {own ? (
-          <button type="button" onClick={onRemove} className="min-h-10 px-3.5 text-sm font-medium text-o-muted">
+          <button type="button" onClick={onRemove} className="orbit-touch min-h-10 px-3.5 text-sm font-medium text-o-muted">
             {t("Remove")}
           </button>
         ) : null}
@@ -354,7 +354,7 @@ export function TasbihCounter({
   const { beads, counted } = afterDone ? { beads: 33, counted: 33 } : beadsFor(count, target);
   const phrase = current.phrase;
   const next = mode === "after" && !afterDone ? AFTER_PRAYER[step + 1] : undefined;
-  const chip = "h-10 shrink-0 rounded-xl px-3.5 text-[0.9375rem] whitespace-nowrap transition";
+  const chip = "orbit-touch h-10 shrink-0 rounded-xl px-3.5 text-[0.9375rem] whitespace-nowrap transition";
 
   return (
     <div>
@@ -547,7 +547,7 @@ export function TasbihCounter({
           />
         ) : mode === "free" && currentOwn ? (
           <div className="mt-2 text-center">
-            <button type="button" onClick={() => setEditing(currentOwn.id)} className={cn("min-h-10 rounded-lg px-2 text-sm font-medium text-o-accent", FOCUS)}>
+            <button type="button" onClick={() => setEditing(currentOwn.id)} className={cn("orbit-touch min-h-10 rounded-lg px-2 text-sm font-medium text-o-accent", FOCUS)}>
               {t("Change this dhikr")}
             </button>
           </div>

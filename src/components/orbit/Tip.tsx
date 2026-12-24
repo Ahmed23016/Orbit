@@ -26,7 +26,7 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
         type="button"
         onClick={() => setSeen([...seen, id])}
         aria-label={t("Got it")}
-        className="-m-1 grid h-6 w-6 shrink-0 place-items-center rounded-full text-o-muted"
+        className="orbit-touch -m-1 grid h-6 w-6 shrink-0 place-items-center rounded-full text-o-muted"
       >
         <X className="h-3.5 w-3.5" />
       </button>
@@ -35,9 +35,9 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Today shows the time of every prayer on the sun's path, also with large text.",
-  "Undo is easy to read, and also there when you remove a place or a timetable or switch place.",
-  "Search in Settings finds every setting.",
+  "Simple mode shows the day's times as a plain list, right at the top.",
+  "Restoring a backup can be undone, and Settings shows when you last made one.",
+  "Qibla gives the direction in words first, and buttons are easier to hit.",
 ];
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */
@@ -55,7 +55,7 @@ export function WhatsNew({ version, show }: { version: string; show: boolean }) 
           type="button"
           onClick={() => setSeenVersion(version)}
           aria-label={t("Got it")}
-          className="grid h-7 w-7 place-items-center rounded-full text-o-muted"
+          className="orbit-touch grid h-7 w-7 place-items-center rounded-full text-o-muted"
         >
           <X className="h-4 w-4" />
         </button>
@@ -80,7 +80,7 @@ export function ReplayTipsButton() {
       type="button"
       disabled={seen.length === 0}
       onClick={() => setSeen([])}
-      className="h-9 rounded-full bg-o-surface-2 px-3 text-xs font-medium text-o-muted transition active:scale-95 disabled:opacity-50"
+      className="orbit-touch h-9 rounded-full bg-o-surface-2 px-3 text-xs font-medium text-o-muted transition active:scale-95 disabled:opacity-50"
     >
       {seen.length === 0 ? t("Tips are on") : t("Show tips again")}
     </button>

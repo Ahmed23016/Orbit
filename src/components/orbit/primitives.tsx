@@ -120,7 +120,7 @@ export function Switch({
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative h-7 w-12 shrink-0 rounded-full transition-colors",
+        "orbit-touch relative h-7 w-12 shrink-0 rounded-full transition-colors",
         checked ? "bg-o-accent" : "bg-o-surface-2 ring-1 ring-o-line ring-inset"
       )}
     >
@@ -158,7 +158,7 @@ export function Segmented<T extends string>({
           aria-checked={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            "h-8 flex-auto rounded-lg px-1 text-sm min-[360px]:flex-1 min-[360px]:px-2 font-medium whitespace-nowrap transition",
+            "orbit-touch h-9 flex-auto rounded-lg px-1 text-sm min-[360px]:flex-1 min-[360px]:px-2 font-medium whitespace-nowrap transition",
             value === option.value
               ? "bg-o-surface text-o-text shadow-sm"
               : "text-o-muted hover:text-o-text"
@@ -213,7 +213,7 @@ export function NativeSelect<T extends string>({
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
-        className="h-9 w-full appearance-none truncate rounded-lg bg-o-surface-2 pe-8 ps-3 text-end text-sm text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
+        className="orbit-touch-field w-full appearance-none truncate bg-o-surface-2 pe-8 ps-3 text-end text-sm text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -249,7 +249,7 @@ export function EmptyState({
         <button
           type="button"
           onClick={action.onClick}
-          className="mt-1 h-9 rounded-full bg-o-accent px-4 text-sm font-medium text-o-on-accent transition active:scale-95"
+          className="orbit-touch mt-1 h-9 rounded-full bg-o-accent px-4 text-sm font-medium text-o-on-accent transition active:scale-95"
         >
           {action.label}
         </button>

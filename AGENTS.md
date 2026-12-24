@@ -74,6 +74,8 @@ For anything visible also check: a small phone (335 px) and a computer, light an
   `src/services/prayerNotifications.ts` only hands it to the phone. A website can only alert while open.
 - Notices on Today use `Notice` in `TodayNotices.tsx`; only the first one shows.
 - Every change someone can make by accident gets Undo.
+- A button lower than 44 px gets the class `orbit-touch` (same look, larger area to hit); a field gets
+  `orbit-touch-field`.
 
 ## A new version
 
@@ -96,12 +98,10 @@ the user, with the version at the end, like the existing ones.
 - End with a report in `docs/NIGHT-REPORT.md`: what changed for the user, what was checked and how, what
   could not be checked, questions, and the branch name.
 
-## Still open (as of 2.6.0)
+## Still open (as of 2.7.0)
 
 1. Android: no warning when the compass is inaccurate; only iOS has one.
 2. The Android app asks for background location (it comes with the background-runner plugin) and never
    uses it.
-3. Restoring a backup leaves data in place that the backup doesn't contain, although the text says it
-   replaces what is on the device.
-4. Never tried on a real phone by the builder: alerts and their buttons, silence during prayer, adding
+3. Never tried on a real phone by the builder: alerts and their buttons, silence during prayer, adding
    widgets, sharing and restoring a backup. Say so in reports; don't call these tested.

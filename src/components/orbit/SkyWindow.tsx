@@ -673,7 +673,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
               <button
                 type="button"
                 onClick={() => jumpTo(qibla, 10)}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-o-accent-soft text-sm font-semibold text-o-accent"
+                className="orbit-touch flex h-10 items-center justify-center gap-1.5 rounded-xl bg-o-accent-soft text-sm font-semibold text-o-accent"
               >
                 <Compass className="h-4 w-4" />
                 {tr("Qibla")}
@@ -682,7 +682,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
                 type="button"
                 onClick={() => jumpTo(sun.azimuth, sun.altitude)}
                 disabled={sun.altitude < -1}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-o-surface-2 text-sm font-semibold disabled:opacity-40"
+                className="orbit-touch flex h-10 items-center justify-center gap-1.5 rounded-xl bg-o-surface-2 text-sm font-semibold disabled:opacity-40"
               >
                 <Sun className="h-4 w-4" />
                 {tr("Sun")}
@@ -691,7 +691,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
                 type="button"
                 onClick={() => jumpTo(moon.azimuth, moon.altitude)}
                 disabled={moon.altitude < -1}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-o-surface-2 text-sm font-semibold disabled:opacity-40"
+                className="orbit-touch flex h-10 items-center justify-center gap-1.5 rounded-xl bg-o-surface-2 text-sm font-semibold disabled:opacity-40"
               >
                 <Moon className="h-4 w-4" />
                 {tr("Moon")}
@@ -712,7 +712,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
               <button
                 type="button"
                 onClick={() => setOffset(0)}
-                className="h-8 min-w-16 shrink-0 rounded-full bg-o-surface-2 px-3 text-xs font-semibold tabular-nums"
+                className="orbit-touch h-8 min-w-16 shrink-0 rounded-full bg-o-surface-2 px-3 text-xs font-semibold tabular-nums"
               >
                 {offset === 0 ? tr("Now") : formatClock(at, timeZone, hour12)}
               </button>

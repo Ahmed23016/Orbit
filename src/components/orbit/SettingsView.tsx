@@ -449,7 +449,7 @@ export function SettingsView({
                                   type="button"
                                   aria-label={t("{prayer} one minute earlier", { prayer: t(PRAYER_LABELS[key]) })}
                                   onClick={() => set(value - 1)}
-                                  className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface active:scale-90"
+                                  className="orbit-touch h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface active:scale-90"
                                 >
                                   −
                                 </button>
@@ -465,7 +465,7 @@ export function SettingsView({
                                   type="button"
                                   aria-label={t("{prayer} one minute later", { prayer: t(PRAYER_LABELS[key]) })}
                                   onClick={() => set(value + 1)}
-                                  className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface active:scale-90"
+                                  className="orbit-touch h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface active:scale-90"
                                 >
                                   +
                                 </button>
@@ -480,7 +480,7 @@ export function SettingsView({
                           onClick={() =>
                             onUpdate({ timeOffsets: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 } })
                           }
-                          className="mt-3 text-xs font-medium text-o-muted underline-offset-2 hover:underline"
+                          className="orbit-touch mt-3 text-xs font-medium text-o-muted underline-offset-2 hover:underline"
                         >
                           {t("Reset all to 0")}
                         </button>
@@ -599,7 +599,7 @@ export function SettingsView({
                           type="button"
                           aria-label={t("One day earlier")}
                           onClick={() => onUpdate({ hijriAdjustment: Math.max(-2, settings.hijriAdjustment - 1) })}
-                          className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface"
+                          className="orbit-touch h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface"
                         >
                           −
                         </button>
@@ -610,7 +610,7 @@ export function SettingsView({
                           type="button"
                           aria-label={t("One day later")}
                           onClick={() => onUpdate({ hijriAdjustment: Math.min(2, settings.hijriAdjustment + 1) })}
-                          className="h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface"
+                          className="orbit-touch h-8 w-8 rounded-lg text-lg text-o-text transition hover:bg-o-surface"
                         >
                           +
                         </button>
@@ -661,7 +661,7 @@ export function SettingsView({
                               aria-pressed={notifications[key]}
                               onClick={() => onUpdate({ notifications: { [key]: !notifications[key] } })}
                               className={cn(
-                                "h-9 rounded-xl text-[0.8125rem] font-medium transition",
+                                "orbit-touch h-9 rounded-xl text-[0.8125rem] font-medium transition",
                                 notifications[key]
                                   ? "bg-o-accent-soft text-o-accent ring-1 ring-o-accent/40 ring-inset"
                                   : "bg-o-surface-2 text-o-faint line-through",
@@ -785,7 +785,7 @@ export function SettingsView({
                                 aria-label={t("Play {sound}", { sound: t(ALERT_SOUNDS[notifications[field]].label) })}
                                 disabled={!ALERT_SOUNDS[notifications[field]].file}
                                 onClick={() => playPreview(ALERT_SOUNDS[notifications[field]].file)}
-                                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-o-accent-soft text-o-accent transition active:scale-90 disabled:opacity-30"
+                                className="orbit-touch grid h-9 w-9 shrink-0 place-items-center rounded-full bg-o-accent-soft text-o-accent transition active:scale-90 disabled:opacity-30"
                               >
                                 <Play className="h-4 w-4" fill="currentColor" />
                               </button>

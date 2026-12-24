@@ -11,12 +11,11 @@ import {
   requestNotificationPermission,
 } from "@/services/prayerNotifications";
 import { buildFeedbackReport, clearErrors, getErrors, logError } from "@/services/errorLog";
-import {
-  exportBackup,
-  shareTextFile,
-} from "@/services/backup";
+import { exportBackup, KEPT_KEY, LAST_BACKUP_KEY, putBackCopy, shareTextFile } from "@/services/backup";
+import { NO_BACKUP, type BackupMemo, type KeptCopy } from "@/lib/orbit/backupRules";
 import { RestoreBackup } from "@/components/orbit/RestoreBackup";
 import { showToast } from "@/components/orbit/Toast";
+import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { zonedTime } from "@/lib/orbit/jamaah";
 import { isElsewhere, untuned, type TuningKey } from "@/lib/orbit/localTuning";
 import { recordName } from "@/lib/orbit/recordNames";
@@ -47,7 +46,7 @@ const WallpaperPreview = lazy(() => import("@/components/orbit/WallpaperPreview"
 const JAMAAH_KEYS: JamaahKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah"];
 
 const fieldClass =
-  "h-9 w-[4.75rem] shrink-0 rounded-lg bg-o-surface-2 px-2 text-center text-sm tabular-nums text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
+  "orbit-touch-field w-[4.75rem] shrink-0 bg-o-surface-2 px-2 text-center text-sm tabular-nums text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
 
 /** A refused permission, with the way to still allow it. */
 function Refused({ text }: { text: string }) {
@@ -82,7 +81,7 @@ export function ElsewhereCard({
     onUpdate(patch);
     showToast({ text, actionLabel: t("Undo"), onAction: () => onUpdate(before) });
   };
-  const button = "min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium";
+  const button = "orbit-touch min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium";
   return (
     <div className="grid gap-3 px-4 py-4">
       <p className="text-[0.9375rem] leading-relaxed">
@@ -158,7 +157,7 @@ export function MosqueSettings({
                 className="h-11 w-full rounded-xl bg-o-surface-2 px-3.5 text-sm outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent"
               />
               {onFindMosque ? (
-                <button type="button" onClick={onFindMosque} className="min-h-10 justify-self-start text-sm font-medium text-o-accent">
+                <button type="button" onClick={onFindMosque} className="orbit-touch min-h-10 justify-self-start text-sm font-medium text-o-accent">
                   {t("Find a mosque nearby")}
                 </button>
               ) : null}
@@ -445,13 +444,23 @@ export function RamadanSettingsPanel({
 export function BackupSettings() {
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [memo, setMemo, memoLoaded] = useStoredState<BackupMemo>(LAST_BACKUP_KEY, NO_BACKUP);
+  /** Android doesn't say whether the file was saved: the time of the one being asked about. */
+  const [asking, setAsking] = useState<string | null>(null);
 
+  const saved = (at: string) => {
+    setAsking(null);
+    setMemo({ at, later: null });
+    setMessage({ tone: "ok", text: t("Keep the file somewhere other than this device, like Drive.") });
+  };
   const onExport = async () => {
     setMessage(null);
+    setAsking(null);
     setBusy(true);
     try {
-      await exportBackup();
-      setMessage({ tone: "ok", text: t("Backup ready. Keep the file somewhere safe, like Drive or Files.") });
+      const { at, result } = await exportBackup();
+      if (result === "saved") saved(at);
+      else if (result === "unsure") setAsking(at);
     } catch {
       setMessage({ tone: "error", text: t("Couldn't create the backup.") });
     } finally {
@@ -465,14 +474,33 @@ export function BackupSettings() {
       <Panel className="divide-y divide-o-line">
         <RestoreBackup
           idle={
-            <p
-              className={
-                message?.tone === "error" ? "px-4 py-3 text-xs text-o-danger" : "px-4 py-3 text-[0.8125rem] text-o-muted"
-              }
-            >
-              {message?.text ??
-                t("Your prayer log, qaḍāʾ count, fasts, Qibla places, tasbīḥ totals and settings, in one file.")}
-            </p>
+            asking ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3" role="status">
+                <p className="text-[0.9375rem]">{t("Did you save the file?")}</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => saved(asking)} className="min-h-11 rounded-xl bg-o-accent px-4 text-sm font-medium text-o-on-accent">
+                    {t("Yes, saved")}
+                  </button>
+                  <button type="button" onClick={() => setAsking(null)} className="min-h-11 rounded-xl bg-o-surface-2 px-4 text-sm font-medium">
+                    {t("No")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-1 px-4 py-3" role="status">
+                {memoLoaded ? (
+                  <p className="text-[0.9375rem]">
+                    {memo.at
+                      ? t("Last backup: {date}", { date: formatDay(new Date(memo.at), { day: "numeric", month: "long", year: "numeric" }) })
+                      : t("No backup made yet.")}
+                  </p>
+                ) : null}
+                <p className={cn("text-[0.8125rem] leading-relaxed", message?.tone === "error" ? "text-o-danger" : "text-o-muted")}>
+                  {message?.text ??
+                    t("Your prayer log, qaḍāʾ count, fasts, Qibla places, tasbīḥ totals and settings, in one file.")}
+                </p>
+              </div>
+            )
           }
         >
           {(choose) => (
@@ -498,7 +526,64 @@ export function BackupSettings() {
           )}
         </RestoreBackup>
       </Panel>
+      <KeptCopies />
       <DamagedCopies />
+    </div>
+  );
+}
+
+/** What was here before a backup was restored, to go back to. */
+function KeptCopies() {
+  const [copies, setCopies, loaded] = useStoredState<KeptCopy[]>(KEPT_KEY, []);
+  const [confirm, setConfirm] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!loaded || copies.length === 0) return null;
+  const putBack = async (copy: KeptCopy) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await putBackCopy(copy);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-6">
+      <SectionLabel>{t("From before a restore")}</SectionLabel>
+      <Panel className="divide-y divide-o-line">
+        {copies.map((copy) => (
+          <Row
+            key={copy.id}
+            label={t("Kept on {date}", { date: formatDay(new Date(copy.at), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) })}
+            hint={tn("{n} prayer logged", "{n} prayers logged", copy.prayers)}
+          >
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void putBack(copy)}
+              className="min-h-11 shrink-0 rounded-xl bg-o-surface-2 px-4 text-sm font-medium disabled:opacity-60"
+            >
+              {t("Put back")}
+            </button>
+          </Row>
+        ))}
+        <div className="px-4 py-2">
+          <p className={cn("text-[0.8125rem] leading-relaxed", failed ? "text-o-danger" : "text-o-muted")} role={failed ? "alert" : undefined}>
+            {failed ? t("That didn't work. Nothing has changed.") : t("What is here now is then kept in its place.")}
+          </p>
+          <button
+            type="button"
+            onClick={() => (confirm ? setCopies([]) : setConfirm(true))}
+            onBlur={() => setConfirm(false)}
+            className={cn("min-h-11 text-sm font-medium", confirm ? "text-o-danger" : "text-o-muted")}
+          >
+            {confirm ? t("Tap again to remove it for good") : t("Remove")}
+          </button>
+        </div>
+      </Panel>
     </div>
   );
 }
@@ -525,7 +610,7 @@ function DamagedCopies() {
                 logError("damaged copy", error)
               )
             }
-            className="min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
+            className="orbit-touch min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
           >
             {t("Save the copy")}
           </button>
@@ -533,7 +618,7 @@ function DamagedCopies() {
             type="button"
             onClick={() => (confirm ? void removeDamaged() : setConfirm(true))}
             onBlur={() => setConfirm(false)}
-            className={cn("min-h-10 px-3.5 text-sm font-medium", confirm ? "text-o-danger" : "text-o-muted")}
+            className={cn("orbit-touch min-h-10 px-3.5 text-sm font-medium", confirm ? "text-o-danger" : "text-o-muted")}
           >
             {confirm ? t("Tap again to remove it for good") : t("Remove")}
           </button>
@@ -564,7 +649,7 @@ export function WidgetSettings() {
               type="button"
               aria-label={t("Add the widget {name}", { name: t(title) })}
               onClick={() => void pinWidget(name).then((asked) => setManual(!asked))}
-              className="min-h-10 shrink-0 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
+              className="orbit-touch min-h-10 shrink-0 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
             >
               {t("Add")}
             </button>
@@ -617,7 +702,7 @@ export function TravelSettingsPanel({
             {atHome ? (
               <span className="shrink-0 text-[0.8125rem] text-o-muted">{t("You're here")}</span>
             ) : (
-              <button type="button" onClick={setHome} className="shrink-0 text-sm font-medium text-o-accent">
+              <button type="button" onClick={setHome} className="orbit-touch shrink-0 text-sm font-medium text-o-accent">
                 {t("Set to")}{" "}{current.label}
               </button>
             )}
@@ -720,7 +805,7 @@ export function FeedbackSettings({ settings, timeZone }: { settings: AppSettings
             <button
               type="button"
               onClick={() => void clearErrors().then(() => setCount(0))}
-              className="font-medium text-o-accent"
+              className="orbit-touch font-medium text-o-accent"
             >
               {t("Clear log")}
             </button>
@@ -838,7 +923,7 @@ export function TimetableSettings({
               </p>
             )}
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setPreview(null)} className="h-10 rounded-xl bg-o-surface-2 text-sm font-medium">
+              <button type="button" onClick={() => setPreview(null)} className="orbit-touch h-10 rounded-xl bg-o-surface-2 text-sm font-medium">
                 {t("Cancel")}
               </button>
               <button
@@ -847,7 +932,7 @@ export function TimetableSettings({
                   onUpdate({ timetable: { name: preview.name, enabled: true, rows: preview.parsed.rows }, madeFor: { timetable: location } });
                   setPreview(null);
                 }}
-                className="h-10 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent"
+                className="orbit-touch h-10 rounded-xl bg-o-accent text-sm font-medium text-o-on-accent"
               >
                 {t("Use these times")}
               </button>
@@ -864,7 +949,7 @@ export function TimetableSettings({
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-o-accent-soft text-sm font-medium text-o-accent"
+                className="orbit-touch flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-o-accent-soft text-sm font-medium text-o-accent"
               >
                 <Download className="h-4 w-4" />
                 {timetable ? t("Replace") : t("Import CSV")}
@@ -878,7 +963,7 @@ export function TimetableSettings({
                     onUpdate({ timetable: null });
                     showToast({ text: t("Timetable removed"), actionLabel: t("Undo"), onAction: () => onUpdate(before) });
                   }}
-                  className="h-10 rounded-xl bg-o-surface-2 px-4 text-sm font-medium text-o-muted"
+                  className="orbit-touch h-10 rounded-xl bg-o-surface-2 px-4 text-sm font-medium text-o-muted"
                 >
                   {t("Remove")}
                 </button>
@@ -915,7 +1000,7 @@ export function TodayScreenSettings({
     <div>
       <SectionLabel>{t("Today screen")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
-        <Row label={t("Simple mode")} hint={t("Hide the extra tools and stats for a calmer app. Nothing is deleted.")}>
+        <Row label={t("Simple mode")} hint={t("Today as a plain list, without the extra tools and statistics. Nothing is deleted.")}>
           <Switch label={t("Simple mode")} checked={settings.simpleMode} onChange={(simpleMode) => onUpdate({ simpleMode })} />
         </Row>
         <Row label={t("Daily āyah or ḥadīth")} hint={t("With the Name of the day.")}>
@@ -947,7 +1032,7 @@ export function TodayScreenSettings({
               <button
                 type="button"
                 onClick={() => void openSkyWallpaper()}
-                className="h-9 shrink-0 rounded-full bg-o-accent-soft px-4 text-sm font-semibold text-o-accent transition active:scale-95"
+                className="orbit-touch h-9 shrink-0 rounded-full bg-o-accent-soft px-4 text-sm font-semibold text-o-accent transition active:scale-95"
               >
                 {t("Set")}
               </button>
@@ -1042,7 +1127,7 @@ export function QuietHoursSettings({
 }) {
   const quiet = settings.quietHours;
   const timeInput =
-    "h-9 rounded-lg bg-o-surface-2 px-2 text-sm tabular-nums text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
+    "orbit-touch-field bg-o-surface-2 px-2 text-sm tabular-nums text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
   return (
     <div>
       <SectionLabel>{t("Quiet hours")}</SectionLabel>
@@ -1129,7 +1214,7 @@ export function ElevationSettings({
             const metres = Math.max(0, Math.min(3000, Math.round(Number(event.target.value) || 0)));
             onUpdate({ elevation: metres });
           }}
-          className="h-9 w-24 rounded-lg bg-o-surface-2 px-3 text-end text-sm tabular-nums text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
+          className="orbit-touch-field w-24 bg-o-surface-2 px-3 text-end text-sm tabular-nums text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
         />
       </Row>
     </Panel>

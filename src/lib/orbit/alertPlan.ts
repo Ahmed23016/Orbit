@@ -44,6 +44,8 @@ export type AlertExtra = {
   day?: string;
   open?: "adhkar";
   session?: "morning" | "evening";
+  /** Minutes before the prayer this alert came; its title counts down to it. */
+  lead?: number;
 };
 
 export type PlannedAlert = {
@@ -251,7 +253,7 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
         sound: both && sound === "silent" ? "chime" : sound,
         exact: true,
         actions: true,
-        extra,
+        extra: lead > 0 ? { ...extra, lead } : extra,
       });
     }
 
@@ -302,6 +304,16 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
     while (others.some((other) => Math.abs(other - at) < 3 * MINUTE)) at -= 5 * MINUTE;
     return at > now ? [{ ...alert, at: new Date(at) }] : [];
   });
+}
+
+/**
+ * The title for "Remind in 10 min". "Asr in 15 min" isn't true any more ten minutes later, so an
+ * early alert counts again from the moment it comes back; the other titles stay as they were.
+ */
+export function snoozedTitle(title: string, name: string, lead: number | undefined, start: Date, at: Date) {
+  if (!lead) return title;
+  const minutes = Math.round((start.getTime() - at.getTime()) / MINUTE);
+  return minutes > 0 ? t("{prayer} in {n} min", { prayer: name, n: minutes }) : t("It's time for {prayer}", { prayer: name });
 }
 
 /**

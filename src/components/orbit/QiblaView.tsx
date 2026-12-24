@@ -138,20 +138,10 @@ export function QiblaView({
     onToggle: () =>
       setOpen((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key])),
   });
-  const show = (key: Section) => {
-    setOpen((current) => (current.includes(key) ? current : [...current, key]));
-    // After the section has opened, so there is something to scroll to.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        document.getElementById(`qibla-${key}`)?.scrollIntoView({ block: "start", behavior: "smooth" }),
-      ),
-    );
-  };
-
   const km = `${distance.toLocaleString("en-GB")} ${t("km to Makkah")}`;
-  const title = !live ? `${qibla.toFixed(1)}°` : aligned ? t("Qibla") : t(delta! > 0 ? "Turn right" : "Turn left");
+  const title = !live ? directionOf(qibla) : aligned ? t("Qibla") : t(delta! > 0 ? "Turn right" : "Turn left");
   const subtitle = !live
-    ? `${directionOf(qibla)}${t(", ")}${km}`
+    ? `${qibla.toFixed(1)}°${t(", ")}${km}`
     : aligned
       ? t("You are facing the Qibla.")
       : tn("{n} degree to the Qibla", "{n} degrees to the Qibla", Math.round(Math.abs(delta!)));
@@ -223,7 +213,7 @@ export function QiblaView({
             <p className="min-w-0 truncate">{t(locationLabel)}</p>
             {live ? <p className="shrink-0 tabular-nums">{km}</p> : null}
           </div>
-          <h1 className="mt-4 text-[3.75rem] leading-[0.95] font-medium tracking-[-0.035em] tabular-nums lg:mt-7 lg:text-[6.25rem]">
+          <h1 className="mt-4 text-[min(3.75rem,15.5vw)] leading-[0.95] font-medium tracking-[-0.035em] tabular-nums lg:mt-7 lg:text-[6.25rem]">
             <span className="sr-only">{live ? null : `${t("Qibla")}: `}</span>
             <span aria-live="polite">{title}</span>
           </h1>
@@ -287,23 +277,6 @@ export function QiblaView({
               {t("Enable compass")}
             </button>
           ) : null}
-          <div className="mt-4 grid w-full max-w-sm grid-cols-2 gap-3 lg:hidden">
-            {(
-              [
-                ["sky", "Use the camera"],
-                ["guide", "Without a compass"],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => show(key)}
-                className="min-h-11 rounded-[0.625rem] border border-o-faint/50 px-2 py-2 text-[0.9375rem] font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-[0.98]"
-              >
-                {t(label)}
-              </button>
-            ))}
-          </div>
           <p className="mt-4 text-sm leading-relaxed text-o-muted">
             {qibla.toFixed(1)}° {t("from true north")}
             {t(", ")}
@@ -329,7 +302,7 @@ export function QiblaView({
         </div>
 
         <div>
-          <div className="hidden pb-4 lg:block">
+          <div className="pb-3 lg:pb-4">
             <h2 className="text-[1.375rem] font-medium tracking-tight">{t("Find it without a compass")}</h2>
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted">{guide}</p>
           </div>
@@ -419,7 +392,7 @@ export function QiblaView({
                         type="button"
                         onClick={() => onRemovePlace(place)}
                         aria-label={t("Remove {place}", { place: t(place.label) })}
-                        className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-o-faint transition hover:bg-o-surface-2 hover:text-o-text"
+                        className="orbit-touch grid h-8 w-8 shrink-0 place-items-center rounded-full text-o-faint transition hover:bg-o-surface-2 hover:text-o-text"
                       >
                         <X className="h-4 w-4" />
                       </button>

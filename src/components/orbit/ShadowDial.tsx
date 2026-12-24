@@ -214,7 +214,7 @@ export function ShadowDial({ latitude, longitude, timeZone, hour12, qibla, now, 
           />
           <span className="w-16 shrink-0 text-end text-xs font-semibold tabular-nums">{clock(shownAt)}</span>
         </div>
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-2 flex flex-wrap gap-x-1.5 gap-y-3">
           <button
             type="button"
             onClick={() => {
@@ -222,7 +222,7 @@ export function ShadowDial({ latitude, longitude, timeZone, hour12, qibla, now, 
               setMinute(null);
             }}
             className={cn(
-              "h-8 rounded-full px-3 text-xs font-semibold transition active:scale-95",
+              "orbit-touch h-8 rounded-full px-3 text-xs font-semibold transition active:scale-95",
               minute === null ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-muted"
             )}
           >
@@ -233,7 +233,7 @@ export function ShadowDial({ latitude, longitude, timeZone, hour12, qibla, now, 
               key={moment.time.getTime()}
               type="button"
               onClick={() => sweepTo(minuteOfDay(moment.time))}
-              className="flex h-8 items-center gap-1.5 rounded-full bg-o-accent-soft px-3 text-xs font-semibold text-o-accent transition active:scale-95"
+              className="orbit-touch flex h-8 items-center gap-1.5 rounded-full bg-o-accent-soft px-3 text-xs font-semibold text-o-accent transition active:scale-95"
             >
               <Sun className="h-3.5 w-3.5" />
               {clock(moment.time)}

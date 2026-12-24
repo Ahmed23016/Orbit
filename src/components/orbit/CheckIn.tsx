@@ -17,7 +17,7 @@ const FOLD_FROM = 3;
 const SETTLE_MS = 6000;
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
-const CHIP = "min-h-10 rounded-[0.625rem] px-3 text-sm font-medium transition active:scale-95";
+const CHIP = "orbit-touch min-h-10 rounded-[0.625rem] px-3 text-sm font-medium transition active:scale-95";
 
 type Answer = Extract<PrayerQuality, "ontime" | "late"> | "no";
 
@@ -130,7 +130,7 @@ export function CheckIn({
               <button
                 type="button"
                 onClick={() => addToQada(slot)}
-                className={cn("min-h-10 rounded-lg px-1 text-sm font-medium text-o-accent", FOCUS)}
+                className={cn("orbit-touch min-h-10 rounded-lg px-1 text-sm font-medium text-o-accent", FOCUS)}
               >
                 {t("Add to qaḍāʾ")}
               </button>
@@ -198,7 +198,7 @@ export function CheckIn({
             <button
               type="button"
               onClick={tracker.onOpen}
-              className={cn("flex min-h-10 w-full items-center justify-between gap-3 rounded-lg text-start", title, FOCUS)}
+              className={cn("orbit-touch flex min-h-10 w-full items-center justify-between gap-3 rounded-lg text-start", title, FOCUS)}
             >
               <span>
                 {dayName(prayerDay)}

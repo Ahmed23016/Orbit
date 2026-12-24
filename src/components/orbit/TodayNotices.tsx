@@ -3,13 +3,15 @@ import { useAlertsBlocked } from "@/hooks/orbit/useAlertsBlocked";
 import { useCompletedHawl } from "@/hooks/orbit/useCompletedHawl";
 import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 import { calculationMethods } from "@/lib/orbit/constants";
 import type { AppSettings } from "@/lib/orbit/settings";
 import { formatDay, formatDuration, getTimeZoneOffsetMinutes } from "@/lib/orbit/time";
 import { elsewhere } from "@/lib/orbit/localTuning";
 import { recordName } from "@/lib/orbit/recordNames";
 import { markDamagedSeen, useStorageProblems } from "@/services/safeStorage";
+import { KEPT_KEY, LAST_BACKUP_KEY, putBackCopy } from "@/services/backup";
+import { daysToBackUp, NO_BACKUP, type BackupMemo, type KeptCopy } from "@/lib/orbit/backupRules";
 import type { LocationPreset, MethodKey } from "@/lib/orbit/types";
 
 /** Something that affects whether the times or alerts are right, with one way to fix it and one to leave it. One shows at a time. */
@@ -29,7 +31,7 @@ function Notice({
   onDismiss?: () => void;
 }) {
   const button =
-    "min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
+    "orbit-touch min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
   return (
     <div role="note" data-notice className="orbit-fade rounded-2xl border border-o-line bg-o-accent-soft p-4 lg:max-w-2xl [[data-notice]~&]:hidden">
       <p className="text-[0.9375rem] font-semibold">{title}</p>
@@ -123,6 +125,49 @@ export function TimetableEndedNotice({ ended, onAdd, onCalculate }: { ended: Dat
       onAction={onAdd}
       dismiss={t("Keep calculated times")}
       onDismiss={onCalculate}
+    />
+  );
+}
+
+/** After a restore, or after undoing one: says what is here now, with the way back. */
+export function RestoredNotice() {
+  const [copies, setCopies, loaded] = useStoredState<KeptCopy[]>(KEPT_KEY, []);
+  const latest = copies[0];
+  if (!loaded || !latest || latest.seen) return null;
+  const undone = latest.kind === "undo";
+  return (
+    <Notice
+      title={undone ? t("Your earlier records are back") : t("Your backup is restored")}
+      text={
+        undone
+          ? t("What you had from the backup is kept too. You find it in Settings, under Backup.")
+          : t("What was here before is kept, in case this was the wrong file. You find it in Settings, under Backup.")
+      }
+      action={t("OK")}
+      onAction={() => setCopies(copies.map((copy) => ({ ...copy, seen: true })))}
+      dismiss={t("Undo")}
+      onDismiss={() => void putBackCopy(latest).catch(() => showToast({ text: t("That didn't work. Nothing has changed.") }))}
+    />
+  );
+}
+
+/** Months of prayers that are only on this device; asked at most twice a year. */
+export function BackupNotice({ log, now, onOpen }: { log: Record<string, unknown[]>; now: Date; onOpen: () => void }) {
+  const [memo, setMemo, loaded] = useStoredState<BackupMemo>(LAST_BACKUP_KEY, NO_BACKUP);
+  const days = loaded ? daysToBackUp(log, memo, now) : 0;
+  if (days === 0) return null;
+  return (
+    <Notice
+      title={t("Keep your records safe")}
+      text={
+        memo.at
+          ? tn("{n} day of prayers since your last backup is only on this device.", "{n} days of prayers since your last backup are only on this device.", days)
+          : tn("{n} day of prayers is only on this device.", "{n} days of prayers are only on this device.", days)
+      }
+      action={t("Make a backup")}
+      onAction={onOpen}
+      dismiss={t("Not now")}
+      onDismiss={() => setMemo({ ...memo, later: now.toISOString() })}
     />
   );
 }

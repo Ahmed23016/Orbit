@@ -77,14 +77,14 @@ export function RamadanFastsOffer({
         <button
           type="button"
           onClick={() => settle(true)}
-          className="h-10 rounded-xl bg-o-accent text-sm font-semibold text-o-on-accent transition active:scale-[0.98]"
+          className="orbit-touch h-10 rounded-xl bg-o-accent text-sm font-semibold text-o-on-accent transition active:scale-[0.98]"
         >
           {tn("Add {n} fast", "Add {n} fasts", offer.days)}
         </button>
         <button
           type="button"
           onClick={() => settle(false)}
-          className="h-10 rounded-xl bg-o-surface-2 text-sm font-medium text-o-muted transition active:scale-[0.98]"
+          className="orbit-touch h-10 rounded-xl bg-o-surface-2 text-sm font-medium text-o-muted transition active:scale-[0.98]"
         >
           {t("I fasted them")}
         </button>

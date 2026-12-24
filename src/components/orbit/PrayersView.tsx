@@ -362,7 +362,7 @@ export function PrayersView({
                   setPicked({ day: selected, prayer: null });
                 }}
                 className={cn(
-                  "h-10 shrink-0 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium transition active:scale-95",
+                  "orbit-touch h-10 shrink-0 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium transition active:scale-95",
                   FOCUS,
                 )}
               >
@@ -407,7 +407,7 @@ export function PrayersView({
                   });
                 }}
                 className={cn(
-                  "mt-3 h-10 rounded-[0.625rem] bg-o-accent-soft px-4 text-sm font-medium text-o-accent transition active:scale-[0.98]",
+                  "orbit-touch mt-3 h-10 rounded-[0.625rem] bg-o-accent-soft px-4 text-sm font-medium text-o-accent transition active:scale-[0.98]",
                   FOCUS,
                 )}
               >
@@ -443,7 +443,7 @@ export function PrayersView({
                     aria-pressed={on}
                     onClick={() => tracker.toggleSunnah(selected, key)}
                     className={cn(
-                      "h-10 rounded-[0.625rem] px-3.5 text-sm font-medium transition active:scale-95",
+                      "orbit-touch h-10 rounded-[0.625rem] px-3.5 text-sm font-medium transition active:scale-95",
                       FOCUS,
                       on ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-text",
                     )}
@@ -615,7 +615,7 @@ function Statistics({
                 type="button"
                 onClick={() => alerts.turnOn(weakest)}
                 className={cn(
-                  "mt-2 h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium transition active:scale-95",
+                  "orbit-touch mt-2 h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium transition active:scale-95",
                   FOCUS,
                 )}
               >

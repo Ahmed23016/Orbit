@@ -257,6 +257,35 @@ svg.lucide {
   transform: scaleX(-1);
 }
 
+/*
+ * A finger needs about 44 px. A smaller button keeps its look and answers a little around itself.
+ * In the components layer, so a button that is placed "absolute" stays that way.
+ */
+@layer components {
+  .orbit-touch {
+    position: relative;
+  }
+
+  .orbit-touch::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+
+  /* The same for a field, which can't have an ::after: its edge is there, but not drawn. */
+  .orbit-touch-field {
+    height: 2.75rem;
+    margin-block: -0.25rem;
+    border-block: 0.25rem solid transparent;
+    border-radius: 0.75rem;
+    background-clip: padding-box;
+  }
+}
+
 /* Arabic body text reads better with a touch more line height. */
 :root[lang="ar"] body {
   line-height: 1.6;

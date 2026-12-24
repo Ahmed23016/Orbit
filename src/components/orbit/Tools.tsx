@@ -191,7 +191,7 @@ function ZakatTool({ settings, onUpdate }: ToolsContext) {
               settle();
               showToast({ text: t("Zakāt noted for this year"), actionLabel: t("Undo"), onAction: undo });
             }}
-            className="min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
+            className="orbit-touch min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
           >
             {t("Taken care of")}
           </button>
@@ -214,7 +214,7 @@ function ZakatTool({ settings, onUpdate }: ToolsContext) {
             <button
               type="button"
               onClick={() => setDraft(hawl ?? { month: hijriToday.month, day: hijriToday.day, since: isoDay(today) })}
-              className="min-h-10 shrink-0 text-sm font-medium text-o-accent"
+              className="orbit-touch min-h-10 shrink-0 text-sm font-medium text-o-accent"
             >
               {hawl ? t("Change") : t("Set the day")}
             </button>
@@ -264,11 +264,11 @@ function ZakatTool({ settings, onUpdate }: ToolsContext) {
                   onUpdate({ zakatHawl: draft });
                   setDraft(null);
                 }}
-                className="min-h-10 rounded-[0.625rem] bg-o-accent px-3.5 text-sm font-medium text-o-on-accent"
+                className="orbit-touch min-h-10 rounded-[0.625rem] bg-o-accent px-3.5 text-sm font-medium text-o-on-accent"
               >
                 {t("Save")}
               </button>
-              <button type="button" onClick={() => setDraft(null)} className="min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium">
+              <button type="button" onClick={() => setDraft(null)} className="orbit-touch min-h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium">
                 {t("Cancel")}
               </button>
               {hawl ? (
@@ -279,7 +279,7 @@ function ZakatTool({ settings, onUpdate }: ToolsContext) {
                     setDraft(null);
                     showToast({ text: t("Zakāt year removed"), actionLabel: t("Undo"), onAction: () => onUpdate({ zakatHawl: hawl }) });
                   }}
-                  className="min-h-10 px-3.5 text-sm font-medium text-o-muted"
+                  className="orbit-touch min-h-10 px-3.5 text-sm font-medium text-o-muted"
                 >
                   {t("Remove")}
                 </button>
@@ -422,7 +422,7 @@ function MosquesTool({ latitude, longitude, settings, onChooseMosque, onOpenMosq
           <button
             type="button"
             onClick={onOpenMosqueSettings}
-            className="mt-2 min-h-10 justify-self-start rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
+            className="orbit-touch mt-2 min-h-10 justify-self-start rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium"
           >
             {settings.jamaah.enabled ? t("Change its times") : t("Enter its times")}
           </button>
@@ -451,7 +451,7 @@ function MosquesTool({ latitude, longitude, settings, onChooseMosque, onOpenMosq
                 onClick={() => onChooseMosque(settings.jamaah.mosqueName === mosque.name ? "" : mosque.name)}
                 aria-pressed={settings.jamaah.mosqueName === mosque.name}
                 className={cn(
-                  "min-h-10 shrink-0 rounded-[0.625rem] px-3 text-sm font-medium",
+                  "orbit-touch min-h-10 shrink-0 rounded-[0.625rem] px-3 text-sm font-medium",
                   settings.jamaah.mosqueName === mosque.name ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-muted"
                 )}
               >
@@ -476,7 +476,7 @@ function FlightPlace({ label, place, onPick }: { label: string; place: LocationP
       {place ? (
         <div className="flex min-h-11 items-center justify-between gap-3">
           <span className="min-w-0 truncate text-base font-medium">{t(place.label)}</span>
-          <button type="button" onClick={() => setSearching(!searching)} className="min-h-10 shrink-0 text-sm font-medium text-o-accent">
+          <button type="button" onClick={() => setSearching(!searching)} className="orbit-touch min-h-10 shrink-0 text-sm font-medium text-o-accent">
             {searching ? t("Cancel") : t("Change")}
           </button>
         </div>

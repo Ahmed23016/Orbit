@@ -19,7 +19,7 @@ import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
-const BUTTON = cn("min-h-10 shrink-0 rounded-[0.625rem] px-3.5 text-sm font-medium transition active:scale-95", FOCUS);
+const BUTTON = cn("orbit-touch min-h-10 shrink-0 rounded-[0.625rem] px-3.5 text-sm font-medium transition active:scale-95", FOCUS);
 /** The duʿāʾ of breaking the fast stays this long after Maghrib; then the count to suhoor starts. */
 const IFTAR_MS = 60 * 60000;
 
@@ -62,7 +62,7 @@ function Line({ title, note, action, onHide }: { title: ReactNode; note?: ReactN
           type="button"
           onClick={onHide}
           aria-label={t("Not today")}
-          className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-lg text-o-muted", FOCUS)}
+          className={cn("orbit-touch grid h-10 w-10 shrink-0 place-items-center rounded-lg text-o-muted", FOCUS)}
         >
           <X className="h-4 w-4" />
         </button>
@@ -327,7 +327,7 @@ export function RightNow(props: RightNowProps) {
             type="button"
             onClick={props.onDismissAfterPrayer}
             aria-label={t("Dismiss")}
-            className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-lg text-o-muted", FOCUS)}
+            className={cn("orbit-touch grid h-10 w-10 shrink-0 place-items-center rounded-lg text-o-muted", FOCUS)}
           >
             <X className="h-4 w-4" />
           </button>

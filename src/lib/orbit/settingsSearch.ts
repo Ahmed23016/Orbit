@@ -115,7 +115,7 @@ export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries:
     entries: [
       { name: "Backup", words: "export new phone transfer" },
       { name: "Save backup", words: "export new phone transfer" },
-      { name: "Restore", words: "import backup new phone transfer" },
+      { name: "Restore", words: "import backup new phone transfer undo put go back from before a" },
       { name: "Send feedback", words: "contact problem bug report" },
       { name: "About", words: "version" },
       { name: "Reset settings", words: "default clear" },

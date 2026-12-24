@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.6.1-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.7.0-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -93,14 +93,14 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 - Five horizon styles (clear sky, sea, dunes, mountains and plain) for the view at the top of the screen.
 - Six colour palettes, each with a light and dark version.
 - Separate layouts for phones and for wide screens.
-- Simple mode, which hides the extra tools and statistics.
+- Simple mode, which shows Today as a plain list of the times and hides the extra tools and statistics.
 - Three text sizes and support for reduced motion.
 - On Android: home-screen widgets (next prayer, sky, ring and Hijri date) and a live wallpaper with an
   adjustable darkness. Both use the selected palette.
 
 ## Using the app
 
-**First launch.** Choose the language, colours and whether to start in simple mode. Then allow
+**First launch.** Choose the language and whether to start in simple mode. Then allow
 location access or pick a city; Orbit suggests the calculation method used in that region. A backup from
 another phone can be restored on the first screen. Alerts can
 be switched on at the end or later in Settings.
@@ -122,7 +122,9 @@ be switched on at the end or later in Settings.
 - Colour palette: Settings → Appearance & language → Colours.
 - Alerts, jamāʿah alerts and quiet hours: Settings → Alerts & tracker.
 - Backup and restore: Settings → Backup & about. The backup is a single file containing the settings,
-  tracker, qaḍāʾ and other saved data.
+  tracker, qaḍāʾ and other saved data. The page shows when the last one was made; after two months of
+  records without one, Today mentions it once (and again after half a year at the earliest). Restoring
+  replaces what is on the device and first keeps a copy of it, so it can be undone.
 - On Android 12 and later, allow "Alarms & reminders" so alerts arrive on time.
 
 ## Data and privacy

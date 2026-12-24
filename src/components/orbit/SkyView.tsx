@@ -128,7 +128,7 @@ export function SkyView({
             type="button"
             onClick={onClose}
             aria-label={t("Close")}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-o-line bg-o-surface text-o-muted transition active:scale-95"
+            className="orbit-touch grid h-10 w-10 shrink-0 place-items-center rounded-full border border-o-line bg-o-surface text-o-muted transition active:scale-95"
           >
             <X className="h-5 w-5" />
           </button>

@@ -91,7 +91,7 @@ export function PrayerSheet({
             type="button"
             onClick={onClose}
             aria-label={t("Close")}
-            className="grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted"
+            className="orbit-touch grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted"
           >
             <X className="h-4 w-4" />
           </button>
@@ -192,7 +192,7 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
 const stripMarks = (text: string) => text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "");
 
 const DUA_BUTTON =
-  "flex min-h-10 items-center gap-1.5 rounded-[0.625rem] bg-o-surface-2 px-3 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
+  "orbit-touch flex min-h-10 items-center gap-1.5 rounded-[0.625rem] bg-o-surface-2 px-3 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
 
 function DuaRow({
   dua,
@@ -413,7 +413,7 @@ export function NamesList({ today }: { today: Date }) {
                     type="button"
                     onClick={() => toggleLearned(index)}
                     className={cn(
-                      "h-10 justify-self-start rounded-xl px-3.5 text-[0.9375rem] font-medium transition active:scale-95",
+                      "orbit-touch h-10 justify-self-start rounded-xl px-3.5 text-[0.9375rem] font-medium transition active:scale-95",
                       isLearned ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-muted"
                     )}
                   >

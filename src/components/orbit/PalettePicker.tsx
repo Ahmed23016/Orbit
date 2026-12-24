@@ -7,12 +7,12 @@ const currentMode = (): "light" | "dark" =>
   typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "dark" : "light";
 
 /** A palette's swatch: its background, a slice of its card colour, and its accent in the middle. */
-function Swatch({ palette, mode, size = "h-9 w-9" }: { palette: PaletteKey; mode: "light" | "dark"; size?: string }) {
+function Swatch({ palette, mode }: { palette: PaletteKey; mode: "light" | "dark" }) {
   const tokens = paletteFor(palette)[mode];
   return (
     <span
       aria-hidden="true"
-      className={cn("relative grid shrink-0 place-items-center overflow-hidden rounded-full ring-1 ring-black/10", size)}
+      className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full ring-1 ring-black/10"
       style={{ background: tokens.bg }}
     >
       <span className="absolute inset-y-0 end-0 w-1/2" style={{ background: tokens.surface2 }} />
@@ -22,50 +22,19 @@ function Swatch({ palette, mode, size = "h-9 w-9" }: { palette: PaletteKey; mode
 }
 
 /**
- * Colour palettes. `compact` is a single row of swatches with the chosen name beneath (onboarding);
- * the full version labels each one (Settings → Appearance).
+ * Colour palettes, each with its name (Settings → Appearance).
  */
 export function PalettePicker({
   value,
   onChange,
-  compact = false,
   dark,
 }: {
   value: PaletteKey;
   onChange: (palette: PaletteKey) => void;
-  compact?: boolean;
   /** The theme showing now; without it, the one on the page. */
   dark?: boolean;
 }) {
   const mode = dark === undefined ? currentMode() : dark ? "dark" : "light";
-  if (compact) {
-    return (
-      <div>
-        <div className="flex justify-between gap-1 px-1" role="radiogroup" aria-label={t("Colours")}>
-          {PALETTES.map((palette) => {
-            const active = palette.key === value;
-            return (
-              <button
-                key={palette.key}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                aria-label={t(palette.name)}
-                onClick={() => onChange(palette.key)}
-                className={cn(
-                  "grid h-12 w-12 min-w-0 place-items-center rounded-full transition active:scale-90",
-                  active ? "ring-2 ring-o-accent ring-offset-2 ring-offset-o-bg" : ""
-                )}
-              >
-                <Swatch palette={palette.key} mode={mode} size="h-10 w-10" />
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-2 text-center text-xs text-o-muted">{t(paletteFor(value).name)}</div>
-      </div>
-    );
-  }
   return (
     <div className="px-4 py-4">
       <div className="text-base">{t("Colours")}</div>
