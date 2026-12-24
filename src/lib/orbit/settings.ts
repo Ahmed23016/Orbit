@@ -41,6 +41,8 @@ export type NotificationSettings = {
   perPrayer: Record<"fajr" | "dhuhr" | "asr" | "maghrib" | "isha", number | null>;
   /** An extra alert this many minutes before the mosque's jamāʿah (0 = off). Needs jamāʿah times. */
   jamaahMinutes: number;
+  /** Minutes before a prayer's time ends to mention that it isn't marked yet (0 = off). Needs the tracker. */
+  lastCall: number;
 };
 
 export type JamaahKey = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha" | "jumuah";
@@ -112,7 +114,7 @@ export type LanguageKey = "en" | "ar";
 /** Scales all text (and the spacing around it) for easier reading. */
 export type TextSize = "standard" | "large" | "larger";
 
-/** No prayer alerts in this window (local "HH:MM", may cross midnight); Fajr can be kept. */
+/** No alerts except suhoor in this window (see alertPlan.ts; local "HH:MM", may cross midnight); Fajr can be kept. */
 export type QuietHours = { enabled: boolean; start: string; end: string; keepFajr: boolean };
 
 /** Optional cards on Today (the tracker has its own `showTracker`). */
@@ -202,6 +204,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   minutesBefore: 0,
   perPrayer: { fajr: null, dhuhr: null, asr: null, maghrib: null, isha: null },
   jamaahMinutes: 0,
+  lastCall: 0,
 };
 
 const jamaahEntry = (offset: number): JamaahEntry => ({ mode: "offset", offset, time: "13:30" });

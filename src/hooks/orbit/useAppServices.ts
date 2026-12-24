@@ -15,7 +15,8 @@ import {
   resolveTimeZone,
   reverseGeocode,
 } from "@/lib/orbit/location";
-import type { PrayerCalculator } from "@/lib/orbit/schedule";
+import type { PrayerRecord } from "@/lib/orbit/alertPlan";
+import { shiftDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
 import { formatClock, getDateInTimeZone } from "@/lib/orbit/time";
 import { upcomingEclipses } from "@/lib/orbit/tools";
@@ -119,12 +120,17 @@ export function useAlertSync({
   coords,
   hour12,
   settings,
+  record,
+  combining,
 }: {
   isReady: boolean;
   calc: PrayerCalculator;
   coords: LocationPreset;
   hour12: boolean;
   settings: AppSettings;
+  /** What is marked in the tracker; left out when it is hidden. */
+  record?: PrayerRecord;
+  combining: boolean;
 }) {
   const { timeZone, label } = coords;
   const {
@@ -165,6 +171,12 @@ export function useAlertSync({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notifications.enabled, coords.latitude, coords.longitude, timeZone, hour12, language]);
 
+  // Read when the alerts are made, so marking a prayer doesn't by itself renew weeks of alerts.
+  const latestRecord = useRef(record);
+  useEffect(() => {
+    latestRecord.current = record;
+  });
+
   const syncAlerts = useCallback(
     () =>
       void syncPrayerNotifications({
@@ -181,6 +193,8 @@ export function useAlertSync({
         hijriAdjustment,
         kahfReminder: jumuah.kahfReminder,
         quietHours,
+        record: latestRecord.current,
+        combining,
         dayReminders:
           fastingReminders || zakatHawl || eclipseDays.size > 0 || qiblaSunReminder
             ? buildDayReminders({
@@ -198,9 +212,35 @@ export function useAlertSync({
       }),
     // `language` and `jumuah.attends` change the alert texts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, jumuah.attends, language, quietHours, fastingReminders, zakatHawl, eclipseDays, qiblaSunReminder]
+    [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, jumuah.attends, language, quietHours, combining, fastingReminders, zakatHawl, eclipseDays, qiblaSunReminder]
   );
   useForegroundSync(isReady, syncAlerts);
+
+  // A mark, an undo or a pause changes what is still needed today. A marked prayer's alerts are
+  // dropped at once (cancelPrayerAlerts); the rest follows shortly after the last tap, or when the
+  // app is left before that.
+  const today = getDateInTimeZone(new Date(), timeZone);
+  const recordKey = JSON.stringify(record ? [-1, 0, 1].map((offset) => record(shiftDay(today, offset))) : null);
+  const lastKey = useRef<string | null>(null);
+  // Also when a mark is undone at once: its alert was dropped and has to come back.
+  const waiting = useRef(false);
+  useEffect(() => {
+    if (!isReady) return;
+    if (lastKey.current !== null && lastKey.current !== recordKey) waiting.current = true;
+    lastKey.current = recordKey;
+    if (!waiting.current) return;
+    const run = () => {
+      if (!waiting.current) return;
+      waiting.current = false;
+      syncAlerts();
+    };
+    const timer = setTimeout(run, 1500);
+    document.addEventListener("visibilitychange", run);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", run);
+    };
+  }, [isReady, recordKey, syncAlerts]);
 
   const syncAndroid = useCallback(() => {
     const input = {

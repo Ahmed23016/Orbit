@@ -11,6 +11,7 @@ import {
   shiftDay,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
+import { silentWindow } from "@/lib/orbit/alertPlan";
 import type { AutoSilentSettings, JamaahSettings } from "@/lib/orbit/settings";
 import { logError } from "@/services/errorLog";
 import { formatDay, getHijriParts } from "@/lib/orbit/time";
@@ -158,8 +159,7 @@ export async function syncAutoSilent({
       const times = calc(day);
       for (const key of FARD_KEYS) {
         if (!isValidTime(times[key])) continue;
-        const start = getJamaahTime(key, day, times[key], jamaah, timeZone) ?? times[key];
-        windows.push({ start: start.getTime(), end: start.getTime() + settings.minutes * 60000 });
+        windows.push(silentWindow(times[key], getJamaahTime(key, day, times[key], jamaah, timeZone), settings.minutes));
       }
     }
 

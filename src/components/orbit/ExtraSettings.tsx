@@ -294,7 +294,7 @@ export function QuietSettings({
               : silentHint ||
                 (settings.jamaah.enabled
                   ? t("From the jamāʿah time; your ringer comes back afterwards.")
-                  : t("From the adhan; your ringer comes back afterwards."))
+                  : t("From just after the adhan alert; your ringer comes back afterwards."))
           }
         >
           <Switch
@@ -1042,7 +1042,7 @@ export function QuietHoursSettings({
     <div>
       <SectionLabel>{t("Quiet hours")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
-        <Row label={t("Quiet hours")} hint={t("No prayer alerts during these hours, for sleep, exams or meetings.")}>
+        <Row label={t("Quiet hours")} hint={t("No alerts during these hours, for sleep, exams or meetings. Reminders that can wait come before or after; only suhoor still wakes you.")}>
           <Switch label={t("Quiet hours")} checked={quiet.enabled} onChange={(enabled) => onUpdate({ quietHours: { enabled } })} />
         </Row>
         {quiet.enabled ? (

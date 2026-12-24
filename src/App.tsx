@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { LoaderCircle, MapPin, X } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications, type ActionPerformed } from "@capacitor/local-notifications";
-import { cancelSnooze, requestNotificationPermission, resetAlertActions, snoozePrayerAlert } from "@/services/prayerNotifications";
+import { cancelPrayerAlerts, requestNotificationPermission, resetAlertActions, snoozePrayerAlert } from "@/services/prayerNotifications";
 
 import "./App.css";
 
@@ -346,7 +346,15 @@ export default function App() {
     []
   );
 
-  const syncAlerts = useAlertSync({ isReady, calc, coords, hour12, settings: local });
+  const syncAlerts = useAlertSync({
+    isReady: isReady && tracker.isLoaded,
+    calc,
+    coords,
+    hour12,
+    settings: local,
+    record: settings.showTracker ? (day) => ({ done: tracker.getDone(day), paused: getPaused(day) }) : undefined,
+    combining: traveling,
+  });
 
   // Tapping an adhkār reminder opens the right list.
   // Taps on alerts and their buttons; handled below.
@@ -401,7 +409,7 @@ export default function App() {
       prayedPlaces.record(coords, `${dayKey(day)}:${running}`);
       setAfterPrayer(running);
     }
-    for (const prayer of added) void cancelSnooze({ prayer, day: dayKey(day) });
+    void cancelPrayerAlerts(dayKey(day), record.done);
 
     // One answered in the check-in shows its answer there; nothing more to say.
     if (quality && added.length === 1 && returned.length === 0) return;
@@ -489,7 +497,7 @@ export default function App() {
     if (alertActions.current.length > 0) setAlertTaps((n) => n + 1);
     const handle = () => {
       const extra = event.notification.extra as
-        | { open?: string; session?: AdhkarSession; prayer?: FardKey; day?: string }
+        | { open?: string; session?: AdhkarSession; prayer?: FardKey; also?: FardKey; day?: string }
         | undefined;
       if (extra?.open === "adhkar") {
         setPracticeSection("adhkar");
@@ -501,7 +509,7 @@ export default function App() {
       const [year, month, date] = extra.day.split("-").map(Number);
       const day = new Date(year, month - 1, date, 12);
       if (event.actionId === "prayed") {
-        markPrayed(day, [extra.prayer]);
+        markPrayed(day, extra.also ? [extra.also, extra.prayer] : [extra.prayer]);
         setTab("today");
       } else if (event.actionId === "snooze") {
         const { prayer } = extra;
@@ -509,7 +517,7 @@ export default function App() {
         void snoozePrayerAlert(
           event.notification.title ?? "",
           event.notification.body ?? "",
-          { prayer, day: extra.day },
+          { prayer, day: extra.day, ...(extra.also ? { also: extra.also } : {}) },
           sound
         ).then((ok) => {
           if (ok) showToast({ text: t("Orbit reminds you again in 10 minutes.") });

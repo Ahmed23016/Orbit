@@ -35,9 +35,9 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Your mosque's times and your own corrections are only used where you set them. Elsewhere Orbit calculates.",
-  "Timetables in 12-hour time are read correctly, and Orbit tells you when a timetable has ended.",
-  "If a record is ever damaged, Orbit keeps a copy and says so.",
+  "Orbit can remind you once before a prayer's time ends, if you haven't marked it yet.",
+  "Fewer alerts: iftar and Maghrib come as one, and a prayer you marked no longer rings.",
+  "Quiet hours now count for every reminder except suhoor.",
 ];
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */

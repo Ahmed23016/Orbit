@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.5.1-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.6.0-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -38,7 +38,9 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
   away when it is done, or for the day with the cross.
 - Alerts can be set per prayer, with their own lead time, plus an optional alert before the mosque's
   jamāʿah and quiet hours. Each alert has "Prayed ✓" and "Remind in 10 min" buttons. Alerts are
-  scheduled weeks ahead so they continue when the app is not opened.
+  scheduled weeks ahead so they continue when the app is not opened. An optional reminder comes before
+  a prayer's time ends if it isn't marked yet, and a marked prayer no longer rings. Quiet hours count
+  for every reminder except suhoor; those that can move come just before or after.
 
 ### Tracker and qaḍāʾ
 

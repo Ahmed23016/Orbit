@@ -2,7 +2,7 @@
 //   npm test
 import { contrastRatio } from "../src/lib/orbit/palettes";
 import { getDayCurve, getLand, landHeightAt, getLandRing, bearingX, altitudeHeight, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
-import { createPrayerCalculator, dayKey, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
+import { FARD_KEYS as FARD, createPrayerCalculator, dayKey, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
 import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "../src/lib/orbit/time";
 import { getUpcomingEvents } from "../src/lib/orbit/events";
 import { getJamaahTime } from "../src/lib/orbit/jamaah";
@@ -900,6 +900,85 @@ for (const [name, lat, lng, bearing, km] of [
   setAttendsJumuah(false);
   check("jamāʿah: someone praying Dhuhr on Friday gets its time, not Jumuʿah's", at() !== withJumuah);
   setAttendsJumuah(true);
+}
+
+// ---------- Alerts that stay calm ----------
+{
+  const { planAlerts, silentWindow, outsideQuiet } = await import("../src/lib/orbit/alertPlan");
+  type Input = Parameters<typeof planAlerts>[0];
+  const tz = "Europe/Amsterdam";
+  const calc = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const base = normalizeSettings({} as never);
+  const on = { ...base.notifications, enabled: true };
+  const input = (today: Date, patch: Partial<Input> = {}): Input => ({
+    calc, today, now: new Date(calc(today).fajr.getTime() - 3 * 3600000), settings: on, timeZone: tz, hour12: false, locationLabel: "Amsterdam", ...patch,
+  });
+  const at = (alert?: { at: Date }) => (alert ? formatClock(alert.at, tz) : "none");
+  const winter = new Date(2026, 11, 24, 12);
+  const june = new Date(2026, 5, 18, 12); // a Thursday, no Ramadan
+  const fasting = new Date(2027, 1, 20, 12); // Ramadan 1448
+  const nothing = () => ({ done: [], paused: [] });
+  const marked = (prayers: FardKey[], paused: FardKey[] = []) => (day: Date) => (dayKey(day) === dayKey(winter) ? { done: prayers, paused } : { done: [], paused: [] });
+  const ofDay = (patch: Partial<Input>, day = winter) => planAlerts(input(day, patch), 0, 1);
+
+  // Iftar and Maghrib
+  const ramadan = { ...base.ramadan, enabled: true, iftarAlert: true, suhoorReminder: true };
+  const sunset = calc(fasting).maghrib.getTime();
+  const atSunset = (patch: Partial<Input>) => ofDay({ ramadan, ...patch }, fasting).filter((alert) => alert.at.getTime() === sunset);
+  check("alerts: iftar and Maghrib are one", atSunset({}).length === 1 && atSunset({})[0].title === "Iftar and Maghrib" && atSunset({})[0].actions === true);
+  check("alerts: the iftar text is in it", atSunset({})[0].body.includes("Allāhumma laka"));
+  check("alerts: iftar alone when Maghrib's alert is off or earlier", atSunset({ settings: { ...on, maghrib: false } })[0].kind === "iftar" && atSunset({ settings: { ...on, minutesBefore: 10 } })[0].kind === "iftar" && atSunset({ settings: { ...on, enabled: false } })[0].kind === "iftar");
+  check("alerts: iftar keeps a sound when prayer alerts are silent", atSunset({ settings: { ...on, sound: "silent" } })[0].sound === "chime");
+  check("alerts: no iftar outside Ramadan", ofDay({ ramadan }).every((alert) => alert.kind === "prayer"));
+
+  // Marked prayers
+  const jamaah = { ...base.jamaah, enabled: true };
+  const withJamaah = { settings: { ...on, jamaahMinutes: 10 }, jamaah };
+  const about = (list: ReturnType<typeof planAlerts>, prayer: string) => list.filter((alert) => alert.extra?.prayer === prayer).map((alert) => alert.kind).join();
+  check("alerts: before the jamāʿah too", about(ofDay({ ...withJamaah, record: nothing }), "asr") === "jamaah,prayer");
+  check("alerts: a marked prayer doesn't ring any more", about(ofDay({ ...withJamaah, record: marked(["dhuhr", "asr"]) }), "asr") === "" && about(ofDay({ ...withJamaah, record: marked(["dhuhr", "asr"]) }), "isha") === "jamaah,prayer");
+  check("alerts: nothing about the jamāʿah or marking in a pause", about(ofDay({ settings: { ...on, jamaahMinutes: 10, lastCall: 30 }, jamaah, record: marked([], ["asr"]) }), "asr") === "prayer");
+  check("alerts: marking today leaves tomorrow alone", about(planAlerts(input(winter, { record: marked(["asr"]) }), 1, 2), "asr") === "prayer");
+
+  // Not marked yet
+  const late = { settings: { ...on, lastCall: 30 }, record: nothing };
+  const calls = (patch: Partial<Input>, day = winter) => ofDay({ ...late, ...patch }, day).filter((alert) => alert.kind === "last-call");
+  const minutesTo = (alert: { at: Date }, end: Date) => Math.round((end.getTime() - alert.at.getTime()) / 60000);
+  const night = getPrayerWindows(winter, calc);
+  check("last call: one for each prayer, before its time ends", calls({}).length === 5 && FARD.every((key, index) => minutesTo(calls({})[index], night[key]) === 30), calls({}).map(at).join(" "));
+  check("last call: off unless asked for, and needs the tracker", calls({ settings: on }).length === 0 && calls({ record: undefined }).length === 0);
+  check("last call: not for a marked prayer", calls({ record: marked(["fajr", "dhuhr"]) }).map((alert) => alert.extra?.prayer).join() === "asr,maghrib,isha");
+  check("last call: only today and tomorrow", planAlerts(input(winter, late), 0, 10).filter((alert) => alert.kind === "last-call").length === 10);
+  const both = calls({ settings: { ...on, lastCall: 30, minutesBefore: 30 } });
+  check("last call: never together with the next prayer's alert", minutesTo(both[1], night.dhuhr) === 35, at(both[1]));
+  const joined = calls({ combining: true });
+  check("last call: joined prayers on a journey share one", joined.map((alert) => `${alert.extra?.also ?? ""}+${alert.extra?.prayer}`).join() === "+fajr,dhuhr+asr,maghrib+isha" && minutesTo(joined[1], night.asr) === 30);
+  const left = calls({ combining: true, record: marked(["fajr", "asr", "maghrib", "isha"]) });
+  check("last call: one of two left lasts as long as the later one", left.length === 1 && left[0].extra?.prayer === "dhuhr" && minutesTo(left[0], night.asr) === 30);
+  const afterMidnight = new Date(2026, 5, 19, 0, 15);
+  const isha = planAlerts({ ...input(new Date(2026, 5, 19, 12)), now: new Date(calc(june).isha.getTime() - 5 * 60000), settings: on }, -1, 21);
+  check("alerts: last evening's Isha still comes when the date has changed", isha.some((alert) => alert.extra?.prayer === "isha" && alert.at.getTime() === calc(june).isha.getTime()), String(afterMidnight));
+
+  // Quiet hours
+  const quietHours = { enabled: true, start: "23:00", end: "05:00", keepFajr: true };
+  const summer = ofDay({ adhkarReminders: true, quietHours, settings: { ...on, enabled: false } }, june);
+  check("quiet hours: morning adhkār wait until they end", at(summer.find((alert) => alert.extra?.session === "morning")) === "05:00", summer.map(at).join(" "));
+  const fast = buildDayReminders({ calc, hijriMethod: "ummalqura", hijriAdjustment: 0, fasting: true, hawl: null });
+  const sunday = new Date(2026, 5, 21, 12);
+  const evening = (quiet?: typeof quietHours) => ofDay({ dayReminders: fast, quietHours: quiet, settings: { ...on, enabled: false } }, sunday);
+  check("quiet hours: tomorrow's fast is announced before they begin", evening().length === 1 && at(evening(quietHours)[0]) === "22:55" && evening(quietHours)[0].at.getTime() < evening()[0].at.getTime(), `${at(evening()[0])} ${at(evening(quietHours)[0])}`);
+  const wide = { ...quietHours, start: "00:01", end: "23:59", keepFajr: false };
+  check("quiet hours: only suhoor still comes", ofDay({ ...withJamaah, ramadan, adhkarReminders: true, quietHours: wide }, fasting).map((alert) => alert.kind).join() === "suhoor");
+  check("quiet hours: outside them nothing changes", outsideQuiet(calc(winter).dhuhr, quietHours, tz, "skip") === undefined || +outsideQuiet(calc(winter).dhuhr, quietHours, tz, "skip")! === +calc(winter).dhuhr);
+
+  // Every alert its own id, in Orbit's range
+  const all = planAlerts(input(fasting, { ...withJamaah, settings: { ...on, jamaahMinutes: 10, lastCall: 30 }, record: nothing, ramadan, adhkarReminders: true, kahfReminder: true, dayReminders: fast, now: new Date(2027, 1, 19, 1) }), -1, 21);
+  check("alerts: ids are unique and Orbit's own", new Set(all.map((alert) => alert.id)).size === all.length && all.every((alert) => alert.id >= 7000 && alert.id < 7990), String(all.length));
+
+  // Silence
+  const adhan = new Date(2026, 11, 24, 12, 45);
+  const from = (jamaahAt: Date | null) => (silentWindow(adhan, jamaahAt, 20).start - adhan.getTime()) / 60000;
+  check("silence: starts after the adhan alert, or with the jamāʿah", from(null) === 1 && from(adhan) === 1 && from(new Date(adhan.getTime() + 15 * 60000)) === 15 && silentWindow(adhan, null, 20).end === adhan.getTime() + 20 * 60000);
 }
 
 // ---------- Right times everywhere, and records that aren't lost ----------

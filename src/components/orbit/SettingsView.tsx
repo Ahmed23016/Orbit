@@ -168,6 +168,7 @@ const SETTINGS_GROUPS: Array<{
       "Prayer tracker",
       "Adhkār reminders",
       "Silence during prayer",
+      "If a prayer isn't marked yet",
       "Allow on-time alerts",
     ],
   },
@@ -331,6 +332,15 @@ export function SettingsView({
   const [notificationError, setNotificationError] = useState("");
   const notifications = settings.notifications;
   const jamaah = settingsHere(settings, location).jamaah;
+  // Quiet hours count for every reminder, so they are offered as soon as one is on.
+  const hasReminders =
+    notifications.enabled ||
+    settings.adhkarReminders.enabled ||
+    settings.fastingReminders ||
+    settings.qiblaSunReminder ||
+    settings.jumuah.kahfReminder ||
+    settings.zakatHawl !== null ||
+    settings.quietHours.enabled;
 
   const toggleNotifications = async (enabled: boolean) => {
     setNotificationError("");
@@ -815,6 +825,24 @@ export function SettingsView({
                             </span>
                           </div>
                         ) : null}
+                        {settings.showTracker ? (
+                          <div className="grid gap-2">
+                            <span className="text-[0.875rem] text-o-muted">{t("If a prayer isn't marked yet")}</span>
+                            <Segmented
+                              value={String(notifications.lastCall)}
+                              onChange={(value) => onUpdate({ notifications: { lastCall: Number(value) } })}
+                              options={[
+                                { value: "0", label: t("Off") },
+                                { value: "15", label: t("15 min") },
+                                { value: "30", label: t("30 min") },
+                                { value: "45", label: t("45 min") },
+                              ]}
+                            />
+                            <span className="text-[0.8125rem] leading-relaxed text-o-muted">
+                              {t("One reminder this long before its time ends. For Isha, before the middle of the night.")}
+                            </span>
+                          </div>
+                        ) : null}
                         {(
                           [
                             ["sound", "Sound"],
@@ -867,7 +895,7 @@ export function SettingsView({
                   </Panel>
                 </div>
 
-                {notifications.enabled ? <QuietHoursSettings settings={settings} onUpdate={onUpdate} /> : null}
+                {hasReminders ? <QuietHoursSettings settings={settings} onUpdate={onUpdate} /> : null}
                 <LiveCountdownSettings settings={settings} onUpdate={onUpdate} />
                 <QuietSettings settings={settings} onUpdate={onUpdate} />
               </>

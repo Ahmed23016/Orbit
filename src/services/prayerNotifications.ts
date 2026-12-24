@@ -3,31 +3,12 @@ import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
 
-import {
-  FARD_KEYS,
-  type FardKey,
-  dayKey,
-  isValidTime,
-  prayerLabel,
-  shiftDay,
-  type PrayerCalculator,
-} from "@/lib/orbit/schedule";
-import { isRamadan } from "@/lib/orbit/events";
-import { getJamaahTime } from "@/lib/orbit/jamaah";
-import { inQuietHours, type AlertSound, type JamaahSettings, type NotificationSettings, type QuietHours, type RamadanSettings } from "@/lib/orbit/settings";
-import { formatClock, getHijriParts } from "@/lib/orbit/time";
-import type { HijriMethodKey } from "@/lib/orbit/types";
+import { ID_BASE, planAlerts, type AlertExtra, type AlertPlanInput, type PlannedAlert } from "@/lib/orbit/alertPlan";
+import { dayKey, isValidTime, shiftDay, type FardKey, type PrayerCalculator } from "@/lib/orbit/schedule";
+import type { AlertSound } from "@/lib/orbit/settings";
 import { t } from "@/lib/i18n";
 import { logError } from "@/services/errorLog";
-import type { DayReminder } from "@/lib/orbit/reminders";
 
-/** Our notification ids live in this range so we never cancel anything else. */
-const ID_BASE = 7000;
-const RAMADAN_ID_BASE = ID_BASE + 700;
-const ADHKAR_ID_BASE = ID_BASE + 850;
-const KAHF_ID_BASE = ID_BASE + 950;
-/** Fasting, Hijri dates, ḥawl and eclipse reminders: 7600–7649. */
-const PERSONAL_ID_BASE = ID_BASE + 600;
 const KEEP_GOING_ID = ID_BASE + 999;
 const SNOOZE_ID = ID_BASE + 990;
 const RUNNER_ID_BASE = ID_BASE + 1000;
@@ -77,7 +58,6 @@ async function saveBackgroundPlan(
 
 /** Action buttons on prayer alerts. */
 export const PRAYER_ACTION_TYPE = "ORBIT_PRAYER";
-const ADHKAR_DELAY_MINUTES = 20;
 
 /**
  * How far ahead alerts are scheduled. iOS keeps at most 64 pending notifications, so a week;
@@ -143,7 +123,7 @@ export function resetAlertActions() {
   actionsRegistered = false;
 }
 
-type PrayerSlot = { prayer: FardKey; day: string };
+type PrayerSlot = AlertExtra & { prayer: FardKey; day: string };
 
 /**
  * The "Remind in 10 min" action: one more alert for the same prayer. It keeps what the first alert
@@ -176,19 +156,33 @@ export async function snoozePrayerAlert(title: string, body: string, slot: Praye
   }
 }
 
-/** The prayer was marked before its "Remind in 10 min" came: no need to remind any more. */
-export async function cancelSnooze(slot: PrayerSlot) {
-  if (!Capacitor.isNativePlatform()) return;
-  try {
-    const { notifications } = await LocalNotifications.getPending();
-    const pending = notifications.find((item) => item.id === SNOOZE_ID);
-    const extra = pending?.extra as Partial<PrayerSlot> | undefined;
-    if (extra?.prayer === slot.prayer && extra.day === slot.day) {
-      await LocalNotifications.cancel({ notifications: [{ id: SNOOZE_ID }] });
+/**
+ * One change to the schedule at a time: a prayer marked while the alerts are being renewed must not
+ * get its alert back.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn(task: () => Promise<void>) {
+  queue = queue.then(task, task);
+  return queue;
+}
+
+/** These prayers are marked: whatever still comes for them (also a "Remind in 10 min") is dropped. */
+export function cancelPrayerAlerts(day: string, prayers: FardKey[]) {
+  return inTurn(async () => {
+    try {
+      const { notifications } = await LocalNotifications.getPending();
+      const ids = notifications
+        .filter(({ id, extra }) => {
+          const slot = extra as AlertExtra | undefined;
+          if (id < ID_BASE || id >= ID_BASE + 2000 || slot?.day !== day || !slot.prayer) return false;
+          return [slot.prayer, ...(slot.also ? [slot.also] : [])].every((prayer) => prayers.includes(prayer));
+        })
+        .map(({ id }) => ({ id }));
+      if (ids.length) await LocalNotifications.cancel({ notifications: ids });
+    } catch (error) {
+      logError("prayer alert cancel", error);
     }
-  } catch (error) {
-    logError("snooze cancel", error);
-  }
+  });
 }
 
 async function ensureChannels() {
@@ -277,10 +271,6 @@ async function cancelOurs(keepSnooze: boolean) {
   }
 }
 
-/**
- * Replaces all scheduled prayer alerts with the next week's worth.
- * Called on start, on resume and whenever the location or settings change.
- */
 /** The adhkār sessions (morning, evening) fully said on `day` ("2026-11-29"), from the adhkār store. */
 async function adhkarSessionsDone(day: string): Promise<Set<string>> {
   try {
@@ -316,40 +306,33 @@ export async function cancelTodaysAdhkarAlert(session: "morning" | "evening") {
   }
 }
 
-export async function syncPrayerNotifications({
-  calc,
-  today,
-  settings,
-  timeZone,
-  hour12,
-  locationLabel,
-  jamaah,
-  adhkarReminders = false,
-  ramadan,
-  hijriMethod = "ummalqura",
-  hijriAdjustment = 0,
-  kahfReminder = false,
-  quietHours,
-  dayReminders,
-}: {
-  calc: PrayerCalculator;
-  today: Date;
-  settings: NotificationSettings;
-  timeZone: string;
-  hour12: boolean;
-  locationLabel: string;
-  jamaah?: JamaahSettings;
-  adhkarReminders?: boolean;
-  ramadan?: RamadanSettings;
-  hijriMethod?: HijriMethodKey;
-  hijriAdjustment?: number;
-  /** Friday-morning reminder to read Sūrat al-Kahf. */
-  kahfReminder?: boolean;
-  /** Prayer alerts falling in this window are skipped (Fajr optionally kept). */
-  quietHours?: QuietHours;
-  /** Personal reminders for a day (sunnah fasts, Hijri dates, ḥawl, eclipses). */
-  dayReminders?: (day: Date) => DayReminder[];
-}) {
+/** A planned alert the way the phone wants it. */
+function toNotification(alert: PlannedAlert, exactAllowed: boolean) {
+  const prayer = alert.sound !== undefined;
+  return {
+    id: alert.id,
+    title: alert.title,
+    body: alert.body,
+    schedule: { at: alert.at, allowWhileIdle: true },
+    channelId: prayer ? channelId(alert.sound!) : alert.kind === "suhoor" || alert.kind === "iftar" ? RAMADAN_CHANNEL : ADHKAR_CHANNEL,
+    // iOS plays bundled files by name; others fall back to the default sound.
+    sound: prayer ? (ALERT_SOUNDS[alert.sound!].file ?? undefined) : undefined,
+    actionTypeId: alert.actions ? PRAYER_ACTION_TYPE : undefined,
+    extra: alert.extra,
+    isExactNotification: alert.exact && exactAllowed,
+  };
+}
+
+/**
+ * Replaces all scheduled prayer alerts with the next week's worth.
+ * Called on start, on resume and whenever the location or settings change.
+ */
+export function syncPrayerNotifications(input: Omit<AlertPlanInput, "now" | "adhkarDone">) {
+  return inTurn(() => renewAlerts(input));
+}
+
+async function renewAlerts(input: Omit<AlertPlanInput, "now" | "adhkarDone">) {
+  const { calc, today, settings, ramadan } = input;
   try {
     if ((await getNotificationPermission()) !== "granted") {
       return;
@@ -360,170 +343,22 @@ export async function syncPrayerNotifications({
     await registerActions();
 
     const ramadanAlerts = Boolean(ramadan?.enabled && (ramadan.suhoorReminder || ramadan.iftarAlert));
-    if (!settings.enabled && !adhkarReminders && !ramadanAlerts && !kahfReminder && !dayReminders) {
+    if (!settings.enabled && !input.adhkarReminders && !ramadanAlerts && !input.kahfReminder && !input.dayReminders) {
       return;
     }
 
     // Never schedule as "exact" without the permission: the plugin would open the system
     // settings screen on every sync (every time the app comes back to the foreground).
     const exact = (await getExactAlarmState()) !== "denied";
-    const adhkarDoneToday = await adhkarSessionsDone(dayKey(today));
+    const adhkarDone = await adhkarSessionsDone(dayKey(today));
     const daysAhead = alertDaysAhead();
     const now = Date.now();
     type Alert = Parameters<typeof LocalNotifications.schedule>[0]["notifications"][number];
-    /** Every alert for the days [from, to) after `today`. */
-    const build = (from: number, to: number) => {
-      const notifications: Alert[] = [];
-    for (let offset = from; offset < to; offset += 1) {
-      const day = shiftDay(today, offset);
-      const times = calc(day);
+    const build = (from: number, to: number): Alert[] =>
+      planAlerts({ ...input, now: new Date(now), adhkarDone }, from, to).map((alert) => toNotification(alert, exact));
 
-      if (ramadan && ramadanAlerts && isRamadan(getHijriParts(day, hijriMethod, hijriAdjustment))) {
-        const fajr = times.fajr;
-        const iftar = times.maghrib;
-        if (ramadan.suhoorReminder && isValidTime(fajr)) {
-          const at = new Date(fajr.getTime() - ramadan.suhoorMinutes * 60000);
-          if (at.getTime() > now) {
-            const imsak = new Date(fajr.getTime() - ramadan.imsakMinutes * 60000);
-            notifications.push({
-              id: RAMADAN_ID_BASE + offset * 2,
-              title: t("Suhoor time"),
-              body: `${ramadan.imsakMinutes > 0 ? `${t("Imsak")} ${formatClock(imsak, timeZone, hour12)} · ` : ""}${t("Fajr")} ${formatClock(fajr, timeZone, hour12)} · ${locationLabel}`,
-              schedule: { at, allowWhileIdle: true },
-              channelId: RAMADAN_CHANNEL,
-              isExactNotification: exact,
-            });
-          }
-        }
-        if (ramadan.iftarAlert && isValidTime(iftar) && iftar.getTime() > now) {
-          notifications.push({
-            id: RAMADAN_ID_BASE + offset * 2 + 1,
-            title: t("Iftar time"),
-            body: `${t("Maghrib")} ${formatClock(iftar, timeZone, hour12)} · ${t("Allāhumma laka ṣumtu wa ʿalā rizqika afṭartu.")}`,
-            schedule: { at: iftar, allowWhileIdle: true },
-            channelId: RAMADAN_CHANNEL,
-            isExactNotification: exact,
-          });
-        }
-      }
-
-      // Personal reminders: at most two a day, in their own id range.
-      for (const [index, reminder] of (dayReminders?.(day) ?? []).slice(0, 2).entries()) {
-        if (reminder.at.getTime() <= now) continue;
-        notifications.push({
-          id: PERSONAL_ID_BASE + offset * 2 + index,
-          title: reminder.title,
-          body: reminder.body,
-          schedule: { at: reminder.at, allowWhileIdle: true },
-          channelId: ADHKAR_CHANNEL,
-          isExactNotification: false,
-        });
-      }
-
-      // Friday: a gentle reminder two hours after sunrise to read al-Kahf.
-      if (kahfReminder && day.getDay() === 5 && isValidTime(times.sunrise)) {
-        const at = new Date(times.sunrise.getTime() + 2 * 3600000);
-        if (at.getTime() > now) {
-          notifications.push({
-            id: KAHF_ID_BASE + offset,
-            title: t("Jumuʿah Mubarak"),
-            body: t("Read Sūrat al-Kahf today and send abundant ṣalawāt on the Prophet ﷺ."),
-            schedule: { at, allowWhileIdle: true },
-            channelId: ADHKAR_CHANNEL,
-            isExactNotification: false,
-          });
-        }
-      }
-
-      if (adhkarReminders) {
-        const reminders = [
-          { session: "morning", base: times.fajr, title: t("Morning adhkār"), index: 0 },
-          { session: "evening", base: times.asr, title: t("Evening adhkār"), index: 1 },
-        ];
-        for (const reminder of reminders) {
-          if (!isValidTime(reminder.base)) continue;
-          // Already said today's adhkār? Then no reminder for them.
-          if (offset === 0 && adhkarDoneToday.has(reminder.session)) continue;
-          const at = new Date(reminder.base.getTime() + ADHKAR_DELAY_MINUTES * 60000);
-          if (at.getTime() <= now) continue;
-          notifications.push({
-            id: ADHKAR_ID_BASE + offset * 2 + reminder.index,
-            title: reminder.title,
-            body: t("A few minutes of remembrance. Tap to open your adhkār."),
-            schedule: { at, allowWhileIdle: true },
-            channelId: ADHKAR_CHANNEL,
-            isExactNotification: false,
-            extra: { open: "adhkar", session: reminder.session },
-          });
-        }
-      }
-
-      if (!settings.enabled) {
-        continue;
-      }
-
-      for (const [index, key] of FARD_KEYS.entries()) {
-        const time = times[key];
-
-        if (!settings[key] || !isValidTime(time)) {
-          continue;
-        }
-
-        const lead = settings.perPrayer?.[key] ?? settings.minutesBefore;
-        const at = new Date(time.getTime() - lead * 60000);
-        const jamaahTime = jamaah ? getJamaahTime(key, day, time, jamaah, timeZone) : null;
-        const name = prayerLabel(key, day);
-
-        // Leaving for the mosque: an extra alert before the jamāʿah, in its own id slot (5–9).
-        if (jamaahTime && settings.jamaahMinutes > 0) {
-          const leaveAt = new Date(jamaahTime.getTime() - settings.jamaahMinutes * 60000);
-          const quiet = quietHours?.enabled && !(key === "fajr" && quietHours.keepFajr) && inQuietHours(formatClock(leaveAt, timeZone, false), quietHours);
-          if (leaveAt.getTime() > now && !quiet) {
-            notifications.push({
-              id: ID_BASE + offset * 10 + 5 + index,
-              title: t("{prayer} jamāʿah in {n} min", { prayer: name, n: settings.jamaahMinutes }),
-              body: `${t("Jamāʿah")} ${formatClock(jamaahTime, timeZone, hour12)}${jamaah?.mosqueName ? ` · ${jamaah.mosqueName}` : ""}`,
-              schedule: { at: leaveAt, allowWhileIdle: true },
-              channelId: channelId(settings.sound),
-              extra: { prayer: key, day: dayKey(day) },
-              sound: ALERT_SOUNDS[settings.sound].file ?? undefined,
-              isExactNotification: exact,
-            });
-          }
-        }
-
-        if (at.getTime() <= now) {
-          continue;
-        }
-        if (
-          quietHours?.enabled &&
-          !(key === "fajr" && quietHours.keepFajr) &&
-          inQuietHours(formatClock(at, timeZone, false), quietHours)
-        ) {
-          continue;
-        }
-
-        const sound = key === "fajr" ? settings.fajrSound : settings.sound;
-        notifications.push({
-          id: ID_BASE + offset * 10 + index,
-          title: lead > 0 ? t("{prayer} in {n} min", { prayer: name, n: lead }) : t("It's time for {prayer}", { prayer: name }),
-          body: `${name} ${formatClock(time, timeZone, hour12)}${
-            jamaahTime ? ` · ${t("Jamāʿah")} ${formatClock(jamaahTime, timeZone, hour12)}` : ""
-          } · ${locationLabel}`,
-          schedule: { at, allowWhileIdle: true },
-          channelId: channelId(sound),
-          actionTypeId: PRAYER_ACTION_TYPE,
-          extra: { prayer: key, day: dayKey(day) },
-          // iOS plays bundled files by name; others fall back to the default sound.
-          sound: ALERT_SOUNDS[sound].file ?? undefined,
-          isExactNotification: exact,
-        });
-      }
-    }
-      return notifications;
-    };
-
-    const built = build(0, daysAhead);
+    // From yesterday: its Isha, or a reminder for it, can still come after midnight.
+    const built = build(-1, daysAhead);
     // iOS keeps only 64 pending alerts: keep the soonest.
     const notifications =
       Capacitor.getPlatform() === "ios"
