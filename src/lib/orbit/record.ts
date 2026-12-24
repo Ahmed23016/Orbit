@@ -34,6 +34,12 @@ export function prayerEnd(day: Date, prayer: FardKey, calc: PrayerCalculator, co
   return prayer === "isha" ? calc(shiftDay(day, 1)).fajr : getPrayerWindows(day, calc)[prayer];
 }
 
+/** From when it can be prayed. Joined on a journey, Asr may come with Dhuhr and Isha with Maghrib. */
+export function prayerStart(day: Date, prayer: FardKey, calc: PrayerCalculator, combining = false): Date {
+  const earlier = combining ? (Object.keys(COMBINES) as FardKey[]).find((key) => COMBINES[key] === prayer) : undefined;
+  return calc(day)[earlier ?? prayer];
+}
+
 export function isPrayerOver(day: Date, prayer: FardKey, now: Date, calc: PrayerCalculator, combining = false) {
   return now.getTime() >= prayerEnd(day, prayer, calc, combining).getTime();
 }

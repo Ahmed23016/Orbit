@@ -13,15 +13,18 @@ import { TabBar, type TabKey } from "@/components/orbit/TabBar";
 import { showToast, ToastHost } from "@/components/orbit/Toast";
 import { getTravelInfo } from "@/lib/orbit/insights";
 import { isValidPause, latestPause, pausedOn, releasePaused, type Pause } from "@/lib/orbit/pause";
-import { isPrayerOver, markPrayers, unmarkPrayers } from "@/lib/orbit/record";
+import { isPrayerOver, markPrayers, prayerStart, unmarkPrayers } from "@/lib/orbit/record";
 import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
+import { snoozedTitle } from "@/lib/orbit/alertPlan";
 import type { PrayerQuality } from "@/lib/orbit/trackerStats";
 import {
   AlertsBlockedCard,
+  BackupNotice,
   DamagedNotice,
   ElsewhereNotice,
   ExactAlarmCard,
   MethodCard,
+  RestoredNotice,
   TimetableEndedNotice,
   ZakatCard,
   ZoneNotice,
@@ -58,7 +61,7 @@ import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, setShow
 import { adoptPlaces, madeHere, settingsHere } from "@/lib/orbit/localTuning";
 import { timetableEnded, withTimetable } from "@/lib/orbit/timetable";
 import { elevationMinutes, type SettingsPatch } from "@/lib/orbit/settings";
-import type { SettingsPage } from "@/components/orbit/SettingsView";
+import type { SettingsPage } from "@/lib/orbit/settingsSearch";
 import { canOpenAppSettings, openAppSettings, syncCountdown } from "@/services/nativeBridge";
 
 const MAX_RECENT_LOCATIONS = 4;
@@ -497,7 +500,7 @@ export default function App() {
     if (alertActions.current.length > 0) setAlertTaps((n) => n + 1);
     const handle = () => {
       const extra = event.notification.extra as
-        | { open?: string; session?: AdhkarSession; prayer?: FardKey; also?: FardKey; day?: string }
+        | { open?: string; session?: AdhkarSession; prayer?: FardKey; also?: FardKey; day?: string; lead?: number }
         | undefined;
       if (extra?.open === "adhkar") {
         setPracticeSection("adhkar");
@@ -509,16 +512,29 @@ export default function App() {
       const [year, month, date] = extra.day.split("-").map(Number);
       const day = new Date(year, month - 1, date, 12);
       if (event.actionId === "prayed") {
-        markPrayed(day, extra.also ? [extra.also, extra.prayer] : [extra.prayer]);
+        // "Asr in 15 min" has the button too, for afterwards. Before its time there is nothing to mark.
+        const start = prayerStart(day, extra.prayer, calc, traveling);
+        if (start.getTime() > Date.now()) {
+          showToast({
+            text: t("{prayer} begins at {time}. You can mark it from then on.", {
+              prayer: prayerLabel(extra.prayer, day),
+              time: formatClock(start, coords.timeZone, hour12),
+            }),
+          });
+        } else {
+          markPrayed(day, extra.also ? [extra.also, extra.prayer] : [extra.prayer]);
+        }
         setTab("today");
       } else if (event.actionId === "snooze") {
-        const { prayer } = extra;
+        const { prayer, lead } = extra;
+        const at = new Date(Date.now() + 10 * 60000);
         const sound = prayer === "fajr" ? settings.notifications.fajrSound : settings.notifications.sound;
         void snoozePrayerAlert(
-          event.notification.title ?? "",
+          snoozedTitle(event.notification.title ?? "", prayerLabel(prayer, day), lead, calc(day)[prayer], at),
           event.notification.body ?? "",
-          { prayer, day: extra.day, ...(extra.also ? { also: extra.also } : {}) },
-          sound
+          { prayer, day: extra.day, ...(extra.also ? { also: extra.also } : {}), ...(lead ? { lead } : {}) },
+          sound,
+          at
         ).then((ok) => {
           if (ok) showToast({ text: t("Orbit reminds you again in 10 minutes.") });
         });
@@ -702,6 +718,7 @@ export default function App() {
           <TodayView
             look={look}
             onSkyAtTop={setSkyAtTop}
+            simple={settings.simpleMode}
             notice={<>{moved !== null ? (
           <div className="orbit-fade flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4">
             <MapPin className="h-5 w-5 shrink-0 text-o-accent" />
@@ -728,6 +745,7 @@ export default function App() {
             </button>
           </div>
             ) : null}
+            <RestoredNotice />
             {moved === null && !isLocating ? (
               <ZoneNotice place={coords.label} timeZone={coords.timeZone} now={skyNow} onChange={() => openSettingsPage("location")} />
             ) : null}
@@ -762,6 +780,7 @@ export default function App() {
             />
             <ZakatCard settings={settings} onOpen={() => openTool("zakat")} />
             <ExactAlarmCard needed={settings.notifications.enabled} />
+            {tracker.isLoaded ? <BackupNotice log={tracker.log} now={skyNow} onOpen={() => openSettingsPage("data")} /> : null}
             </>}
             latitude={coords.latitude}
             longitude={coords.longitude}
@@ -834,8 +853,17 @@ export default function App() {
                         Math.abs(place.location.longitude - coords.longitude) < 0.005
                     );
                     const next = places[(at + 1) % places.length];
+                    const before: SettingsPatch = {
+                      selectedLocation: settings.selectedLocation,
+                      customCoords: settings.customCoords,
+                      recentLocations: settings.recentLocations,
+                    };
                     handleCoordsChange(next.location);
-                    showToast({ text: t("Switched to {place}", { place: t(next.name) }) });
+                    showToast({
+                      text: t("Switched to {place}", { place: t(next.name) }),
+                      actionLabel: t("Undo"),
+                      onAction: () => void updateSettings(before),
+                    });
                     return next.name;
                   }
                 : undefined
@@ -907,7 +935,14 @@ export default function App() {
             locationLabel={coords.label}
             hour12={hour12}
             places={prayedPlaces.places}
-            onRemovePlace={prayedPlaces.remove}
+            onRemovePlace={(place) => {
+              prayedPlaces.remove(place);
+              showToast({
+                text: t("{place} removed", { place: t(place.label) }),
+                actionLabel: t("Undo"),
+                onAction: () => prayedPlaces.restore(place),
+              });
+            }}
           />
         ) : (
           <SettingsView

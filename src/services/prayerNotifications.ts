@@ -129,7 +129,7 @@ type PrayerSlot = AlertExtra & { prayer: FardKey; day: string };
  * The "Remind in 10 min" action: one more alert for the same prayer. It keeps what the first alert
  * knew (which prayer, which day), so its own buttons work too.
  */
-export async function snoozePrayerAlert(title: string, body: string, slot: PrayerSlot, sound: AlertSound) {
+export async function snoozePrayerAlert(title: string, body: string, slot: PrayerSlot, sound: AlertSound, at: Date) {
   try {
     await ensureChannels();
     await registerActions();
@@ -139,7 +139,7 @@ export async function snoozePrayerAlert(title: string, body: string, slot: Praye
           id: SNOOZE_ID,
           title,
           body,
-          schedule: { at: new Date(Date.now() + 10 * 60000), allowWhileIdle: true },
+          schedule: { at, allowWhileIdle: true },
           channelId: channelId(sound),
           sound: ALERT_SOUNDS[sound].file ?? undefined,
           actionTypeId: PRAYER_ACTION_TYPE,

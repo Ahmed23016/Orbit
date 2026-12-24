@@ -9,15 +9,17 @@ import {
   getStars,
   inkOn,
   landHeightAt,
+  LABEL_LINE,
   LABEL_PLACES,
   mix,
   scenePaint,
   skyAt,
   skyColorAt,
+  stackedPlace,
   type HorizonKey,
 } from "@/lib/orbit/horizon";
 import type { PaletteTokens } from "@/lib/orbit/palettes";
-import { FARD_KEYS, prayerLabel } from "@/lib/orbit/schedule";
+import { FARD_KEYS, prayerLabel, type FardKey } from "@/lib/orbit/schedule";
 import type { PrayerSet } from "@/lib/orbit/types";
 
 export type SceneMoon = { altitude: number; azimuth: number; phase: number; south: boolean };
@@ -39,8 +41,10 @@ type HorizonSceneProps = {
   /** 1 on a phone, larger on a wide screen. */
   scale?: number;
   moon?: SceneMoon | null;
-  /** Writes each prayer's time after its name (wide screens). */
+  /** Writes each prayer's time after its name. */
   clock?: (time: Date) => string;
+  /** The time under the name instead: a phone has no room beside it. */
+  stacked?: boolean;
   /** A small picture for the style picker: no path, names or stars. */
   bare?: boolean;
   /** Only the view, for screens that aren't about the day's prayers: no path or names. */
@@ -62,6 +66,7 @@ export function HorizonScene({
   scale = 1,
   moon,
   clock,
+  stacked = false,
   bare = false,
   quiet = false,
 }: HorizonSceneProps) {
@@ -77,10 +82,16 @@ export function HorizonScene({
   const curve = getDayCurve(now, times, { width, horizon, up, down, rtl });
   const land = useMemo(() => getLand(style, width, horizon, scale), [style, width, horizon, scale]);
   const glitter = useMemo(() => (style === "sea" ? getGlitter(depth, scale) : []), [style, depth, scale]);
-  const labels = curve && !quiet
+  const dotOf = (key: FardKey) => ({ x: curve!.x(times[key].getTime()), y: curve!.y(times[key].getTime()) });
+  const dots = curve && !quiet
+    ? { fajr: dotOf("fajr"), dhuhr: dotOf("dhuhr"), asr: dotOf("asr"), maghrib: dotOf("maghrib"), isha: dotOf("isha") }
+    : null;
+  const labels = dots
     ? FARD_KEYS.map((key) => {
-        const place = LABEL_PLACES[key];
-        const dot = { x: curve.x(times[key].getTime()), y: curve.y(times[key].getTime()) };
+        const dot = dots[key];
+        const place = stacked
+          ? stackedPlace(key, dots, horizon, land.length > 0)
+          : { ...LABEL_PLACES[key], lift: 0, oneLine: true };
         const side = rtl ? -1 : 1;
         return {
           key,
@@ -89,6 +100,8 @@ export function HorizonScene({
           x: dot.x + side * place.dx,
           y: dot.y + place.dy,
           middle: dot.x + side * { start: 30, middle: 0, end: -22 }[place.anchor],
+          // The middle of what is written, for the stars around it.
+          center: dot.y + place.dy - 4 + (place.oneLine ? 0 : place.lift ? -8 : 8),
         };
       }).filter((label) => Number.isFinite(label.x))
     : [];
@@ -98,7 +111,7 @@ export function HorizonScene({
     (star) =>
       (star.y > horizon - up - 34 || (rtl ? star.x < width * 0.15 : star.x > width * 0.85)) &&
       !labels.some(
-        (label) => Math.abs(star.x - label.middle) < 34 * scale && Math.abs(star.y - label.y + 4) < 14 * scale,
+        (label) => Math.abs(star.x - label.middle) < 34 * scale && Math.abs(star.y - label.center) < (stacked ? 22 : 14 * scale),
       ),
   );
 
@@ -234,8 +247,8 @@ export function HorizonScene({
         <>
           <g clipPath={`url(#${id}below)`}>{line(tokens.text)}</g>
           {labels.map(({ key, place, dot, ...label }) => {
-            const onGround = plain || label.y > horizon || (front !== undefined && horizon - label.y < 20 * scale);
-            const ink = onGround ? tokens.text : inkOn(skyColorAt(colors, (label.y - 4) / horizon));
+            const onGround = plain || label.y > horizon || place.lift < 0 || (front !== undefined && horizon - label.y < 20 * scale);
+            const ink = onGround ? tokens.text : inkOn(...[4, ...(place.lift > 0 ? [20] : [])].map((above) => skyColorAt(colors, (label.y - above) / horizon)));
             return (
               <g key={key}>
                 <circle cx={dot.x} cy={dot.y} r={3.2} fill={plain || dot.y > horizon - 2 ? tokens.text : LIGHT} />
@@ -248,8 +261,14 @@ export function HorizonScene({
                   fill={ink}
                   className="text-[0.8125rem] font-medium lg:text-[0.9375rem]"
                 >
-                  {prayerLabel(key, day)}
-                  {clock ? <tspan fontWeight="400">{`\u2002${clock(times[key])}`}</tspan> : null}
+                  <tspan dy={place.lift ? `${-place.lift * LABEL_LINE}em` : undefined}>{prayerLabel(key, day)}</tspan>
+                  {!clock ? null : place.oneLine ? (
+                    <tspan fontWeight="400">{`\u2002${clock(times[key])}`}</tspan>
+                  ) : (
+                    <tspan x={label.x} dy={`${LABEL_LINE}em`} fontWeight="400">
+                      {clock(times[key])}
+                    </tspan>
+                  )}
                 </text>
               </g>
             );

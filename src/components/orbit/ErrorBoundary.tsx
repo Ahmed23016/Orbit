@@ -38,7 +38,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <button
             type="button"
             onClick={() => this.setState({ error: null })}
-            className="flex h-10 items-center gap-2 rounded-full bg-o-accent px-4 text-sm font-medium text-o-on-accent"
+            className="orbit-touch flex h-10 items-center gap-2 rounded-full bg-o-accent px-4 text-sm font-medium text-o-on-accent"
           >
             <RotateCcw className="h-4 w-4" />
             {t("Try again")}
@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="h-10 rounded-full bg-o-surface-2 px-4 text-sm font-medium"
+            className="orbit-touch h-10 rounded-full bg-o-surface-2 px-4 text-sm font-medium"
           >
             {t("Reload app")}
           </button>

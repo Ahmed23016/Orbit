@@ -1,7 +1,7 @@
 // Logic checks for Orbit's prayer, calendar and astronomy code. Run with:
 //   npm test
 import { contrastRatio } from "../src/lib/orbit/palettes";
-import { getDayCurve, getLand, landHeightAt, getLandRing, bearingX, altitudeHeight, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
+import { getDayCurve, getLand, landHeightAt, LABEL_LINE, stackedPlace, getLandRing, bearingX, altitudeHeight, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
 import { FARD_KEYS as FARD, createPrayerCalculator, dayKey, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
 import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "../src/lib/orbit/time";
 import { getUpcomingEvents } from "../src/lib/orbit/events";
@@ -21,7 +21,7 @@ import { flightPrayers, greatCirclePoint, nextKaabaTransits, qiblaSunMoments, sk
 import { qadaPlan } from "../src/lib/orbit/trackerStats";
 import { EMPTY_QADA, addMissedPrayers, ramadanDaysOf, unmarkedPrayers, unmarkedRamadanFasts } from "../src/lib/orbit/qada";
 import type { FardKey } from "../src/lib/orbit/schedule";
-import { combinedWith, isPrayerOver, markPrayers, unmarkPrayers } from "../src/lib/orbit/record";
+import { combinedWith, isPrayerOver, markPrayers, prayerStart, unmarkPrayers } from "../src/lib/orbit/record";
 import { prune } from "../src/hooks/orbit/usePrayerTracker";
 import { appToday, setAppTimeZone } from "../src/lib/orbit/time";
 import { parseTimetable, withTimetable } from "../src/lib/orbit/timetable";
@@ -346,6 +346,9 @@ for (const [name, lat, lng, bearing, km] of [
       .filter((file) => /\.(ts|tsx)$/.test(file))
       .map((file) => `${dir}/${file}`)
   );
+  // index.css turns arrows around; an icon that turns itself as well points the wrong way.
+  const twice = files.filter((file) => /(Chevron|Arrow)(Left|Right)\b[^>]*rtl:/.test(readFileSync(file, "utf8")));
+  check("arabic: arrows turn around once", twice.length === 0, twice.join(", "));
   const missing = new Set<string>();
   for (const file of files) {
     const source = readFileSync(file, "utf8");
@@ -825,6 +828,8 @@ for (const [name, lat, lng, bearing, km] of [
   // Travelling: Dhuhr can be prayed with Asr, so it isn't over when Asr begins.
   const t = calcR(day);
   check("travel: Dhuhr lasts until Asr is over", !isPrayerOver(day, "dhuhr", at(t.asr, 5), calcR, true) && isPrayerOver(day, "dhuhr", at(t.maghrib, 1), calcR, true));
+  check("travel: Asr can be prayed with Dhuhr, Isha with Maghrib", prayerStart(day, "asr", calcR, true).getTime() === t.dhuhr.getTime() && prayerStart(day, "isha", calcR, true).getTime() === t.maghrib.getTime());
+  check("travel: at home each has its own start", FARD.every((key) => prayerStart(day, key, calcR).getTime() === t[key].getTime()) && prayerStart(day, "maghrib", calcR, true).getTime() === t.maghrib.getTime());
   check("travel: Maghrib lasts as long as Isha", !isPrayerOver(day, "maghrib", at(t.isha, 5), calcR, true));
   check("travel: either of the two offers the other", combinedWith("asr") === "dhuhr" && combinedWith("maghrib") === "isha" && combinedWith("fajr") === undefined);
   check("travel: Fajr and Asr stay as they are", isPrayerOver(day, "fajr", at(t.sunrise, 1), calcR, true) && isPrayerOver(day, "asr", at(t.maghrib, 1), calcR, true));
@@ -1110,6 +1115,8 @@ for (const [name, lat, lng, bearing, km] of [
     }
   }
   check("palettes: every text colour is readable (WCAG AA) on every surface", failures.length === 0, failures.join(", "));
+  // The message at the bottom is in the page's colours turned round, so the accent can't be read on it.
+  check("palettes: Undo has the message's own colour", !/text-o-(?!bg\b)/.test(readFileSync("src/components/orbit/Toast.tsx", "utf8")));
   check("palettes: six, each with its own key", new Set(PALETTES.map((p) => p.key)).size === 6);
   check("palettes: existing users keep Sand", normalizeSettings({ theme: "dark" } as never).palette === "sand");
 }
@@ -1219,6 +1226,232 @@ for (const [name, lat, lng, bearing, km] of [
     if (land.length) check(`horizon: ${key} covers Maghrib's name`, land[land.length - 1].edge.every(([, height]) => height > 14), "front");
     check(`horizon: ${key} land height`, land.length ? Math.abs(Math.max(...Array.from({ length: 376 }, (_, x) => landHeightAt(land, x))) - Math.max(...land.map((l) => l.top))) < 1.5 : landHeightAt(land, 100) === 0);
   }
+}
+
+// The times on a phone's sky: no name or time runs into another, off the screen or onto unreadable ground.
+{
+  const width = 375;
+  const horizon = 420;
+  const places: Array<[string, number, number]> = [["Amsterdam", 52.37, 4.9], ["Makkah", 21.42, 39.83], ["Cape Town", -33.92, 18.42], ["Oslo", 59.91, 10.75], ["Singapore", 1.35, 103.82], ["Reykjavik", 64.15, -21.94]];
+  const overlaps = new Set<string>();
+  const outside = new Set<string>();
+  let ink = 21;
+  for (const [name, latitude, longitude] of places) {
+    for (const madhab of ["shafi", "hanafi"] as const) {
+      const calc = createPrayerCalculator(latitude, longitude, "mwl", madhab);
+      for (let month = 0; month < 12; month += 1) {
+        const date = new Date(2026, month, 21, 12);
+        const times = calc(date);
+        const curve = getDayCurve(times.dhuhr, times, { width, horizon, up: 142, down: 36 });
+        if (!curve) continue;
+        const dots = Object.fromEntries(FARD.map((key) => [key, { x: curve.x(times[key].getTime()), y: curve.y(times[key].getTime()) }])) as Record<FardKey, { x: number; y: number }>;
+        // [text size, letters in a time]: standard and largest text, "16:30" and "10:30 PM".
+        for (const [size, letters] of [[13, 5], [16.25, 5], [13, 8], [16.25, 8]]) {
+          for (const hasLand of [false, true]) {
+            const boxes = FARD.map((key) => {
+              const place = stackedPlace(key, dots, horizon, hasLand);
+              const [title, time] = [key.length * size * 0.56, letters * size * 0.56];
+              const wide = place.oneLine ? title + time + size * 0.5 : Math.max(title, time);
+              const x = curve.x(times[key].getTime()) + place.dx;
+              const first = curve.y(times[key].getTime()) + place.dy - place.lift * LABEL_LINE * size;
+              const left = place.anchor === "start" ? x : place.anchor === "end" ? x - wide : x - wide / 2;
+              return { key, left, right: left + wide, top: first - size * 0.75, bottom: first + (place.oneLine ? 0 : LABEL_LINE * size) };
+            });
+            for (const box of boxes) {
+              const id = `${name} ${month + 1} ${box.key} ${size}/${letters}${hasLand ? " land" : ""}`;
+              if (box.left < 0 || box.right > width || box.bottom > horizon + 82) outside.add(id);
+              for (const other of boxes) if (other.key > box.key && box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom) overlaps.add(`${id}+${other.key}`);
+            }
+          }
+        }
+        for (let minute = 0; minute < 1440; minute += 15) {
+          const { colors } = skyAt(new Date(times.dhuhr.getTime() + (minute - 720) * 60000), times);
+          for (const key of ["dhuhr", "asr", "maghrib"] as const) {
+            const y = curve.y(times[key].getTime()) + stackedPlace(key, dots, horizon, false).dy;
+            const behind = [y - 4, y - 20].map((at) => skyColorAt(colors, at / horizon));
+            ink = Math.min(ink, ...behind.map((color) => contrastRatio(inkOn(...behind), color)));
+          }
+        }
+      }
+    }
+  }
+  check("sky times: none covers another", overlaps.size === 0, `${overlaps.size}: ${[...overlaps].slice(0, 6).join(", ")}`);
+  check("sky times: all on the screen", outside.size === 0, `${outside.size}: ${[...outside].slice(0, 6).join(", ")}`);
+  check("sky times: readable on every sky", ink >= 4, ink.toFixed(2));
+}
+
+// ---------- Settings search: every setting is found, the way people type it ----------
+{
+  const { searchSettings, SETTINGS_GROUPS, plainLetters } = await import("../src/lib/orbit/settingsSearch");
+  const same = (text: string) => text;
+  const arabic = (text: string) => (AR as Record<string, string>)[text] ?? text;
+  const find = (query: string, translate = same, android = true) => searchSettings(query, translate, android).map((match) => match.entry.name);
+  const labels = ["SettingsView", "ExtraSettings", "LocationSettings"].flatMap((file) => {
+    const source = readFileSync(`src/components/orbit/${file}.tsx`, "utf8");
+    return [...source.matchAll(/(?:<Row\s+label=\{|<Disclosure\s+title=\{|<SectionLabel>\{)t\("([^"]+)"\)/g)].map((match) => match[1]);
+  });
+  // Shown only when something is damaged; a notice on Today leads there.
+  const lost = [...new Set(labels)].filter((label) => label !== "Damaged records" && find(plainLetters(label)).length === 0);
+  check("search: every setting on the screens is found", labels.length > 40 && lost.length === 0, `${labels.length} labels, lost: ${lost.join(", ")}`);
+  const typed = ["quiet", "simple", "elevation", "countdown", "fast", "insight", "tips", "sound", "vibrat", "jumuah", "jamaah", "adhkar", "Jamāʿah", "dark", "12 hour", "wallpaper", "backup", "iqamah", "quiet hours", "QUIET"];
+  check("search: words people type", typed.every((word) => find(word).length > 0), typed.filter((word) => find(word).length === 0).join(", "));
+  check("search: Arabic with and without hamza and vowel signs", ["الأذكار", "الاذكار", "اللغة", "اللغه", "رمضان"].every((word) => find(word, arabic).length > 0), ["الأذكار", "الاذكار", "اللغة", "اللغه", "رمضان"].filter((word) => !find(word, arabic).length).join(", "));
+  check("search: the name comes before a related word", find("simple")[0] === "Simple mode" && find("sound")[0] === "Sound");
+  check("search: nonsense and blanks find nothing", find("xyzzy").length === 0 && find("  ").length === 0 && find("ʿ").length === 0);
+  check("search: what a phone doesn't have isn't offered", !find("widget", same, false).length && find("widget").length === 1);
+  const untranslated = SETTINGS_GROUPS.flatMap((group) => [group.title, ...group.entries.map((entry) => entry.name)]).filter((name) => !(name in AR));
+  check("search: every result has Arabic", untranslated.length === 0, untranslated.join(", "));
+}
+
+// ---------- Only a rounded position leaves the phone ----------
+{
+  const { reverseGeocode } = await import("../src/lib/orbit/location");
+  const { fetch: realFetch, window: realWindow } = globalThis as { fetch: typeof fetch; window: unknown };
+  let asked = "";
+  Object.assign(globalThis, {
+    window: globalThis,
+    fetch: async (url: string) => {
+      asked = String(url);
+      return new Response(JSON.stringify({ address: { city: "Amsterdam" } }));
+    },
+  });
+  const name = await reverseGeocode(52.373456, 4.894567);
+  Object.assign(globalThis, { fetch: realFetch, window: realWindow });
+  const sent = new URL(asked).searchParams;
+  check("location: the place name is asked with a rounded position", name === "Amsterdam" && sent.get("lat") === "52.37" && sent.get("lon") === "4.89", asked);
+}
+
+// ---------- Undo for places and timetables ----------
+{
+  const { withPlace } = await import("../src/hooks/orbit/usePrayedPlaces");
+  const { madeHere, settingsHere } = await import("../src/lib/orbit/localTuning");
+  const { mergeSettings } = await import("../src/lib/orbit/settings");
+  const place = (label: string, latitude: number, firstAt: string, lastAt: string, prayers: number) => ({ label, latitude, longitude: 4.9, qibla: 125, distanceKm: 4000, firstAt, lastAt, prayers });
+  const utrecht = place("Utrecht", 52.09, "2026-01-01", "2026-12-01", 7);
+  const paris = place("Paris", 48.85, "2026-02-01", "2026-12-10", 3);
+  check("undo: a prayed place comes back where it was", JSON.stringify(withPlace([paris], utrecht)) === JSON.stringify([paris, utrecht]));
+  const again = withPlace([place("Utrecht", 52.1, "2026-12-24", "2026-12-24", 1), paris], utrecht);
+  check("undo: a prayer marked there meanwhile isn't lost or doubled", again.length === 2 && again[0].prayers === 8 && again[0].firstAt === "2026-01-01" && again[0].lastAt === "2026-12-24");
+
+  const [amsterdam, london] = [{ label: "Amsterdam", latitude: 52.37, longitude: 4.9, timeZone: "Europe/Amsterdam" }, { label: "London", latitude: 51.5, longitude: -0.12, timeZone: "Europe/London" }];
+  const timetable = { name: "Mosque", enabled: true, rows: { "2026-12-24": { fajr: "06:40" } } };
+  const withTable = normalizeSettings({ timetable, madeFor: { timetable: amsterdam } } as never);
+  const removed = mergeSettings(withTable, madeHere(withTable, { timetable: null }, amsterdam));
+  const before = { timetable: withTable.timetable, madeFor: { timetable: withTable.madeFor.timetable } };
+  // Undone from London: the timetable still belongs to Amsterdam.
+  const undone = mergeSettings(removed, madeHere(removed, before, london));
+  check("undo: a removed timetable comes back, with its mosque", removed.timetable === null && settingsHere(undone, amsterdam).timetable?.name === "Mosque" && settingsHere(undone, london).timetable === null);
+}
+
+// ---------- Backups: undoing a restore, and the reminder ----------
+{
+  const { addCopy, daysToBackUp, NO_BACKUP, prayersNotIn } = await import("../src/lib/orbit/backupRules");
+  check("restore: says what the backup doesn't have", prayersNotIn({ "2026-12-1": ["fajr", "asr"], "2026-12-2": ["isha"] }, { "2026-12-1": ["fajr"] }) === 2 && prayersNotIn({ "2026-12-1": ["fajr"] }, undefined) === 1 && prayersNotIn(null, {}) === 0);
+  const copy = (id: string, tracker: string) => ({ id, at: "2026-12-24T12:00:00.000Z", kind: "restore" as const, prayers: 0, data: { "orbit:tracker": tracker, "orbit:qada": null } });
+  const three = [copy("4", "d"), copy("3", "c"), copy("2", "b"), copy("1", "a")].reduceRight((list, item) => addCopy(list, item), [] as ReturnType<typeof addCopy>);
+  check("restore: keeps the last three", three.map((item) => item.id).join() === "4,3,2");
+  check("restore: the same state twice is one copy", addCopy(three, copy("5", "b")).map((item) => item.id).join() === "5,4,3");
+
+  // The whole way through storage: wrong file, undo, and undo of the undo.
+  const { restoreBackup, putBackCopy } = await import("../src/services/backup");
+  const store = new Map<string, string>();
+  let full = "";
+  let reloads = 0;
+  let room = Infinity;
+  const localStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      const used = [...store].reduce((sum, [other, text]) => sum + (other === key || other.endsWith("orbit:errors") ? 0 : text.length), 0);
+      if (used + value.length > room) throw new Error("full");
+      if (full && key.endsWith(full)) throw new Error("full");
+      store.set(key, value);
+    },
+    removeItem: (key: string) => void store.delete(key),
+  };
+  const { window: realWindow } = globalThis as { window: unknown };
+  Object.assign(globalThis, { window: { localStorage, location: { reload: () => (reloads += 1) } } });
+  const at = (key: string) => store.get(`CapacitorStorage.${key}`) ?? null;
+  const put = (key: string, value: unknown) => store.set(`CapacitorStorage.${key}`, JSON.stringify(value));
+  type Copies = ReturnType<typeof addCopy>;
+  const copies = () => JSON.parse(at("orbit:before-restore") ?? "[]") as Copies;
+  put("orbit:tracker", { "2026-12-23": ["fajr", "dhuhr"] });
+  put("orbit:pauses", [{ from: { day: "2026-12-1", prayer: "fajr" }, until: null }]);
+  put("orbit:settings", { onboarded: true, language: "ar" });
+  store.set("CapacitorStorage.orbit:qada", '{"cut');
+  const mine = ["orbit:tracker", "orbit:pauses", "orbit:settings", "orbit:qada"].map(at).join("|");
+  const old = parseBackup(JSON.stringify({ app: "orbit", version: 1, createdAt: "2026-06-01T10:00:00.000Z", data: { "orbit:tracker": { "2026-5-31": ["isha"] } } }));
+
+  await restoreBackup(old);
+  check("restore: the backup takes the place of the records", at("orbit:tracker") === '{"2026-5-31":["isha"]}' && at("orbit:pauses") === null && at("orbit:qada") === null && reloads === 1);
+  check("restore: without settings in it, the settings stay", at("orbit:settings")?.includes('"ar"') === true);
+  check("restore: the last backup is the one restored", JSON.parse(at("orbit:last-backup")!).at === "2026-06-01T10:00:00.000Z");
+  check("restore: what was here is kept", copies().length === 1 && copies()[0].prayers === 2 && !copies()[0].seen);
+
+  // A prayer marked before noticing it was the wrong file isn't lost by going back.
+  put("orbit:tracker", { "2026-5-31": ["isha"], "2026-12-24": ["fajr"] });
+  await putBackCopy(copies()[0]);
+  check("undo restore: everything as it was, also what couldn't be read", ["orbit:tracker", "orbit:pauses", "orbit:settings", "orbit:qada"].map(at).join("|") === mine && at("orbit:last-backup") === null);
+  check("undo restore: can itself be undone", copies().length === 1 && copies()[0].kind === "undo" && copies()[0].data["orbit:tracker"]?.includes("2026-12-24") === true);
+
+  // Storage full halfway: back to how it was.
+  const failed = async (task: Promise<void>) => task.then(() => false, () => true);
+  const records = () => JSON.stringify([...store].filter(([key]) => !key.endsWith("orbit:errors")).sort());
+  const before = records();
+  full = "orbit:last-backup";
+  check("restore: stopped halfway, nothing has changed", (await failed(restoreBackup(old))) && records() === before);
+  full = "orbit:before-restore";
+  check("restore: no copy, no restore", (await failed(restoreBackup(old))) && ["orbit:tracker", "orbit:pauses", "orbit:settings", "orbit:qada"].map(at).join("|") === mine);
+  full = "";
+  // Room for the copy, but not for the records of a much larger backup besides it.
+  const large = { ...old, data: { ...old.data, "orbit:places": { places: [], counted: Array.from({ length: 500 }, (_, index) => `2026-1-1:${index}`) } } };
+  room = JSON.parse(before).reduce((sum: number, [, text]: string[]) => sum + text.length, 0) + 1200;
+  check("restore: storage full, nothing has changed", (await failed(restoreBackup(large))) && records() === before);
+  room = Infinity;
+  store.clear();
+  put("orbit:settings", { onboarded: false });
+  await restoreBackup(old);
+  check("restore: a new phone has nothing to go back to", copies().length === 0 && at("orbit:tracker") !== null);
+  Object.assign(globalThis, { window: realWindow });
+
+  const now = new Date(2026, 11, 24, 12);
+  const daysAgo = (n: number) => shiftDay(now, -n);
+  const log = (from: number, to: number) => Object.fromEntries(Array.from({ length: from - to }, (_, index) => [dayKey(daysAgo(from - index)), ["fajr"]]));
+  const made = (n: number, later: number | null = null) => ({ at: daysAgo(n).toISOString(), later: later === null ? null : daysAgo(later).toISOString() });
+  check("backup reminder: not in the first weeks", daysToBackUp(log(40, 0), NO_BACKUP, now) === 0);
+  check("backup reminder: after two months of prayers", daysToBackUp(log(61, 0), NO_BACKUP, now) === 61);
+  check("backup reminder: not for a few marks long ago", daysToBackUp(log(300, 290), NO_BACKUP, now) === 0);
+  check("backup reminder: counts from the last backup", daysToBackUp(log(400, 0), made(20), now) === 0 && daysToBackUp(log(400, 0), made(70), now) === 69);
+  check("backup reminder: Not now lasts half a year", daysToBackUp(log(400, 0), { at: null, later: daysAgo(100).toISOString() }, now) === 0 && daysToBackUp(log(400, 0), { at: null, later: daysAgo(181).toISOString() }, now) === 400);
+  check("backup reminder: empty days and a broken date don't count", daysToBackUp({ ...Object.fromEntries(Object.keys(log(90, 0)).map((key) => [key, []])) }, NO_BACKUP, now) === 0 && daysToBackUp(log(61, 0), { at: "?", later: null }, now) === 61);
+}
+
+// ---------- "Remind in 10 min" on an early alert ----------
+{
+  const { planAlerts, snoozedTitle } = await import("../src/lib/orbit/alertPlan");
+  const start = new Date(2026, 11, 24, 14, 15);
+  const at = (minutes: number) => new Date(start.getTime() + minutes * 60000);
+  check("snooze: counts again from when it comes back", snoozedTitle("Asr in 15 min", "Asr", 15, start, at(-5)) === "Asr in 5 min");
+  check("snooze: once it has begun, says so", snoozedTitle("Asr in 5 min", "Asr", 5, start, at(5)) === "It's time for Asr" && snoozedTitle("Asr in 10 min", "Asr", 10, start, at(0)) === "It's time for Asr");
+  check("snooze: other alerts keep their title", snoozedTitle("Asr isn't marked yet", "Asr", undefined, start, at(90)) === "Asr isn't marked yet");
+  const calc = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS);
+  const day = new Date(2026, 11, 24, 12);
+  const plan = (minutesBefore: number) => planAlerts({ calc, today: day, now: new Date(2026, 11, 24, 1), settings: { ...DEFAULT_SETTINGS.notifications, enabled: true, minutesBefore }, timeZone: "Europe/Amsterdam", hour12: false, locationLabel: "Amsterdam" }, 0, 1).filter((alert) => alert.kind === "prayer");
+  check("snooze: an early alert knows how early it is", plan(15).length === 5 && plan(15).every((alert) => alert.extra?.lead === 15) && plan(0).every((alert) => alert.extra?.lead === undefined));
+}
+
+// ---------- Buttons are easy to hit ----------
+{
+  const small: string[] = [];
+  for (const file of readdirSync("src/components/orbit").filter((name) => name.endsWith(".tsx"))) {
+    const source = readFileSync(`src/components/orbit/${file}`, "utf8");
+    for (const match of source.matchAll(/<button\b[\s\S]*?<\/button>/g)) {
+      // The button's own classes: up to the end of its opening tag.
+      const own = match[0].slice(0, match[0].search(/\n\s*>|[^=]>(?=[\n{<])/) + 1 || undefined);
+      if (/["\s](?:min-)?h-(?:5|6|7|8|9|10)["\s]/.test(own) && !own.includes("orbit-touch")) small.push(`${file}: ${own.match(/["\s]((?:min-)?h-\d+)["\s]/)?.[1]}`);
+    }
+  }
+  // A cell of the twelve-week overview: twelve of them side by side, and the day can be opened elsewhere.
+  check("touch: buttons lower than 44 px answer around themselves", small.filter((item) => item !== "PrayersView.tsx: h-7").length === 0, small.join(", "));
 }
 
 // ---------- Looking around: the Qibla screen's view ----------

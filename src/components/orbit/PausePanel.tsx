@@ -9,7 +9,7 @@ import { formatDay } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
-const BUTTON = cn("min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium transition active:scale-95", FOCUS);
+const BUTTON = cn("orbit-touch min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium transition active:scale-95", FOCUS);
 const QUIET = cn(BUTTON, "bg-o-surface-2 text-o-text");
 /** How far back a pause can be entered, and how long a finished one is offered to correct. */
 const DAYS_BACK = 30;
@@ -154,13 +154,13 @@ export function PausePanel({ tracker, current }: { tracker: TrackerActions; /** 
             {t("Last one: {from} to {until}", { from: pointName(recent.from), until: pointName(recent.until) })}
           </span>
           <span className="flex gap-4">
-            <button type="button" onClick={() => edit(recent)} className={cn("min-h-10 rounded-lg font-medium text-o-accent", FOCUS)}>
+            <button type="button" onClick={() => edit(recent)} className={cn("orbit-touch min-h-10 rounded-lg font-medium text-o-accent", FOCUS)}>
               {t("Change")}
             </button>
             <button
               type="button"
               onClick={() => savePauses(others(recent), t("Pause removed"))}
-              className={cn("min-h-10 rounded-lg font-medium text-o-accent", FOCUS)}
+              className={cn("orbit-touch min-h-10 rounded-lg font-medium text-o-accent", FOCUS)}
             >
               {t("Remove")}
             </button>

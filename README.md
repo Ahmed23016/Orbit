@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.6.0-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.7.0-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -31,13 +31,14 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
   adjustments and an elevation setting. A mosque's timetable can be imported as a CSV file and is
   then used instead of the calculation for the days it covers. The timetable, jamāʿah times and
   adjustments only count near the place they were set for (within 50 km).
-- The Today screen shows the next prayer, a countdown, when the current prayer's time ends, and the
+- The Today screen shows the times of the day on the sun's path, the next prayer, a countdown, when the current prayer's time ends, and the
   Hijri date (which changes at Maghrib).
 - Below that is one suggestion that fits the moment: morning or evening adhkār, the Friday sunnahs, a
   sunnah fast the evening before, and in Ramadan the time until iftar or the end of suhoor. It goes
   away when it is done, or for the day with the cross.
 - Alerts can be set per prayer, with their own lead time, plus an optional alert before the mosque's
-  jamāʿah and quiet hours. Each alert has "Prayed ✓" and "Remind in 10 min" buttons. Alerts are
+  jamāʿah and quiet hours. Each alert has "Prayed ✓" (which counts from the start of the prayer's
+  time) and "Remind in 10 min" buttons. Alerts are
   scheduled weeks ahead so they continue when the app is not opened. An optional reminder comes before
   a prayer's time ends if it isn't marked yet, and a marked prayer no longer rings. Quiet hours count
   for every reminder except suhoor; those that can move come just before or after.
@@ -92,14 +93,14 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 - Five horizon styles (clear sky, sea, dunes, mountains and plain) for the view at the top of the screen.
 - Six colour palettes, each with a light and dark version.
 - Separate layouts for phones and for wide screens.
-- Simple mode, which hides the extra tools and statistics.
+- Simple mode, which shows Today as a plain list of the times and hides the extra tools and statistics.
 - Three text sizes and support for reduced motion.
 - On Android: home-screen widgets (next prayer, sky, ring and Hijri date) and a live wallpaper with an
   adjustable darkness. Both use the selected palette.
 
 ## Using the app
 
-**First launch.** Choose the language, colours and whether to start in simple mode. Then allow
+**First launch.** Choose the language and whether to start in simple mode. Then allow
 location access or pick a city; Orbit suggests the calculation method used in that region. A backup from
 another phone can be restored on the first screen. Alerts can
 be switched on at the end or later in Settings.
@@ -121,7 +122,9 @@ be switched on at the end or later in Settings.
 - Colour palette: Settings → Appearance & language → Colours.
 - Alerts, jamāʿah alerts and quiet hours: Settings → Alerts & tracker.
 - Backup and restore: Settings → Backup & about. The backup is a single file containing the settings,
-  tracker, qaḍāʾ and other saved data.
+  tracker, qaḍāʾ and other saved data. The page shows when the last one was made; after two months of
+  records without one, Today mentions it once (and again after half a year at the earliest). Restoring
+  replaces what is on the device and first keeps a copy of it, so it can be undone.
 - On Android 12 and later, allow "Alarms & reminders" so alerts arrive on time.
 
 ## Data and privacy
@@ -131,7 +134,8 @@ analytics. Prayer times, time zones and the city list work offline.
 
 The app contacts outside services only in these cases:
 
-- City search and the place name for "Use my location": OpenStreetMap Nominatim.
+- City search and the place name for "Use my location": OpenStreetMap Nominatim. For the name, only a
+  position rounded to about 1 km is sent.
 - Mosques nearby, when Search is pressed: OpenStreetMap Overpass.
 - The optional "Look up" card: cloud cover from Open-Meteo, using a location rounded to about 10 km.
 

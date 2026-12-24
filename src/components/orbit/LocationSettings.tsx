@@ -5,6 +5,7 @@ import { CitySearch } from "@/components/orbit/CitySearch";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { inputClass } from "@/components/orbit/fields";
 import { Disclosure, Panel, Row, Switch } from "@/components/orbit/primitives";
+import { showToast } from "@/components/orbit/Toast";
 import { t } from "@/lib/i18n";
 import { locationPresets } from "@/lib/orbit/constants";
 import { resolveTimeZone } from "@/lib/orbit/location";
@@ -127,36 +128,38 @@ function SavedPlaces({
           {t("Saved places")}
         </span>
         {places.length > 0 ? (
-          <button type="button" onClick={() => setEditing(!editing)} className="text-xs font-medium text-o-accent">
+          <button type="button" onClick={() => setEditing(!editing)} className="orbit-touch text-xs font-medium text-o-accent">
             {editing ? t("Done") : t("Edit")}
           </button>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-x-2 gap-y-3">
         {places.map((place) => {
           const active = samePlace(place.location, location);
           return (
             <span key={place.name} className="flex items-center">
               <button
                 type="button"
-                onClick={() => (editing ? undefined : onCoordsChange(place.location))}
+                onClick={() => {
+                  if (!editing) return onCoordsChange(place.location);
+                  onUpdate({ savedPlaces: places.filter((item) => item.name !== place.name) });
+                  showToast({
+                    text: t("{place} removed", { place: t(place.name) }),
+                    actionLabel: t("Undo"),
+                    onAction: () => onUpdate({ savedPlaces: places }),
+                  });
+                }}
+                aria-label={editing ? t("Remove {place}", { place: t(place.name) }) : undefined}
                 className={cn(
-                  "flex h-8 max-w-[11rem] items-center gap-1.5 rounded-full px-3 text-xs font-medium transition",
+                  "orbit-touch flex h-8 max-w-[11rem] items-center gap-1.5 rounded-full px-3 text-xs font-medium transition",
                   active ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-text"
                 )}
-                aria-pressed={active}
+                aria-pressed={editing ? undefined : active}
               >
                 <span className="truncate">{t(place.name)}</span>
                 {editing ? (
-                  <X
-                    className="h-3.5 w-3.5 shrink-0"
-                    aria-label={t("Remove {place}", { place: t(place.name) })}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onUpdate({ savedPlaces: places.filter((item) => item.name !== place.name) });
-                    }}
-                  />
+                  <X className="h-3.5 w-3.5 shrink-0" />
                 ) : null}
               </button>
             </span>
@@ -167,7 +170,7 @@ function SavedPlaces({
           <button
             type="button"
             onClick={() => setNaming(true)}
-            className="flex h-8 items-center gap-1 rounded-full border border-dashed border-o-line px-3 text-xs font-medium text-o-muted"
+            className="orbit-touch flex h-8 items-center gap-1 rounded-full border border-dashed border-o-line px-3 text-xs font-medium text-o-muted"
           >
             <Plus className="h-3.5 w-3.5" />
             {t("Save this place")}
@@ -183,13 +186,13 @@ function SavedPlaces({
 
       {naming ? (
         <div className="grid gap-2">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-2 gap-y-3">
             {PLACE_NAMES.filter((option) => !taken.has(option)).map((option) => (
               <button
                 key={option}
                 type="button"
                 onClick={() => save(option)}
-                className="h-8 rounded-full bg-o-accent-soft px-3 text-xs font-medium text-o-accent"
+                className="orbit-touch h-8 rounded-full bg-o-accent-soft px-3 text-xs font-medium text-o-accent"
               >
                 {t(option)}
               </button>
@@ -208,12 +211,12 @@ function SavedPlaces({
               placeholder={t("Or type a name")}
               aria-label={t("Place name")}
               maxLength={24}
-              className={cn(inputClass, "h-9")}
+              className={cn(inputClass, "h-11")}
             />
-            <button type="submit" className="h-9 shrink-0 rounded-xl bg-o-accent px-3 text-sm font-medium text-o-on-accent">
+            <button type="submit" className="orbit-touch h-9 shrink-0 rounded-xl bg-o-accent px-3 text-sm font-medium text-o-on-accent">
               {t("Save")}
             </button>
-            <button type="button" onClick={() => setNaming(false)} className="h-9 shrink-0 px-2 text-sm text-o-muted">
+            <button type="button" onClick={() => setNaming(false)} className="orbit-touch h-9 shrink-0 px-2 text-sm text-o-muted">
               {t("Cancel")}
             </button>
           </form>
@@ -278,7 +281,7 @@ export function LocationSettings({
               type="button"
               onClick={onLocateMe}
               disabled={isLocating}
-              className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-o-accent px-3.5 text-sm font-medium text-o-on-accent transition active:scale-[0.98] disabled:opacity-70"
+              className="orbit-touch flex h-10 shrink-0 items-center gap-2 rounded-xl bg-o-accent px-3.5 text-sm font-medium text-o-on-accent transition active:scale-[0.98] disabled:opacity-70"
             >
               {isLocating ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -296,13 +299,13 @@ export function LocationSettings({
             <CitySearch onPick={onCoordsChange}>
               <div className="grid gap-2.5">
                 {recents.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-x-2 gap-y-3">
                     {recents.map((recent) => (
                       <button
                         key={`${recent.label}-${recent.latitude}`}
                         type="button"
                         onClick={() => onCoordsChange(recent)}
-                        className="flex h-8 max-w-full items-center gap-1.5 rounded-full border border-o-line px-3 text-xs font-medium text-o-text transition hover:bg-o-surface-2"
+                        className="orbit-touch flex h-8 max-w-full items-center gap-1.5 rounded-full border border-o-line px-3 text-xs font-medium text-o-text transition hover:bg-o-surface-2"
                       >
                         <History className="h-3 w-3 shrink-0 text-o-faint" />
                         <span className="truncate">{recent.label}</span>
@@ -310,14 +313,14 @@ export function LocationSettings({
                     ))}
                   </div>
                 ) : null}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-x-2 gap-y-3">
                 {presets.map(([key, preset]) => (
                   <button
                     key={key}
                     type="button"
                     onClick={() => onPresetChange(key)}
                     className={cn(
-                      "h-8 rounded-full px-3 text-xs font-medium transition",
+                      "orbit-touch h-8 rounded-full px-3 text-xs font-medium transition",
                       settings.selectedLocation === key
                         ? "bg-o-text text-o-bg"
                         : "bg-o-surface-2 text-o-muted hover:text-o-text"

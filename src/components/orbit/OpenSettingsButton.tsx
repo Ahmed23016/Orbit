@@ -13,7 +13,7 @@ export function OpenSettingsButton({ screen = "app", className }: { screen?: Set
       type="button"
       onClick={() => openAppSettings(screen)}
       className={cn(
-        "inline-flex h-10 items-center justify-self-start rounded-[0.625rem] bg-o-accent-soft px-3.5 text-sm font-medium text-o-accent outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95",
+        "orbit-touch inline-flex h-10 items-center justify-self-start rounded-[0.625rem] bg-o-accent-soft px-3.5 text-sm font-medium text-o-accent outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95",
         className
       )}
     >

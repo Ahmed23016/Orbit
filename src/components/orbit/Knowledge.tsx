@@ -3,6 +3,7 @@ import { Bookmark, BookOpenText, Check, ChevronRight, Copy, Search, Share2, X } 
 
 import { Disclosure, Panel, SectionLabel } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
+import { useModal } from "@/hooks/orbit/useModal";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor, type Dua } from "@/lib/orbit/knowledge";
 import { guideFor } from "@/lib/orbit/prayerGuide";
@@ -50,20 +51,11 @@ export function PrayerSheet({
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
 
   const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    // Move focus into the sheet for keyboard and screen-reader users; give it back on close.
-    const opener = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
-    return () => {
-      document.body.style.overflow = previous;
-      opener?.focus?.();
-    };
-  }, []);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModal(dialogRef, closeRef);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={prayerLabel(prayer, day)}>
+    <div ref={dialogRef} className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={prayerLabel(prayer, day)}>
       <button type="button" aria-label={t("Close")} onClick={onClose} className="orbit-fade absolute inset-0 bg-black/50" />
       <div
         className="orbit-sheet relative max-h-[86vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-o-line bg-o-bg px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] shadow-2xl"
@@ -99,7 +91,7 @@ export function PrayerSheet({
             type="button"
             onClick={onClose}
             aria-label={t("Close")}
-            className="grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted"
+            className="orbit-touch grid h-9 w-9 place-items-center rounded-full bg-o-surface-2 text-o-muted"
           >
             <X className="h-4 w-4" />
           </button>
@@ -200,7 +192,7 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
 const stripMarks = (text: string) => text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "");
 
 const DUA_BUTTON =
-  "flex min-h-10 items-center gap-1.5 rounded-[0.625rem] bg-o-surface-2 px-3 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
+  "orbit-touch flex min-h-10 items-center gap-1.5 rounded-[0.625rem] bg-o-surface-2 px-3 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
 
 function DuaRow({
   dua,
@@ -421,7 +413,7 @@ export function NamesList({ today }: { today: Date }) {
                     type="button"
                     onClick={() => toggleLearned(index)}
                     className={cn(
-                      "h-10 justify-self-start rounded-xl px-3.5 text-[0.9375rem] font-medium transition active:scale-95",
+                      "orbit-touch h-10 justify-self-start rounded-xl px-3.5 text-[0.9375rem] font-medium transition active:scale-95",
                       isLearned ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-muted"
                     )}
                   >

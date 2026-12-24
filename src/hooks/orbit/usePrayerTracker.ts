@@ -111,5 +111,5 @@ export function usePrayerTracker() {
   );
 
   /** Nothing may be written before the stored log is in, or loading would overwrite it. */
-  return { isLoaded: isLoaded && detailLoaded, getDone, getDay, setDay, getQuality, setQuality, getSunnah, toggleSunnah };
+  return { isLoaded: isLoaded && detailLoaded, log, getDone, getDay, setDay, getQuality, setQuality, getSunnah, toggleSunnah };
 }

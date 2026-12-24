@@ -137,7 +137,7 @@ export function CitySearch({ onPick, children }: { onPick: (location: LocationPr
           type="button"
           aria-label={t("Clear search")}
           onClick={() => setQuery("")}
-          className="absolute top-1/2 end-2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-o-faint"
+          className="orbit-touch absolute top-1/2 end-2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-o-faint"
         >
           <X className="h-4 w-4" />
         </button>

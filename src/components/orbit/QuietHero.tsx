@@ -92,7 +92,7 @@ export function QuietHero({
               onClick={back.onClick}
               className="-ms-2 flex min-h-11 items-center gap-1 rounded-lg pe-3 outline-none focus-visible:ring-2 focus-visible:ring-current active:opacity-70 lg:hidden"
             >
-              <ChevronLeft className="h-5 w-5 rtl:rotate-180" />
+              <ChevronLeft className="h-5 w-5" />
               {back.label}
             </button>
           ) : null}
