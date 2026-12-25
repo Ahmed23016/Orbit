@@ -72,6 +72,9 @@ For anything visible also check: a small phone (335 px) and a computer, light an
   (`src/lib/orbit/localTuning.ts`). Outside Settings use the per-place settings (`local` in `App.tsx`).
 - What rings when is decided in `src/lib/orbit/alertPlan.ts` (pure, tested);
   `src/services/prayerNotifications.ts` only hands it to the phone. A website can only alert while open.
+- Today (`docs/HORIZON-2.8.md`): above the horizon what is coming, below it what is now. The action and the five times
+  never move or give way; the sky does. The rules are in `src/lib/orbit/todayState.ts` (pure, tested). A tap on a point
+  of the path never records.
 - Notices on Today use `Notice` in `TodayNotices.tsx`; only the first one shows.
 - Every change someone can make by accident gets Undo.
 - A button lower than 44 px gets the class `orbit-touch` (same look, larger area to hit); a field gets
@@ -98,7 +101,7 @@ the user, with the version at the end, like the existing ones.
 - End with a report in `docs/NIGHT-REPORT.md`: what changed for the user, what was checked and how, what
   could not be checked, questions, and the branch name.
 
-## Still open (as of 2.7.1)
+## Still open (as of 2.8.0)
 
 What to build next and why is in `docs/BACKLOG.md`. How religious texts are checked is in
 `docs/RELIGIOUS-CONTENT.md`; every new source needs a number there and a named grading in `gradings.ts`.

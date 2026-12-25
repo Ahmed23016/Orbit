@@ -5,7 +5,7 @@ import type { TrackerActions } from "@/components/orbit/PrayersView";
 import { showToast } from "@/components/orbit/Toast";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { t, tn } from "@/lib/i18n";
-import { addMissedPrayers, EMPTY_QADA, unmarkedPrayers, type MissedSlot, type QadaStore } from "@/lib/orbit/qada";
+import { addMissedPrayers, EMPTY_QADA, openPrayers, type MissedSlot, type QadaStore } from "@/lib/orbit/qada";
 import { dayKey, FARD_KEYS, isSameDay, prayerLabel, shiftDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import { formatDay } from "@/lib/orbit/time";
 import type { PrayerQuality } from "@/lib/orbit/trackerStats";
@@ -46,12 +46,7 @@ export function CheckIn({
   const [answered, setAnswered] = useState<MissedSlot[]>([]);
   const [unfolded, setUnfolded] = useState(false);
 
-  const open = unmarkedPrayers(tracker.getDone, prayerDay, now, calc, qada.fromTracker, 2, {
-    getPaused: tracker.getPaused,
-    combining: tracker.combining,
-  }).filter(
-    (slot) => !tracker.saidNo(slot.day, slot.prayer)
-  );
+  const open = openPrayers(tracker, prayerDay, now, calc, qada);
   const keys = new Set(answered.map((slot) => slot.key));
   const slots = [...open.filter((slot) => !keys.has(slot.key)), ...answered].sort(
     (a, b) => a.day.getTime() - b.day.getTime() || FARD_KEYS.indexOf(a.prayer) - FARD_KEYS.indexOf(b.prayer)
@@ -159,7 +154,7 @@ export function CheckIn({
 
   const title = "text-[0.9375rem] text-o-muted";
   return (
-    <section aria-label={t("Not marked yet")} className="orbit-fade grid gap-3 border-y border-o-line py-3">
+    <section id="today-unmarked" tabIndex={-1} aria-label={t("Not marked yet")} className="scroll-mt-4 outline-none orbit-fade grid gap-3 border-y border-o-line py-3">
       {earlier.length > 0 ? (
         <div>
           <h3 className={title}>

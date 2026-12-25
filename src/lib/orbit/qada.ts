@@ -68,6 +68,22 @@ export function unmarkedPrayers(
   return out;
 }
 
+/** Today's and yesterday's prayers that still wait for an answer. */
+export function openPrayers(
+  tracker: {
+    getDone: (day: Date) => FardKey[];
+    getPaused: (day: Date) => FardKey[];
+    saidNo: (day: Date, prayer: FardKey) => boolean;
+    combining: boolean;
+  },
+  prayerDay: Date,
+  now: Date,
+  calc: PrayerCalculator,
+  qada: QadaStore,
+): MissedSlot[] {
+  return unmarkedPrayers(tracker.getDone, prayerDay, now, calc, qada.fromTracker, 2, tracker).filter((slot) => !tracker.saidNo(slot.day, slot.prayer));
+}
+
 export function addMissedPrayers(store: QadaStore, slots: MissedSlot[]): QadaStore {
   const owed = { ...store.owed };
   for (const slot of slots) owed[slot.prayer] = (owed[slot.prayer] ?? 0) + 1;

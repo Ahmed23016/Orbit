@@ -1,7 +1,7 @@
 // Logic checks for Orbit's prayer, calendar and astronomy code. Run with:
 //   npm test
 import { contrastRatio } from "../src/lib/orbit/palettes";
-import { getDayCurve, getLand, landHeightAt, LABEL_LINE, stackedPlace, getLandRing, bearingX, altitudeHeight, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
+import { getDayCurve, getLand, landHeightAt, LABEL_PLACES, getLandRing, bearingX, altitudeHeight, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
 import { FARD_KEYS as FARD, createPrayerCalculator, dayKey, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
 import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "../src/lib/orbit/time";
 import { getUpcomingEvents } from "../src/lib/orbit/events";
@@ -1439,56 +1439,179 @@ for (const [name, lat, lng, bearing, km] of [
   }
 }
 
-// The times on a phone's sky: no name or time runs into another, off the screen or onto unreadable ground.
+// The names on a computer's sky (a phone has them in the row below): apart, on the screen and readable.
 {
-  const width = 375;
-  const horizon = 420;
-  const places: Array<[string, number, number]> = [["Amsterdam", 52.37, 4.9], ["Makkah", 21.42, 39.83], ["Cape Town", -33.92, 18.42], ["Oslo", 59.91, 10.75], ["Singapore", 1.35, 103.82], ["Reykjavik", 64.15, -21.94]];
+  const { skyLayout } = await import("../src/lib/orbit/todayState");
+  const names: Array<[string, number, number]> = [["Amsterdam", 52.37, 4.9], ["Makkah", 21.42, 39.83], ["Cape Town", -33.92, 18.42], ["Oslo", 59.91, 10.75], ["Singapore", 1.35, 103.82], ["Reykjavik", 64.15, -21.94]];
   const overlaps = new Set<string>();
   const outside = new Set<string>();
   let ink = 21;
-  for (const [name, latitude, longitude] of places) {
+  for (const [name, latitude, longitude] of names) {
     for (const madhab of ["shafi", "hanafi"] as const) {
       const calc = createPrayerCalculator(latitude, longitude, "mwl", madhab);
       for (let month = 0; month < 12; month += 1) {
-        const date = new Date(2026, month, 21, 12);
-        const times = calc(date);
-        const curve = getDayCurve(times.dhuhr, times, { width, horizon, up: 142, down: 36 });
-        if (!curve) continue;
-        const dots = Object.fromEntries(FARD.map((key) => [key, { x: curve.x(times[key].getTime()), y: curve.y(times[key].getTime()) }])) as Record<FardKey, { x: number; y: number }>;
-        // [text size, letters in a time]: standard and largest text, "16:30" and "10:30 PM".
-        for (const [size, letters] of [[13, 5], [16.25, 5], [13, 8], [16.25, 8]]) {
-          for (const hasLand of [false, true]) {
+        const times = calc(new Date(2026, month, 21, 12));
+        for (const [width, height] of [[1024, 520], [1440, 700]]) {
+          const { ground, up, down } = skyLayout({ height, words: 330, rem: 16, wide: true });
+          const horizon = height - ground;
+          const curve = getDayCurve(times.dhuhr, times, { width, horizon, up, down });
+          if (!curve) continue;
+          for (const size of [15, 18.75]) {
             const boxes = FARD.map((key) => {
-              const place = stackedPlace(key, dots, horizon, hasLand);
-              const [title, time] = [key.length * size * 0.56, letters * size * 0.56];
-              const wide = place.oneLine ? title + time + size * 0.5 : Math.max(title, time);
+              const place = LABEL_PLACES[key];
+              const wide = key.length * size * 0.6;
               const x = curve.x(times[key].getTime()) + place.dx;
-              const first = curve.y(times[key].getTime()) + place.dy - place.lift * LABEL_LINE * size;
+              const y = curve.y(times[key].getTime()) + place.dy;
               const left = place.anchor === "start" ? x : place.anchor === "end" ? x - wide : x - wide / 2;
-              return { key, left, right: left + wide, top: first - size * 0.75, bottom: first + (place.oneLine ? 0 : LABEL_LINE * size) };
+              return { key, left, right: left + wide, top: y - size * 0.75, bottom: y };
             });
             for (const box of boxes) {
-              const id = `${name} ${month + 1} ${box.key} ${size}/${letters}${hasLand ? " land" : ""}`;
-              if (box.left < 0 || box.right > width || box.bottom > horizon + 82) outside.add(id);
+              const id = `${name} ${month + 1} ${box.key} ${width}/${size}`;
+              if (box.left < 0 || box.right > width || box.bottom > height) outside.add(id);
               for (const other of boxes) if (other.key > box.key && box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom) overlaps.add(`${id}+${other.key}`);
             }
           }
-        }
-        for (let minute = 0; minute < 1440; minute += 15) {
-          const { colors } = skyAt(new Date(times.dhuhr.getTime() + (minute - 720) * 60000), times);
-          for (const key of ["dhuhr", "asr", "maghrib"] as const) {
-            const y = curve.y(times[key].getTime()) + stackedPlace(key, dots, horizon, false).dy;
-            const behind = [y - 4, y - 20].map((at) => skyColorAt(colors, at / horizon));
-            ink = Math.min(ink, ...behind.map((color) => contrastRatio(inkOn(...behind), color)));
+          for (let minute = 0; minute < 1440; minute += 15) {
+            const { colors } = skyAt(new Date(times.dhuhr.getTime() + (minute - 720) * 60000), times);
+            for (const key of ["dhuhr", "asr", "maghrib"] as const) {
+              const behind = skyColorAt(colors, (curve.y(times[key].getTime()) + LABEL_PLACES[key].dy - 4) / horizon);
+              ink = Math.min(ink, contrastRatio(inkOn(behind), behind));
+            }
           }
         }
       }
     }
   }
-  check("sky times: none covers another", overlaps.size === 0, `${overlaps.size}: ${[...overlaps].slice(0, 6).join(", ")}`);
-  check("sky times: all on the screen", outside.size === 0, `${outside.size}: ${[...outside].slice(0, 6).join(", ")}`);
-  check("sky times: readable on every sky", ink >= 4, ink.toFixed(2));
+  check("sky names: none covers another", overlaps.size === 0, `${overlaps.size}: ${[...overlaps].slice(0, 6).join(", ")}`);
+  check("sky names: all on the screen", outside.size === 0, `${outside.size}: ${[...outside].slice(0, 6).join(", ")}`);
+  check("sky names: readable on every sky", ink >= 4, ink.toFixed(2));
+}
+
+// ---------- Today in 2.8: what is now, what is next, and how the sky is divided ----------
+{
+  const { nowStatus, isUrgent, fastMoment, aheadOf, dayRow, skyLayout, lineFits, pointAt, READABLE_SKY } = await import("../src/lib/orbit/todayState");
+  const MIN = 60000;
+  const setup = (name: string, options: { ramadan?: boolean; imsak?: number } = {}) => {
+    const place = places.find((item) => item.name === name)!;
+    const calc = createPrayerCalculator(place.lat, place.lng, "mwl", "shafi");
+    const clock = (time: Date) => formatClock(time, place.tz);
+    const ramadan = { ...DEFAULT_SETTINGS.ramadan, enabled: options.ramadan ?? true, imsakMinutes: options.imsak ?? 0 };
+    const look = (now: Date, done: FardKey[] = [], extra: { combining?: boolean; paused?: (day: Date) => FardKey[] } = {}) => {
+      const today = getDateInTimeZone(now, place.tz);
+      const line = getPrayerTimeline(now, today, calc);
+      const prayerDay = getPrayerDay(now, today, calc);
+      const status = nowStatus({ now, prayerDay, ...line, calc, clock, combining: extra.combining });
+      const fast = fastMoment({ now, today, calc, ramadan, hijriMethod: "ummalqura", hijriAdjustment: 0, getPaused: extra.paused });
+      const ahead = aheadOf({ next: line.next, nextDay: line.day, fast, beforeFajr: +now < +calc(today).fajr, clock });
+      const row = dayRow({ now, prayerDay, calc, ...line, done, paused: extra.paused?.(prayerDay) ?? [] });
+      return { status, fast, ahead, row, line, prayerDay, today };
+    };
+    return { calc, clock, look };
+  };
+
+  // Every ten minutes for days in five places: one prayer is now, the next is later, the row is in time order.
+  const odd = new Set<string>();
+  for (const place of places) {
+    const { look } = setup(place.name);
+    for (const start of [new Date(Date.UTC(2026, 11, 23)), new Date(Date.UTC(2027, 1, 20)), new Date(Date.UTC(2027, 5, 20))]) {
+      for (let minute = 0; minute < 2 * 1440; minute += 10) {
+        const now = new Date(+start + minute * MIN);
+        const { status, ahead, row, line } = look(now);
+        const id = `${place.name} ${now.toISOString().slice(0, 16)}`;
+        if (row.filter((cell) => cell.now).length !== (status.prayer ? 1 : 0)) odd.add(`${id} now`);
+        if (row.filter((cell) => cell.next).length > 1 || row.some((cell) => cell.now && cell.next)) odd.add(`${id} next`);
+        if (row.some((cell, index) => index > 0 && +cell.time < +row[index - 1].time)) odd.add(`${id} order`);
+        if (+ahead.target <= +now || +ahead.target > +line.next.time) odd.add(`${id} target`);
+        if (row.some((cell) => (cell.state === "coming") !== (+cell.time > +now))) odd.add(`${id} state`);
+        if (status.minutesLeft !== null && status.minutesLeft < 0) odd.add(`${id} left`);
+      }
+    }
+  }
+  check("today: now, next and the row agree at every moment", odd.size === 0, `${odd.size}: ${[...odd].slice(0, 5).join(", ")}`);
+
+  const ams = setup("Amsterdam");
+  const day = new Date(2026, 11, 23, 12);
+  const times = ams.calc(day);
+  const windows = getPrayerWindows(day, ams.calc);
+  const after = (time: Date, minutes: number) => new Date(+time + minutes * MIN);
+
+  // Deadlines: only the real end counts down.
+  const beforeMidnight = ams.look(after(windows.isha, -5));
+  check("isha: never counts down to midnight", !isUrgent(beforeMidnight.status, false) && beforeMidnight.status.minutesLeft! > 60 && /midnight/.test(beforeMidnight.status.text) && /Valid until Fajr/.test(beforeMidnight.status.note!));
+  const pastMidnight = ams.look(after(windows.isha, 5));
+  check("isha: past midnight says until Fajr", pastMidnight.status.late === true && /before Fajr/.test(pastMidnight.status.note!) && !isUrgent(pastMidnight.status, false));
+  const nearFajr = ams.look(after(ams.calc(shiftDay(day, 1)).fajr, -10));
+  check("isha: counts down to Fajr", isUrgent(nearFajr.status, false) && nearFajr.status.minutesLeft === 10);
+  check("asr: urgent near Maghrib, not once it is marked", isUrgent(ams.look(after(times.maghrib, -12)).status, false) && !isUrgent(ams.look(after(times.maghrib, -12)).status, true));
+  check("asr: advice before the sun yellows", /yellows/.test(ams.look(after(times.asr, 5)).status.note!));
+  check("traveller: Dhuhr isn't urgent when it may be joined with Asr", isUrgent(ams.look(after(times.asr, -10)).status, false) && !isUrgent(ams.look(after(times.asr, -10), [], { combining: true }).status, false));
+  check("traveller: Asr still is, it is the later one", isUrgent(ams.look(after(times.maghrib, -10), [], { combining: true }).status, false));
+  check("after sunrise there is no prayer to mark", [5, 60].every((minutes) => ams.look(after(times.sunrise, minutes)).status.prayer === null) && ams.look(after(times.dhuhr, -5)).status.name === "Zenith");
+
+  // The row keeps the day until Fajr, so tonight's Isha can be marked late at night.
+  const late = ams.look(after(ams.calc(shiftDay(day, 1)).fajr, -60), ["fajr", "dhuhr", "asr", "maghrib"]);
+  check("row: after midnight it is still yesterday's, with Isha open", dayKey(late.prayerDay) === "2026-12-23" && late.row[4].now && late.row[4].state === "open" && late.row.slice(0, 4).every((cell) => cell.state === "done"));
+  check("row: tonight, tomorrow's Fajr isn't shown as this morning's", !ams.look(after(times.isha, 30)).row.some((cell) => cell.next) && ams.look(after(times.isha, 30)).line.rolledOver);
+  check("row: paused prayers aren't open", ams.look(after(times.asr, 5), [], { paused: () => ["fajr", "dhuhr", "asr"] }).row.slice(0, 3).every((cell) => cell.state === "paused"));
+
+  // Ramadan: iftar and Maghrib, suhoor and Fajr are named together.
+  const fasting = new Date(2027, 1, 20, 12);
+  const r = ams.calc(fasting);
+  const noon = ams.look(after(r.dhuhr, 10));
+  check("ramadan: by day the time of iftar, without taking over", noon.ahead.kind === "prayer" && noon.ahead.name === "Asr" && noon.ahead.aside === `Iftar ${ams.clock(r.maghrib)}`);
+  const soon = ams.look(after(r.maghrib, -30));
+  check("ramadan: from Asr the sky says iftar, at Maghrib", soon.ahead.name === "Iftar" && +soon.ahead.target === +r.maghrib && soon.ahead.after === `, at Maghrib, ${ams.clock(r.maghrib)}`);
+  check("ramadan: then the duʿāʾ, for an hour", ams.look(after(r.maghrib, 5)).fast?.kind === "dua" && ams.look(after(r.maghrib, 65)).fast?.kind === "suhoor" && ams.look(after(r.maghrib, 5)).ahead.name === "Isha");
+  const evening = ams.look(after(r.isha, 20));
+  const nextFajr = ams.calc(shiftDay(fasting, 1)).fajr;
+  check("ramadan: in the evening Fajr, and when suhoor ends", evening.ahead.name === "Fajr" && evening.ahead.aside === `Suhoor ends ${ams.clock(nextFajr)}`);
+  const suhoor = ams.look(after(nextFajr, -40));
+  check("ramadan: after midnight suhoor, ending at Fajr", suhoor.ahead.name === "Suhoor" && suhoor.ahead.before === "ends in" && suhoor.ahead.after === `, at Fajr, ${ams.clock(nextFajr)}`);
+  const careful = setup("Amsterdam", { imsak: 10 });
+  const imsak = careful.look(after(nextFajr, -40));
+  check("ramadan: imsak first, and still when suhoor really ends", imsak.ahead.name === "Imsak" && +imsak.ahead.target === +nextFajr - 10 * MIN && imsak.ahead.aside === `Suhoor ends at Fajr, ${ams.clock(nextFajr)}`);
+  check("ramadan: between imsak and Fajr suhoor hasn't ended", careful.look(after(nextFajr, -5)).ahead.name === "Suhoor");
+  const everything = () => ["fajr", "dhuhr", "asr", "maghrib", "isha"] as FardKey[];
+  check("ramadan: a pause doesn't assume a fast", ams.look(after(r.maghrib, -30), [], { paused: everything }).ahead.name === "Maghrib" && ams.look(after(nextFajr, -40), [], { paused: everything }).ahead.name === "Fajr");
+  check("ramadan: a pause that begins with Maghrib keeps the day's iftar", ams.look(after(r.maghrib, -30), [], { paused: (on) => (dayKey(on) === dayKey(fasting) ? ["maghrib", "isha"] : everything()) }).ahead.name === "Iftar");
+  check("ramadan: switched off, nothing about fasting", setup("Amsterdam", { ramadan: false }).look(after(r.maghrib, -30)).ahead.name === "Maghrib");
+  check("outside ramadan nothing about fasting", ams.look(after(times.maghrib, -30)).fast === null);
+
+  // The sky gives way, the writing never does.
+  const wrong: string[] = [];
+  for (const rem of [16, 18, 20, 32]) {
+    for (let height = 180; height <= 900; height += 7) {
+      for (const words of [90, 130, 190, 240]) {
+        const s = skyLayout({ height, words, rem, wide: false });
+        const top = height - s.ground - s.up;
+        if (s.path && (top < words + 4 || s.up < 58 || s.up > 215)) wrong.push(`${height}/${words}`);
+        if (s.path && !skyLayout({ height: height + 40, words, rem, wide: false }).path) wrong.push(`${height} flips`);
+      }
+    }
+  }
+  check("sky: the path never runs through the writing", wrong.length === 0, wrong.slice(0, 5).join(", "));
+  check("sky: large text gives up the large name sooner", skyLayout({ height: 380, words: 150, rem: 16, wide: false }).roomy && !skyLayout({ height: 380, words: 150, rem: 20, wide: false }).roomy);
+
+  // White words on the sky: readable at every hour of the year, wherever the writing ends.
+  let faint = 21;
+  for (const place of places) {
+    const calc = createPrayerCalculator(place.lat, place.lng, "mwl", "shafi");
+    for (let month = 0; month < 12; month += 1) {
+      const set = calc(new Date(2026, month, 21, 12));
+      for (let minute = -720; minute < 720; minute += 15) {
+        const { colors } = skyAt(new Date(+set.dhuhr + minute * MIN), set);
+        for (const depth of [0, 0.35, READABLE_SKY]) faint = Math.min(faint, contrastRatio("#ffffff", skyColorAt(colors, depth)));
+      }
+    }
+  }
+  check("sky: white words are readable at every hour", faint >= 4.5, faint.toFixed(2));
+  check("sky: the pale part begins under the words", [200, 260, 420].every((height) => [150, 215, 290].every((words) => (words - 24) / skyLayout({ height, words, rem: 20, wide: false }).fade <= READABLE_SKY + 0.001)));
+  check("sky: a suggestion waits below when it would push the times away", !lineFits({ screen: 529, words: 216, current: 165, row: 100, rem: 20 }) && lineFits({ screen: 742, words: 220, current: 100, row: 82, rem: 16 }));
+
+  // Points: the nearest within reach, nothing elsewhere.
+  const points = [{ key: "maghrib" as const, x: 250, y: 300 }, { key: "isha" as const, x: 268, y: 310 }];
+  check("points: the nearest of two close ones", pointAt(points, 256, 302) === "maghrib" && pointAt(points, 266, 309) === "isha");
+  check("points: the open sky is no prayer", pointAt(points, 100, 100) === null);
 }
 
 // ---------- Settings search: every setting is found, the way people type it ----------

@@ -237,3 +237,51 @@
     animation: none;
   }
 }
+
+/* The first screen of Today is what is above the menu. `svh`, so a browser's own bars don't move it. */
+.orbit-first {
+  min-height: calc(100vh - 4.25rem - 1px - env(safe-area-inset-bottom));
+  min-height: calc(100svh - 4.25rem - 1px - env(safe-area-inset-bottom));
+}
+
+.orbit-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.28s ease,
+    opacity 0.2s ease;
+}
+
+.orbit-reveal[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+/* A prayer that was just marked lights up on the sun's path. */
+.orbit-lit {
+  animation: orbitLit 0.9s ease-out;
+}
+
+@keyframes orbitLit {
+  from {
+    opacity: 0.8;
+    r: 2px;
+  }
+}
+
+@media (min-width: 64rem) {
+  .orbit-first {
+    min-height: min(100vh, 58rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-reveal {
+    transition: none;
+  }
+
+  .orbit-lit {
+    animation: none;
+  }
+}

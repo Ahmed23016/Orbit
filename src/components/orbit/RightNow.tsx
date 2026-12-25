@@ -1,50 +1,19 @@
 import { useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 
-import type { TrackerActions } from "@/components/orbit/PrayersView";
-import { LiveCountdown, SourceLine } from "@/components/orbit/primitives";
-import { showToast } from "@/components/orbit/Toast";
-import { useStoredState, vibrate, worshipStamp } from "@/hooks/orbit/useStoredState";
-import { pronunciationShown, showEnglishMeanings, t } from "@/lib/i18n";
-import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
-import { isRamadan } from "@/lib/orbit/events";
-import { IFTAR_DUA } from "@/lib/orbit/pronunciation";
-import { getFastState, recordFast, type FastStore } from "@/lib/orbit/ramadan";
-import { momentsNow, type HiddenId, type Moment, type MomentId } from "@/lib/orbit/rightNow";
+import { IftarDua } from "@/components/orbit/IftarDua";
+import { LiveCountdown } from "@/components/orbit/primitives";
+import type { TodayLineItem } from "@/components/orbit/TodayLine";
+import { useRightNow, type RightNowProps } from "@/hooks/orbit/useRightNow";
+import { vibrate } from "@/hooks/orbit/useStoredState";
+import { t } from "@/lib/i18n";
 import { combinedWith } from "@/lib/orbit/record";
-import { dayKey, isJumuah, prayerLabel, shiftDay, type FardKey, type PrayerCalculator } from "@/lib/orbit/schedule";
-import type { RamadanSettings } from "@/lib/orbit/settings";
-import { formatClock, getHijriParts } from "@/lib/orbit/time";
-import type { HijriMethodKey } from "@/lib/orbit/types";
+import { dayKey, isJumuah, prayerLabel } from "@/lib/orbit/schedule";
+import { formatClock } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
 const BUTTON = cn("orbit-touch min-h-10 shrink-0 rounded-[0.625rem] px-3.5 text-sm font-medium transition active:scale-95", FOCUS);
-/** The duʿāʾ of breaking the fast stays this long after Maghrib; then the count to suhoor starts. */
-const IFTAR_MS = 60 * 60000;
-
-type RightNowProps = {
-  now: Date;
-  today: Date;
-  prayerDay: Date;
-  calc: PrayerCalculator;
-  timeZone: string;
-  hour12: boolean;
-  hijriMethod: HijriMethodKey;
-  hijriAdjustment: number;
-  ramadan: RamadanSettings;
-  jumuah: boolean;
-  weeklyFasts: boolean;
-  tracker: TrackerActions;
-  /** The prayer it is time for falls in a pause. */
-  paused: boolean;
-  /** The prayer just marked in its own time. */
-  afterPrayer: FardKey | null;
-  onDismissAfterPrayer?: () => void;
-  onStartTasbih: () => void;
-  onOpenAdhkar: (session: AdhkarSession) => void;
-  onOpenDuas: () => void;
-};
 
 /** One line of the spot: what it is, a word about it, and what to do. */
 function Line({ title, note, action, onHide }: { title: ReactNode; note?: ReactNode; action?: ReactNode; onHide?: () => void }) {
@@ -71,145 +40,36 @@ function Line({ title, note, action, onHide }: { title: ReactNode; note?: ReactN
   );
 }
 
-/** In Ramadan: the time that matters now, iftar while fasting and the end of suhoor at night. */
-function fastMoment({ now, today, calc, ramadan, hijriMethod, hijriAdjustment }: RightNowProps) {
-  if (!ramadan.enabled) return null;
-  const inRamadan = (day: Date) => isRamadan(getHijriParts(day, hijriMethod, hijriAdjustment));
-  const maghrib = calc(today).maghrib.getTime();
-  const fastingDay = inRamadan(today);
-  if (!fastingDay && !(inRamadan(shiftDay(today, 1)) && now.getTime() >= maghrib)) return null;
-  const state = getFastState(now, today, calc, ramadan.imsakMinutes, !fastingDay);
-  if (!state) return null;
-  if (state.fasting) return { kind: "iftar" as const, target: state.iftar };
-  if (fastingDay && now.getTime() >= maghrib && now.getTime() < maghrib + IFTAR_MS) return { kind: "dua" as const };
-  // After the last fast there is no suhoor to count to.
-  if (!inRamadan(state.fastDay)) return null;
-  return ramadan.imsakMinutes > 0 && now.getTime() < state.imsak.getTime()
-    ? { kind: "imsak" as const, target: state.imsak }
-    : { kind: "suhoor" as const, target: state.suhoorEnds };
-}
-
 /**
- * The one place on Today that says what fits this moment, and changes through the day. It shows a
+ * Simple mode's one place that says what fits this moment, and changes through the day. It shows a
  * single suggestion at a time and nothing at all when there is nothing to do.
  */
 export function RightNow(props: RightNowProps) {
-  const { now, today, prayerDay, timeZone, hour12, tracker, afterPrayer } = props;
-  const stamp = worshipStamp(now);
-  const [adhkar, , adhkarLoaded] = useStoredState<{ day: string; counts: Record<string, number> }>("orbit:adhkar", { day: "", counts: {} });
-  const [log, , logLoaded] = useStoredState<Record<AdhkarSession, string[]>>("orbit:adhkar-log", { morning: [], evening: [] });
-  const [friday, setFriday, fridayLoaded] = useStoredState<{ day: string; done: string[] }>("orbit:jumuah", { day: "", done: [] });
-  const [put, setPut, putLoaded] = useStoredState<{ day: string; hidden: HiddenId[] }>("orbit:right-now", { day: "", hidden: [] });
-  const [fasts, setFasts, fastsLoaded] = useStoredState<FastStore>("orbit:fasts", { kept: [] });
+  const { prayerDay, timeZone, hour12, tracker, afterPrayer } = props;
+  const found = useRightNow(props);
   // Which prayer was answered with "alone": until then neither answer is shown as chosen.
   const [alone, setAlone] = useState("");
-  if (!adhkarLoaded || !logLoaded || !fridayLoaded || !putLoaded || !fastsLoaded) return null;
-
+  if (!found) return null;
+  const { fast, askFast, moment } = found;
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
-  const hidden = put.day === stamp ? put.hidden : [];
-  const fridayDone = friday.day === dayKey(today) ? friday.done : [];
-  const done: MomentId[] = (["morning", "evening"] as const).filter((session) => (log[session] ?? []).includes(stamp));
-  if (fridayDone.includes("kahf")) done.push("kahf");
-  if (fridayDone.includes("dua")) done.push("last-hour");
-  const counts = adhkar.day === stamp ? adhkar.counts : {};
-  const begunIn = (session: AdhkarSession) => Object.entries(counts).some(([key, count]) => count > 0 && key.startsWith(`${session}:`));
-  const begun = (["morning", "evening"] as const).filter(begunIn);
-  // Someone who isn't praying now isn't fasting tomorrow either, as far as anyone knows.
-  if (props.paused) done.push("fast");
-  const moment = momentsNow({ ...props, done, hidden, begun })[0];
-  const fast = fastMoment(props);
-
-  // Yesterday's Ramadan fast, when it was never answered: asked once the day itself is over.
-  const yesterday = shiftDay(today, -1);
-  const yesterdayHijri = getHijriParts(yesterday, props.hijriMethod, props.hijriAdjustment);
-  const fastEntry = `${yesterdayHijri.year}:${dayKey(yesterday)}`;
-  const askFast =
-    props.ramadan.enabled &&
-    isRamadan(yesterdayHijri) &&
-    !hidden.includes("fasted") &&
-    !fasts.kept.includes(fastEntry) &&
-    !fasts.missed?.includes(fastEntry) &&
-    !tracker.getPaused(yesterday).some((prayer) => prayer !== "maghrib" && prayer !== "isha");
-  const answerFast = (fasted: boolean) => {
-    const before = fasts;
-    vibrate(8);
-    setFasts((current) => recordFast(current, fastEntry, fasted));
-    showToast({
-      text: fasted ? t("Fast marked as kept") : t("Noted. After Ramadan, Orbit asks whether to add it to your fasts to make up."),
-      actionLabel: t("Undo"),
-      onAction: () => setFasts(before),
-    });
-  };
-
-  const hide = (id: HiddenId) => {
-    const before = put;
-    setPut({ day: stamp, hidden: [...hidden, id] });
-    showToast({ text: t("Put away for today"), actionLabel: t("Undo"), onAction: () => setPut(before) });
-  };
-  const readKahf = () => {
-    const before = friday;
-    vibrate(12);
-    setFriday({ day: dayKey(today), done: [...fridayDone, "kahf"] });
-    showToast({ text: t("Sūrat al-Kahf marked as read"), actionLabel: t("Undo"), onAction: () => setFriday(before) });
-  };
-
-  const accent = cn(BUTTON, "bg-o-accent text-o-on-accent");
-
-  const suggestion = ({ id, until, reason, fastDay }: Moment) => {
-    const onHide = () => hide(id);
-    if (id === "morning" || id === "evening") {
-      const items = adhkarFor(id);
-      const said = items.filter((item) => (counts[`${id}:${item.id}`] ?? 0) >= item.repeat).length;
-      const started = begunIn(id);
-      return (
-        <Line
-          title={id === "morning" ? t("Morning adhkār") : t("Evening adhkār")}
-          note={started ? t("{n} of {total} said", { n: said, total: items.length }) : t("{total} short remembrances", { total: items.length })}
-          action={
-            <button type="button" onClick={() => props.onOpenAdhkar(id)} className={accent}>
-              {started ? t("Continue") : t("Begin")}
-            </button>
-          }
-          onHide={onHide}
-        />
-      );
-    }
-    if (id === "last-hour") {
-      return (
-        <Line
-          title={t("The last hour of Friday")}
-          note={t("A time when duʿāʾ is answered, until {time}.", { time: clock(until) })}
-          action={
-            <button type="button" onClick={props.onOpenDuas} className={accent}>
-              {t("Open duʿāʾs")}
-            </button>
-          }
-          onHide={onHide}
-        />
-      );
-    }
-    if (id === "kahf") {
-      return (
-        <Line
-          title={t("Read Sūrat al-Kahf")}
-          note={t("A sunnah of Friday, until Maghrib at {time}.", { time: clock(until) })}
-          action={
-            <button type="button" onClick={readKahf} className={accent}>
-              {t("I have read it")}
-            </button>
-          }
-          onHide={onHide}
-        />
-      );
-    }
-    return (
-      <Line
-        title={fastDay && dayKey(fastDay) === dayKey(today) ? t("Today is a sunnah fast") : t("Tomorrow is a sunnah fast")}
-        note={t("{reason}. Suhoor ends at {time}.", { reason: reason ?? "", time: clock(until) })}
-        onHide={onHide}
-      />
-    );
-  };
+  const line = (item: TodayLineItem, quiet = false) => (
+    <Line
+      title={item.title}
+      note={item.note}
+      onHide={item.onHide}
+      action={
+        item.actions ? (
+          <div className="flex gap-1.5">
+            {item.actions.map(({ label, onClick }) => (
+              <button key={label} type="button" onClick={onClick} className={cn(BUTTON, quiet ? "bg-o-surface-2 text-o-text" : "bg-o-accent text-o-on-accent")}>
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : undefined
+      }
+    />
+  );
 
   const prayed = afterPrayer ? prayerLabel(afterPrayer, prayerDay) : "";
   const slot = `${dayKey(prayerDay)}:${afterPrayer}`;
@@ -227,12 +87,7 @@ export function RightNow(props: RightNowProps) {
         fast.kind === "dua" ? (
           <div className="px-4 py-3.5">
             <h2 className="text-sm text-o-muted">{t("On breaking your fast")}</h2>
-            <p dir="rtl" lang="ar" className="mt-1.5 font-arabic text-[1.375rem] leading-[1.9]">
-              {IFTAR_DUA.arabic}
-            </p>
-            {pronunciationShown() ? <p className="mt-1 text-[0.9375rem] leading-relaxed italic">{IFTAR_DUA.latin}</p> : null}
-            {showEnglishMeanings() ? <p className="mt-1 text-sm leading-relaxed text-o-muted" dir="auto">{IFTAR_DUA.meaning}</p> : null}
-            <SourceLine source={IFTAR_DUA.source} className="mt-1" />
+            <IftarDua />
           </div>
         ) : (
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3.5">
@@ -249,22 +104,7 @@ export function RightNow(props: RightNowProps) {
         )
       ) : null}
 
-      {askFast ? (
-        <Line
-          title={t("Did you fast yesterday?")}
-          action={
-            <div className="flex gap-1.5">
-              <button type="button" onClick={() => answerFast(true)} className={cn(BUTTON, "bg-o-surface-2 text-o-text")}>
-                {t("Yes")}
-              </button>
-              <button type="button" onClick={() => answerFast(false)} className={cn(BUTTON, "bg-o-surface-2 text-o-text")}>
-                {t("No")}
-              </button>
-            </div>
-          }
-          onHide={() => hide("fasted")}
-        />
-      ) : null}
+      {askFast ? line(askFast, true) : null}
 
       {afterPrayer ? (
         <div className="flex items-start gap-2 py-3.5 ps-4 pe-2">
@@ -330,7 +170,7 @@ export function RightNow(props: RightNowProps) {
           </button>
         </div>
       ) : moment ? (
-        suggestion(moment)
+        line(moment)
       ) : null}
     </section>
   );

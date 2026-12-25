@@ -1,8 +1,8 @@
 # Backlog, roadmap and decisions
 
 What could still be done for Orbit, why, and in what order. This replaces the lists in `AUDIT-2.7.md` (sections 10
-to 12) and `REVIEW-2.6.md`; those stay as the evidence behind it. Last updated: 25 December 2026, with 2.7.1 ready but
-not published.
+to 12) and `REVIEW-2.6.md`; those stay as the evidence behind it. Last updated: 25 December 2026, with 2.8.0 (which
+contains 2.7.1) built but not published.
 
 **How to use it.** Add nothing without evidence. When something is done, remove it here and mention it in the commit. Effort: S is
 up to a day, M a few days, L more than a week. "Phone" means it can only be called done after a test on a real one.
@@ -11,11 +11,8 @@ up to a day, M a few days, L more than a week. "Phone" means it can only be call
 
 | ID | What and evidence | Value | Effort | Depends on | Risk | Done when |
 |---|---|---|---|---|---|---|
-| D1 | On a small phone with the largest text, Today shows no action without scrolling (measured, [concepts](concepts-2.8/README.md)) | High, daily | M, part of U1 | Decision 2 | Low | The action is visible in all seven situations at 335 × 600 |
 | D2 | "Bismillāh" before entering the toilet isn't in the narration that is cited (compared) | Medium | S | A source or a reviewer | Religious | The word has its own source, or is gone |
-| D3 | The name of the place is cut to "Am…" on a small phone with large text (seen) | Low | S | U1 | Low | The name can be read |
 | D4 | The camera view's description for screen readers is English in the Arabic app (code) | Low | S | – | Low | It goes through `t()` |
-| D5 | A minute before iftar, Today also asks about yesterday's fast (seen) | Medium, in Ramadan | S | U1 | Low | From five minutes before iftar until Maghrib is marked, only iftar shows |
 
 ## 2. Reliability
 
@@ -31,7 +28,7 @@ up to a day, M a few days, L more than a week. "Phone" means it can only be call
 
 | ID | What and evidence | Value | Effort | Depends on | Risk | Done when |
 |---|---|---|---|---|---|---|
-| U1 | Today, the hybrid "The horizon" ([pictures](concepts-2.8/README.md)) | High, daily | M | Decision 2 | Medium: a familiar screen changes | The rules in the concepts hold; tried by two or three people |
+| U1 | Today, "The horizon": built in 2.8 ([what and how checked](HORIZON-2.8.md)); not used by anyone yet | High, daily | S | 2.8 on a phone | Medium: a familiar screen changes | Two or three people used it for a few days |
 | U2 | Worship, concept A | High, daily | M | Decision 2 | Low | Any set of adhkār or duʿāʾs in two taps |
 | U3 | One dhikr at a time, remembering your place; the page is over 5,000 px long | High, daily | M | – | Low | Stop halfway, come back tomorrow evening: it is right |
 | U4 | A gentle restart after an absence: coming back after weeks now means many unmarked days | Medium | M | – | Low, wording | One question, no reproach, can be undone |
@@ -92,8 +89,8 @@ Only as a trial that can be thrown away.
 
 | Version | Subject | Contents | Starts when |
 |---|---|---|---|
-| **2.7.1** | Trust | Ready; nothing more goes in except what the phone tests find | Now: R1 |
-| **2.8** | Today and reliability | U1, R2, D1, D3 to D5, U6, V1 | 2.7.1 has been used for two to four weeks and you chose the concepts |
+| **2.8** | Trust (2.7.1) and Today | Built; nothing more goes in except what the phone tests find | Now: R1, U1 |
+| **2.8.x** | Reliability | R2, D4, U6, V1 | 2.8 has been used for two to four weeks |
 | **2.9** | Worship | U2, U3, E3, U5, V2 | 2.8 has settled |
 | **3.0** | Content | N1, N2 and perhaps N3 | There is a reviewer |
 | **iPhone** | Its own track | R3, N4 | There is a Mac and an iPhone |
@@ -107,8 +104,9 @@ that brings nothing of value, say so and recommend maintenance.
 
 ## Decisions for the owner
 
-1. **Publish 2.7.1?** *Advice: first do tests 1 to 5 on your phone with a signed app.*
-2. **Which concepts?** *Advice: the hybrid for Today, A for Worship, A for reliability.*
+1. **Publish 2.8.0, with 2.7.1 in it?** *Advice: first do tests 1 to 5 on your phone with a signed app, and use Today for a few
+   days.* 2.7.1 can still go out by itself first; it is kept apart.
+2. **Which concepts?** The hybrid for Today was chosen and is built. *Advice for the rest: A for Worship, A for reliability.*
 3. **Showing gradings.** 2.7.1 names al-Albānī where the named scholars accept a narration, and all of them where they differ.
    Is that how you want it? *Advice: yes, until a reviewer says otherwise.*
 4. **Entering home (Abū Dāwūd 5096).** The scholars listed all call it weak. Keep it with its grading or

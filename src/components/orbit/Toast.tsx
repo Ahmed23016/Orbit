@@ -21,7 +21,7 @@ export function showToast(toast: Omit<Toast, "id">) {
   for (const listener of listeners) listener(next);
 }
 
-/** Rendered once by App. Shows the newest toast for five seconds, or eight when there is something to tap. */
+/** Rendered once by App. A screen may lift it over a part without buttons with `--orbit-toast` (Today: the sky). Shows the newest toast for five seconds, or eight when there is something to tap. */
 export function ToastHost() {
   const [toast, setToast] = useState<Toast | null>(null);
 
@@ -44,7 +44,7 @@ export function ToastHost() {
     <div
       role="status"
       aria-live="polite"
-      className="orbit-fade fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+84px)] z-50 flex justify-center px-4"
+      className="orbit-fade fixed inset-x-0 bottom-[var(--orbit-toast,calc(env(safe-area-inset-bottom)+84px))] z-50 flex justify-center px-4"
     >
       <div className="flex max-w-md items-center gap-3 rounded-2xl bg-o-text px-4 py-3 text-sm text-o-bg shadow-xl">
         <span className="min-w-0 flex-1">{toast.text}</span>

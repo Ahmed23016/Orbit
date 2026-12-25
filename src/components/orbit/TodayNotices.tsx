@@ -1,3 +1,7 @@
+import { useContext, useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
+
+import { NoticeLine } from "@/components/orbit/noticeLine";
 import { showToast } from "@/components/orbit/Toast";
 import { useAlertsBlocked } from "@/hooks/orbit/useAlertsBlocked";
 import { useCompletedHawl } from "@/hooks/orbit/useCompletedHawl";
@@ -32,9 +36,14 @@ function Notice({
 }) {
   const button =
     "orbit-touch min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
-  return (
-    <div role="note" data-notice className="orbit-fade rounded-2xl border border-o-line bg-o-accent-soft p-4 lg:max-w-2xl [[data-notice]~&]:hidden">
-      <p className="text-[0.9375rem] font-semibold">{title}</p>
+  const onLine = useContext(NoticeLine);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    onLine?.(1);
+    return () => onLine?.(-1);
+  }, [onLine]);
+  const details = (
+    <>
       <p className="mt-0.5 text-sm leading-relaxed text-o-muted">{text}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={onAction} className={`${button} bg-o-accent text-o-on-accent`}>
@@ -46,7 +55,44 @@ function Notice({
           </button>
         ) : null}
       </div>
+    </>
+  );
+  if (onLine) {
+    return (
+      <div role="note" data-notice className="orbit-fade py-1.5 [[data-notice]~&]:hidden">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex min-h-11 w-full items-center gap-2.5 rounded-lg text-start text-[0.9375rem] leading-snug font-medium outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
+        >
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-o-accent" />
+          <span className="min-w-0 flex-1">{title}</span>
+          <ChevronDown className={`h-4 w-4 shrink-0 text-o-muted transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+        {open ? <div className="orbit-fade pb-2">{details}</div> : null}
+      </div>
+    );
+  }
+  return (
+    <div role="note" data-notice className="orbit-fade rounded-2xl border border-o-line bg-o-accent-soft p-4 lg:max-w-2xl [[data-notice]~&]:hidden">
+      <p className="text-[0.9375rem] font-semibold">{title}</p>
+      {details}
     </div>
+  );
+}
+
+/** The phone is far from the chosen place, so the times are for somewhere else. */
+export function MovedNotice({ km, place, onUse, onDismiss }: { km: number; place: string; onUse: () => void; onDismiss: () => void }) {
+  return (
+    <Notice
+      title={t("You seem to be somewhere else")}
+      text={t("About {km} km from {place}, so the times here may not be right.", { km, place: t(place) })}
+      action={t("Use my location")}
+      onAction={onUse}
+      dismiss={t("Not now")}
+      onDismiss={onDismiss}
+    />
   );
 }
 

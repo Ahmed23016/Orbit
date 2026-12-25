@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LoaderCircle, MapPin, X } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications, type ActionPerformed } from "@capacitor/local-notifications";
 import { cancelPrayerAlerts, requestNotificationPermission, resetAlertActions, snoozePrayerAlert } from "@/services/prayerNotifications";
@@ -25,6 +25,7 @@ import {
   ExactAlarmCard,
   MethodCard,
   RestoredNotice,
+  MovedNotice,
   TimetableEndedNotice,
   ZakatCard,
   ZoneNotice,
@@ -730,30 +731,15 @@ export default function App() {
             onSkyAtTop={setSkyAtTop}
             simple={settings.simpleMode}
             notice={<>{moved !== null ? (
-          <div className="orbit-fade flex items-center gap-3 rounded-3xl border border-o-line bg-o-accent-soft p-4">
-            <MapPin className="h-5 w-5 shrink-0 text-o-accent" />
-            <button
-              type="button"
-              onClick={() => {
-                movedPrompt.clear();
-                void locateMe();
-              }}
-              className="min-w-0 flex-1 text-start"
-            >
-              <span className="block text-[0.9375rem] font-semibold">{t("You seem to be somewhere else")}</span>
-              <span className="block text-sm text-o-muted">
-                {t("About {km} km from {place}. Tap to use your current location.", { km: Math.round(moved), place: t(coords.label) })}
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label={t("Dismiss")}
-              onClick={movedPrompt.dismiss}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-o-muted"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+              <MovedNotice
+                km={Math.round(moved)}
+                place={coords.label}
+                onUse={() => {
+                  movedPrompt.clear();
+                  void locateMe();
+                }}
+                onDismiss={movedPrompt.dismiss}
+              />
             ) : null}
             <RestoredNotice />
             {moved === null && !isLocating ? (

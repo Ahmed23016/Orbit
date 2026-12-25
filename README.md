@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.7.1-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.8.0-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -32,9 +32,11 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
   then used instead of the calculation for the days it covers. The timetable, jamāʿah times and
   adjustments only count near the place they were set for (within 50 km). Where each regional method
   comes from, and how it compares with official times, is in [docs/CALCULATION-METHODS.md](docs/CALCULATION-METHODS.md).
-- The Today screen shows the times of the day on the sun's path, the next prayer, a countdown, when the current prayer's time ends, and the
-  Hijri date (which changes at Maghrib).
-- Below that is one suggestion that fits the moment: morning or evening adhkār, the Friday sunnahs, a
+- The Today screen has two halves. The sky shows what is coming: the next prayer, a countdown, the Hijri date (which
+  changes at Maghrib) and the sun's path, on which the prayers you marked light up. Below the horizon is what is now: the
+  current prayer and until when, and the day's five prayers in a row, where a tap marks one. The full timetable with
+  sunrise is under "All times". How it works and why is in [docs/HORIZON-2.8.md](docs/HORIZON-2.8.md).
+- Between them is one suggestion that fits the moment: morning or evening adhkār, the Friday sunnahs, a
   sunnah fast the evening before, and in Ramadan the time until iftar or the end of suhoor. It goes
   away when it is done, or for the day with the cross.
 - Alerts can be set per prayer, with their own lead time, plus an optional alert before the mosque's
