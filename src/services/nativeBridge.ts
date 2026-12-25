@@ -11,6 +11,7 @@ import {
   shiftDay,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
+import type { MagneticState } from "@/lib/orbit/compass";
 import { silentWindow } from "@/lib/orbit/alertPlan";
 import type { AutoSilentSettings, JamaahSettings } from "@/lib/orbit/settings";
 import { logError } from "@/services/errorLog";
@@ -37,13 +38,15 @@ type OrbitNativePlugin = {
   openWallpaperPicker(): Promise<void>;
   pinWidget(options: { name: WidgetName }): Promise<{ asked: boolean }>;
   openAppSettings(options: { screen: SettingsScreen }): Promise<void>;
+  watchMagneticField(options: { enabled: boolean }): Promise<void>;
+  addListener(event: "magneticState", handler: (data: MagneticState) => void): Promise<PluginListenerHandle>;
   addListener(event: "volumeKey", handler: (data: { direction: "up" | "down" }) => void): Promise<PluginListenerHandle>;
 };
 
 const OrbitNative = registerPlugin<OrbitNativePlugin>("OrbitNative");
 
-/** Three weeks, so the widget and auto-silent keep working when the app isn't opened for a while. */
-const DAYS_AHEAD = 21;
+/** Two months, as far as the alerts: the widgets and auto-silent go on while the app isn't opened. */
+const DAYS_AHEAD = 60;
 
 export function supportsNativeExtras() {
   return Capacitor.getPlatform() === "android";
@@ -64,7 +67,7 @@ type SyncInput = {
   wallpaperDim?: number;
 };
 
-/** Hands the next three weeks of times to the home-screen widget, which picks the next one itself. */
+/** Hands the coming times to the home-screen widget, which picks the next one itself. */
 export async function syncWidget({
   calc,
   today,
@@ -226,6 +229,35 @@ export function countWithVolumeKeys(onKey: (direction: "up" | "down") => void) {
   return () => {
     void OrbitNative.setVolumeKeys({ enabled: false }).catch(() => {});
     void handle?.remove();
+  };
+}
+
+/** Qibla and its camera view can both be following: the sensor stops with the last one. */
+let magneticFollowers = 0;
+
+/**
+ * Android: follows how far the magnetic sensor can be trusted, which a web view doesn't tell. Returns a
+ * cleanup that stops the sensor.
+ */
+export function onMagneticState(onChange: (state: MagneticState | null) => void): () => void {
+  if (Capacitor.getPlatform() !== "android") return () => {};
+  let handle: PluginListenerHandle | null = null;
+  let stopped = false;
+  void OrbitNative.addListener("magneticState", onChange)
+    .then((h) => {
+      if (stopped) return void h.remove();
+      handle = h;
+      magneticFollowers += 1;
+      return OrbitNative.watchMagneticField({ enabled: true });
+    })
+    .catch(() => {});
+  return () => {
+    stopped = true;
+    onChange(null);
+    if (!handle) return;
+    void handle.remove();
+    magneticFollowers -= 1;
+    if (magneticFollowers === 0) void OrbitNative.watchMagneticField({ enabled: false }).catch(() => {});
   };
 }
 

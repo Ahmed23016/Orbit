@@ -8,6 +8,7 @@ import { QiblaGuide } from "@/components/orbit/QiblaGuide";
 import { QiblaScene } from "@/components/orbit/QiblaScene";
 import { ShadowDial } from "@/components/orbit/ShadowDial";
 import { SkyWindow } from "@/components/orbit/SkyWindow";
+import { CompassWarning } from "@/components/orbit/CompassWarning";
 import { useDeviceHeading } from "@/hooks/orbit/useDeviceHeading";
 import { useNow } from "@/hooks/orbit/useNow";
 import type { PrayedPlace } from "@/hooks/orbit/usePrayedPlaces";
@@ -78,7 +79,6 @@ export function QiblaView({
     permissionState,
     isSupported,
     requestPermission,
-    source,
     accuracy,
   } = useDeviceHeading(true);
 
@@ -243,30 +243,7 @@ export function QiblaView({
               {help}
             </p>
           ) : null}
-          {source === "ios-compass" && accuracy !== null && accuracy > 15 ? (
-            <div className="mt-3 flex items-center justify-center gap-2 text-sm text-o-danger">
-              {/* Animated figure-eight: how to calibrate the compass. */}
-              <svg viewBox="0 0 48 24" className="h-6 w-12 shrink-0" aria-hidden="true">
-                <path
-                  d="M24 12 C 16 2, 4 2, 4 12 C 4 22, 16 22, 24 12 C 32 2, 44 2, 44 12 C 44 22, 32 22, 24 12 Z"
-                  className="fill-none stroke-current opacity-30"
-                  strokeWidth="2"
-                />
-                <circle r="3" className="fill-current">
-                  <animateMotion
-                    dur="2.4s"
-                    repeatCount="indefinite"
-                    path="M24 12 C 16 2, 4 2, 4 12 C 4 22, 16 22, 24 12 C 32 2, 44 2, 44 12 C 44 22, 32 22, 24 12 Z"
-                  />
-                </circle>
-              </svg>
-              <span>
-                {t("Low accuracy (±")}
-                {Math.round(accuracy)}
-                {t("°). Move your phone in a figure-eight, away from metal.")}
-              </span>
-            </div>
-          ) : null}
+          <CompassWarning active={live} degrees={accuracy} className="mt-3 empty:hidden" />
           {needsPermission ? (
             <button
               type="button"

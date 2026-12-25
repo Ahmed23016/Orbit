@@ -1,3 +1,4 @@
+import { isMethod } from "./constants";
 import type { HorizonKey } from "./horizon";
 import type { PaletteKey } from "./palettes";
 import type {
@@ -333,6 +334,10 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
 export function normalizeSettings(
   value: Partial<AppSettings> | null | undefined
 ): AppSettings {
+  // A method this version doesn't know (a backup from a newer one) would leave no times at all.
+  if (value?.prayerMethod !== undefined && !isMethod(value.prayerMethod)) {
+    value = { ...value, prayerMethod: DEFAULT_SETTINGS.prayerMethod };
+  }
   // Settings saved before onboarding existed belong to someone already using the app.
   return mergeSettings(
     DEFAULT_SETTINGS,

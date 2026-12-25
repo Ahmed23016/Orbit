@@ -13,6 +13,7 @@ import { t } from "@/lib/i18n";
 import { isRamadan } from "./events";
 import { getPrayerWindows } from "./insights";
 import { getJamaahTime } from "./jamaah";
+import { IFTAR_DUA } from "./pronunciation";
 import { COMBINES } from "./record";
 import type { DayReminder } from "./reminders";
 import { FARD_KEYS, dayKey, isValidTime, prayerLabel, shiftDay, type FardKey, type PrayerCalculator } from "./schedule";
@@ -20,14 +21,35 @@ import { inQuietHours, type AlertSound, type JamaahSettings, type NotificationSe
 import { formatClock, getHijriParts } from "./time";
 import type { HijriMethodKey } from "./types";
 
-/** Our notification ids live in 7000–7999, so we never cancel anything else. */
-export const ID_BASE = 7000;
-const LAST_CALL_ID_BASE = ID_BASE + 300;
-/** Fasting, Hijri dates, ḥawl and eclipse reminders. */
-const PERSONAL_ID_BASE = ID_BASE + 600;
-const RAMADAN_ID_BASE = ID_BASE + 700;
-const ADHKAR_ID_BASE = ID_BASE + 850;
-const KAHF_ID_BASE = ID_BASE + 950;
+/**
+ * An alert's id belongs to its calendar day, not to "how many days from today": the same alert keeps
+ * its id tomorrow, so what is already planned can stay, and nothing is planned twice. 64 days of 32
+ * alerts each; the days planned at one time (yesterday to `MAX_ALERT_DAYS`) must stay below 64.
+ */
+export const ALERT_ID_BASE = 10000;
+const ID_DAYS = 64;
+const IDS_A_DAY = 32;
+export const MAX_ALERT_DAYS = 60;
+/** Places within a day; each takes as many as it has kinds of alert. */
+const SLOT = { prayer: 0, jamaah: 5, lastCall: 10, personal: 15, suhoor: 17, iftar: 18, adhkar: 19, kahf: 21 } as const;
+
+/** Before 2.7.1: 7000–7999 planned by the app, 8000–8999 by the background helper. */
+const OLD_IDS = { from: 7000, to: 9000 };
+export const SNOOZE_ID = 7990;
+export const KEEP_GOING_ID = 7999;
+
+const dayIndex = (day: Date) => Math.round(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / 86400000) % ID_DAYS;
+const alertId = (day: Date, slot: number) => ALERT_ID_BASE + dayIndex(day) * IDS_A_DAY + slot;
+const isDayAlert = (id: number) => id >= ALERT_ID_BASE && id < ALERT_ID_BASE + ID_DAYS * IDS_A_DAY;
+
+/** One of Orbit's alerts, also from a version before this one; nothing else is ever cancelled. */
+export const isOrbitAlert = (id: number) => isDayAlert(id) || (id >= OLD_IDS.from && id < OLD_IDS.to);
+
+/** An alert still standing in the phone's list from before yesterday. */
+export function isLeftover(id: number, today: Date) {
+  const day = Math.floor((id - ALERT_ID_BASE) / IDS_A_DAY);
+  return isDayAlert(id) && day !== dayIndex(today) && day !== dayIndex(shiftDay(today, -1));
+}
 
 const MINUTE = 60000;
 const ADHKAR_DELAY_MINUTES = 20;
@@ -130,8 +152,6 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
 
   for (let offset = from; offset < to; offset += 1) {
     const day = shiftDay(today, offset);
-    // Yesterday has a place of its own among the ids.
-    const slot = offset + 1;
     const times = calc(day);
     const { done, paused } = record?.(day) ?? { done: [], paused: [] };
     const leadOf = (key: FardKey) => settings.perPrayer?.[key] ?? settings.minutesBefore;
@@ -145,12 +165,12 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
     const iftar = isFasting && ramadan!.iftarAlert && isValidTime(times.maghrib);
     // The same moment as the Maghrib alert, so that one says both.
     const iftarWithMaghrib = iftar && settings.enabled && settings.maghrib && leadOf("maghrib") === 0 && !done.includes("maghrib");
-    const iftarDua = t("Allāhumma laka ṣumtu wa ʿalā rizqika afṭartu.");
+    const iftarDua = t(IFTAR_DUA.latin);
 
     if (isFasting && ramadan!.suhoorReminder && isValidTime(times.fajr)) {
       const imsak = new Date(times.fajr.getTime() - ramadan!.imsakMinutes * MINUTE);
       add({
-        id: RAMADAN_ID_BASE + slot * 2,
+        id: alertId(day, SLOT.suhoor),
         kind: "suhoor",
         title: t("Suhoor time"),
         body: `${ramadan!.imsakMinutes > 0 ? `${t("Imsak")} ${clock(imsak)} · ` : ""}${t("Fajr")} ${clock(times.fajr)} · ${locationLabel}`,
@@ -160,7 +180,7 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
     }
     if (iftar && !iftarWithMaghrib) {
       add({
-        id: RAMADAN_ID_BASE + slot * 2 + 1,
+        id: alertId(day, SLOT.iftar),
         kind: "iftar",
         title: t("Iftar time"),
         body: `${t("Maghrib")} ${clock(times.maghrib)} · ${iftarDua}`,
@@ -173,7 +193,7 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
     for (const [index, reminder] of (input.dayReminders?.(day) ?? []).slice(0, 2).entries()) {
       if (!isValidTime(reminder.at)) continue;
       add({
-        id: PERSONAL_ID_BASE + slot * 2 + index,
+        id: alertId(day, SLOT.personal + index),
         kind: "personal",
         title: reminder.title,
         body: reminder.body,
@@ -185,7 +205,7 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
     // Friday: a gentle reminder two hours after sunrise to read al-Kahf.
     if (input.kahfReminder && day.getDay() === 5 && isValidTime(times.sunrise)) {
       add({
-        id: KAHF_ID_BASE + slot,
+        id: alertId(day, SLOT.kahf),
         kind: "kahf",
         title: t("Jumuʿah Mubarak"),
         body: t("Read Sūrat al-Kahf today and send abundant ṣalawāt on the Prophet ﷺ."),
@@ -205,7 +225,7 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
         const at = outsideQuiet(new Date(base.getTime() + ADHKAR_DELAY_MINUTES * MINUTE), quietHours, timeZone, "after");
         if (!at || at.getTime() >= before.getTime()) continue;
         add({
-          id: ADHKAR_ID_BASE + slot * 2 + index,
+          id: alertId(day, SLOT.adhkar + index),
           kind: "adhkar",
           title,
           body: t("A few minutes of remembrance. Tap to open your adhkār."),
@@ -229,7 +249,7 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
       // Leaving for the mosque.
       if (jamaahTime && settings.jamaahMinutes > 0 && !paused.includes(key)) {
         add({
-          id: ID_BASE + slot * 10 + 5 + index,
+          id: alertId(day, SLOT.jamaah + index),
           kind: "jamaah",
           title: t("{prayer} jamāʿah in {n} min", { prayer: name, n: settings.jamaahMinutes }),
           body: `${t("Jamāʿah")} ${clock(jamaahTime)}${jamaah?.mosqueName ? ` · ${jamaah.mosqueName}` : ""}`,
@@ -244,7 +264,7 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
       const sound = key === "fajr" ? settings.fajrSound : settings.sound;
       const both = key === "maghrib" && iftarWithMaghrib;
       add({
-        id: ID_BASE + slot * 10 + index,
+        id: alertId(day, SLOT.prayer + index),
         kind: "prayer",
         title: both ? t("Iftar and Maghrib") : lead > 0 ? t("{prayer} in {n} min", { prayer: name, n: lead }) : t("It's time for {prayer}", { prayer: name }),
         body: `${name} ${clock(time)}${jamaahTime ? ` · ${t("Jamāʿah")} ${clock(jamaahTime)}` : ""} · ${both ? iftarDua : locationLabel}`,
@@ -278,7 +298,7 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
       if (!at || at.getTime() <= times[key].getTime()) continue;
       const name = prayerLabel(key, day);
       add({
-        id: LAST_CALL_ID_BASE + slot * 5 + index,
+        id: alertId(day, SLOT.lastCall + index),
         kind: "last-call",
         title: also
           ? t("{first} and {second} aren't marked yet", { first: prayerLabel(also, day), second: name })
@@ -304,6 +324,60 @@ export function planAlerts(input: AlertPlanInput, from: number, to: number): Pla
     while (others.some((other) => Math.abs(other - at) < 3 * MINUTE)) at -= 5 * MINUTE;
     return at > now ? [{ ...alert, at: new Date(at) }] : [];
   });
+}
+
+/** How many alerts Orbit plans itself, and how many days ahead at most. */
+export type AlertRoom = { days: number; alerts: number };
+
+/**
+ * Android allows 500 alarms for one app; the widgets and the silence need a few of their own. iOS
+ * keeps the 64 soonest: 62 here, one for "open Orbit" and one for "Remind in 10 min".
+ */
+export const alertRoom = (platform: string): AlertRoom => ({ days: MAX_ALERT_DAYS, alerts: platform === "ios" ? 62 : 440 });
+
+/**
+ * The soonest alerts that fit, and the rest. Alerts of one moment stay together, so whoever continues
+ * after the last planned moment misses none and repeats none.
+ */
+export function fitAlerts(alerts: PlannedAlert[], room: AlertRoom) {
+  const sorted = [...alerts].sort((a, b) => a.at.getTime() - b.at.getTime());
+  let count = Math.min(sorted.length, room.alerts);
+  while (count > 0 && count < sorted.length && sorted[count - 1].at.getTime() === sorted[count].at.getTime()) count -= 1;
+  return { planned: sorted.slice(0, count), rest: sorted.slice(count) };
+}
+
+/**
+ * When to ask to open Orbit: late in the morning, at least most of a day before the last planned
+ * alert. Null when nothing is planned that far ahead.
+ */
+export function keepGoingAt(last: Date | undefined, today: Date, now: Date, calc: PrayerCalculator): Date | null {
+  if (!last) return null;
+  for (let offset = MAX_ALERT_DAYS; offset >= 0; offset -= 1) {
+    const { dhuhr } = calc(shiftDay(today, offset));
+    const at = dhuhr.getTime() - 60 * MINUTE;
+    if (isValidTime(dhuhr) && at > now.getTime() && at <= last.getTime() - 20 * 60 * MINUTE) return new Date(at);
+  }
+  return null;
+}
+
+export const SOUND_FILES: Record<AlertSound, string | null> = {
+  chime: "orbit_chime.wav",
+  bowl: "orbit_bowl.wav",
+  bells: "orbit_bells.wav",
+  dawn: "orbit_dawn.wav",
+  default: null,
+  silent: null,
+};
+
+/**
+ * The sound to hand to the phone. On Android the channel decides. On iOS an alert without a sound is
+ * silent, so "Phone default" has to be asked for: a name without a file gives the system's own sound.
+ */
+export function alertSoundFile({ kind, sound }: Pick<PlannedAlert, "kind" | "sound">, platform: string): string | undefined {
+  if (sound === "silent") return undefined;
+  const own = sound ?? (kind === "suhoor" || kind === "iftar" ? "chime" : "default");
+  if (platform !== "ios") return sound ? (SOUND_FILES[sound] ?? undefined) : undefined;
+  return SOUND_FILES[own] ?? "default";
 }
 
 /**

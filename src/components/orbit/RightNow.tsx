@@ -2,10 +2,10 @@ import { useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 
 import type { TrackerActions } from "@/components/orbit/PrayersView";
-import { LiveCountdown } from "@/components/orbit/primitives";
+import { LiveCountdown, SourceLine } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
 import { useStoredState, vibrate, worshipStamp } from "@/hooks/orbit/useStoredState";
-import { isRtl, pronunciationShown, t, tRef } from "@/lib/i18n";
+import { pronunciationShown, showEnglishMeanings, t } from "@/lib/i18n";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
 import { isRamadan } from "@/lib/orbit/events";
 import { IFTAR_DUA } from "@/lib/orbit/pronunciation";
@@ -231,11 +231,8 @@ export function RightNow(props: RightNowProps) {
               {IFTAR_DUA.arabic}
             </p>
             {pronunciationShown() ? <p className="mt-1 text-[0.9375rem] leading-relaxed italic">{IFTAR_DUA.latin}</p> : null}
-            <p className="mt-1 text-sm leading-relaxed text-o-muted">
-              {isRtl()
-                ? tRef("Abū Dāwūd")
-                : t("“The thirst is gone, the veins are moistened, and the reward is certain, if Allah wills.” · Abū Dāwūd")}
-            </p>
+            {showEnglishMeanings() ? <p className="mt-1 text-sm leading-relaxed text-o-muted" dir="auto">{IFTAR_DUA.meaning}</p> : null}
+            <SourceLine source={IFTAR_DUA.source} className="mt-1" />
           </div>
         ) : (
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3.5">

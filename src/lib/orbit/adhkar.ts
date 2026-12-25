@@ -1,5 +1,6 @@
 /**
- * Morning and evening adhkār. Short, widely narrated selections with their sources.
+ * Morning and evening adhkār. Each source has a number that can be looked up; who graded it how is in
+ * gradings.ts. Where the text, the count or the speaker comes from is in docs/RELIGIOUS-CONTENT.md.
  * `morning`/`evening` hold the wording for each session where it differs.
  */
 
@@ -26,7 +27,7 @@ export const ADHKAR: Dhikr[] = [
     meaning:
       "Allah — there is no god but He, the Ever-Living, the Sustainer of all. Neither drowsiness nor sleep overtakes Him… His Throne extends over the heavens and the earth, and guarding them does not tire Him. He is the Most High, the Most Great.",
     repeat: 1,
-    source: "al-Baqarah 2:255 · an-Nasāʾī, al-Ḥākim",
+    source: "al-Baqarah 2:255 · an-Nasāʾī, al-Ḥākim, Ṣaḥīḥ at-Targhīb 662",
     virtue: "Whoever recites it in the morning is protected until the evening, and in the evening until the morning.",
   },
   {
@@ -39,7 +40,7 @@ export const ADHKAR: Dhikr[] = [
     meaning:
       "Say: He is Allah, the One… Say: I seek refuge in the Lord of daybreak… Say: I seek refuge in the Lord of mankind… Recite all three, three times.",
     repeat: 3,
-    source: "Abū Dāwūd, at-Tirmidhī",
+    source: "Abū Dāwūd 5082, at-Tirmidhī 3575",
     virtue: "Said three times morning and evening, they will suffice you against everything.",
   },
   {
@@ -58,7 +59,7 @@ export const ADHKAR: Dhikr[] = [
         "We have entered the evening and the dominion belongs to Allah. Praise is for Allah; there is no god but Allah alone, without partner. His is the dominion and His the praise, and He has power over all things.",
     },
     repeat: 1,
-    source: "Muslim",
+    source: "Muslim 2723",
     virtue: "The Prophet ﷺ said it every morning and every evening.",
   },
   {
@@ -77,7 +78,7 @@ export const ADHKAR: Dhikr[] = [
         "O Allah, by You we enter the evening and by You we enter the morning, by You we live and by You we die, and to You is the final return.",
     },
     repeat: 1,
-    source: "at-Tirmidhī, Abū Dāwūd",
+    source: "al-Adab al-Mufrad 1199, Abū Dāwūd 5068, at-Tirmidhī 3391",
     virtue: "The Prophet ﷺ taught his Companions to say it morning and evening.",
   },
   {
@@ -88,7 +89,7 @@ export const ADHKAR: Dhikr[] = [
     meaning:
       "O Allah, You are my Lord; there is no god but You. You created me and I am Your servant, and I keep Your covenant and promise as best I can. I seek refuge in You from the evil I have done. I acknowledge Your favour upon me and I acknowledge my sin, so forgive me, for none forgives sins but You.",
     repeat: 1,
-    source: "al-Bukhārī",
+    source: "al-Bukhārī 6306",
     virtue: "Whoever says it with conviction and dies that day or night is among the people of Paradise.",
   },
   {
@@ -99,7 +100,7 @@ export const ADHKAR: Dhikr[] = [
     meaning:
       "In the name of Allah, with whose Name nothing on earth or in heaven can cause harm, and He is the All-Hearing, the All-Knowing.",
     repeat: 3,
-    source: "Abū Dāwūd, at-Tirmidhī",
+    source: "Abū Dāwūd 5088, at-Tirmidhī 3388",
     virtue: "Whoever says it three times, nothing will harm him.",
   },
   {
@@ -108,8 +109,8 @@ export const ADHKAR: Dhikr[] = [
     arabic: "رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا",
     meaning: "I am pleased with Allah as my Lord, with Islam as my religion, and with Muhammad ﷺ as my Prophet.",
     repeat: 3,
-    source: "Abū Dāwūd",
-    virtue: "Allah has promised to please whoever says it three times.",
+    source: "at-Tirmidhī 3389, Abū Dāwūd 5072, Aḥmad 23111",
+    virtue: "Narrated with the promise that Allah will please whoever says it.",
   },
   {
     id: "hasbiya",
@@ -118,8 +119,8 @@ export const ADHKAR: Dhikr[] = [
     meaning:
       "Allah is sufficient for me; there is no god but He. In Him I put my trust, and He is the Lord of the Mighty Throne.",
     repeat: 7,
-    source: "Abū Dāwūd",
-    virtue: "Allah will suffice whoever says it seven times in what concerns him.",
+    source: "Abū Dāwūd 5081",
+    virtue: "A saying of the Companion Abū ad-Dardāʾ: Allah will suffice whoever says it seven times in what concerns him.",
   },
   {
     id: "audhu",
@@ -127,7 +128,7 @@ export const ADHKAR: Dhikr[] = [
     arabic: "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ",
     meaning: "I seek refuge in the perfect words of Allah from the evil of what He has created.",
     repeat: 3,
-    source: "Muslim",
+    source: "Muslim 2709, at-Tirmidhī 3604",
     virtue: "Whoever says it in the evening, nothing will harm him that night.",
     sessions: ["evening"],
   },
@@ -137,7 +138,7 @@ export const ADHKAR: Dhikr[] = [
     arabic: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
     meaning: "Glory be to Allah, and praise be to Him.",
     repeat: 100,
-    source: "Muslim",
+    source: "al-Bukhārī 6405, Muslim 2691, 2692",
     virtue: "Said a hundred times, sins are forgiven even if they were like the foam of the sea.",
   },
 ];

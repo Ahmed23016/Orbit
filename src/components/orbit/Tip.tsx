@@ -35,9 +35,9 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Simple mode shows the day's times as a plain list, right at the top.",
-  "Restoring a backup can be undone, and Settings shows when you last made one.",
-  "Qibla gives the direction in words first, and buttons are easier to hit.",
+  "Alerts are set much further ahead, and times follow more countries' own calculation.",
+  "Adhkār, duʿāʾs and ḥadīths show their number and who graded them how.",
+  "Your records are no longer copied to Google. Save a backup now and then, in Settings.",
 ];
 
 /** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */

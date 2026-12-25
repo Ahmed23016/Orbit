@@ -499,6 +499,11 @@ export function BackupSettings() {
                   {message?.text ??
                     t("Your prayer log, qaḍāʾ count, fasts, Qibla places, tasbīḥ totals and settings, in one file.")}
                 </p>
+                {supportsNativeExtras() ? (
+                  <p className="text-[0.8125rem] leading-relaxed text-o-muted">
+                    {t("Orbit isn't part of Android's backup to Google. Removing the app removes your records, unless you saved a file.")}
+                  </p>
+                ) : null}
               </div>
             )
           }

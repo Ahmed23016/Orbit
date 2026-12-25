@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.7.0-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.7.1-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -30,7 +30,8 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
   common calculation methods are available, with both Asr opinions, high-latitude rules, per-prayer
   adjustments and an elevation setting. A mosque's timetable can be imported as a CSV file and is
   then used instead of the calculation for the days it covers. The timetable, jamāʿah times and
-  adjustments only count near the place they were set for (within 50 km).
+  adjustments only count near the place they were set for (within 50 km). Where each regional method
+  comes from, and how it compares with official times, is in [docs/CALCULATION-METHODS.md](docs/CALCULATION-METHODS.md).
 - The Today screen shows the times of the day on the sun's path, the next prayer, a countdown, when the current prayer's time ends, and the
   Hijri date (which changes at Maghrib).
 - Below that is one suggestion that fits the moment: morning or evening adhkār, the Friday sunnahs, a
@@ -39,7 +40,8 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 - Alerts can be set per prayer, with their own lead time, plus an optional alert before the mosque's
   jamāʿah and quiet hours. Each alert has "Prayed ✓" (which counts from the start of the prayer's
   time) and "Remind in 10 min" buttons. Alerts are
-  scheduled weeks ahead so they continue when the app is not opened. An optional reminder comes before
+  handed to the phone up to two months ahead on Android; an iPhone takes 64 at a time, so there Orbit
+  asks to be opened before they run out. An optional reminder comes before
   a prayer's time ends if it isn't marked yet, and a marked prayer no longer rings. Quiet hours count
   for every reminder except suhoor; those that can move come just before or after.
 
@@ -61,7 +63,8 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 
 ### Qibla
 
-- A compass corrected for magnetic declination, with an optional vibration guide.
+- A compass corrected for magnetic declination, with an optional vibration guide. The apps say when the
+  compass can't be trusted; a website on Android can't know.
 - A "Sky Window" view (also with the camera) that shows the sun, the moon and the Qibla direction.
 - Instructions for finding the Qibla from the sun, a shadow, the moon or the Pole Star.
 - Rasd al-Qibla: the time each day when the sun is in the Qibla direction (so a shadow lies on the
@@ -72,7 +75,8 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 
 - After-prayer adhkār in order: istighfār, *Allāhumma anta s-salām*, 33 × 3, the tahlīl and Āyat
   al-Kursī.
-- Morning and evening adhkār with sources and their reward. Adhkār and duʿāʾs are also written in
+- Morning and evening adhkār with sources and their reward. Narrations outside al-Bukhārī and Muslim
+  show who graded them how, also where scholars differ ([how texts are checked](docs/RELIGIOUS-CONTENT.md)). Adhkār and duʿāʾs are also written in
   Latin letters (Settings → Appearance & language → Pronunciation).
 - Everyday duʿāʾs (a selection from Ḥiṣn al-Muslim), with favourites, and the 99 Names with explanations.
 - A tasbīḥ counter, also for a dhikr and number of your own. On Android the volume keys can be used to count.
@@ -124,7 +128,8 @@ be switched on at the end or later in Settings.
 - Backup and restore: Settings → Backup & about. The backup is a single file containing the settings,
   tracker, qaḍāʾ and other saved data. The page shows when the last one was made; after two months of
   records without one, Today mentions it once (and again after half a year at the earliest). Restoring
-  replaces what is on the device and first keeps a copy of it, so it can be undone.
+  replaces what is on the device and first keeps a copy of it, so it can be undone. On Android nothing is
+  copied to Google: removing the app removes the records, unless a file was saved.
 - On Android 12 and later, allow "Alarms & reminders" so alerts arrive on time.
 
 ## Data and privacy
@@ -136,7 +141,7 @@ The app contacts outside services only in these cases:
 
 - City search and the place name for "Use my location": OpenStreetMap Nominatim. For the name, only a
   position rounded to about 1 km is sent.
-- Mosques nearby, when Search is pressed: OpenStreetMap Overpass.
+- Mosques nearby, when Search is pressed: OpenStreetMap Overpass, with a position rounded to about 1 km.
 - The optional "Look up" card: cloud cover from Open-Meteo, using a location rounded to about 10 km.
 
 "Send feedback" creates a text report that the user chooses to share; it does not include the location.
@@ -171,7 +176,7 @@ src/services/           alerts, backups, native bridge
 src/hooks/orbit/        app services, stored state, sensors
 android/, ios/          Capacitor projects (Android: widgets, live wallpaper, auto-silent)
 public/fonts/           Cormorant Garamond (SIL Open Font License), used by the wallpaper and widgets
-public/runners/         background task that keeps alerts scheduled
+public/runners/         iOS background task that adds alerts beyond the first 64, when iOS runs it
 tests/                  logic and render tests
 docs/                   release plans and the wallpaper preview page
 ```
@@ -208,7 +213,9 @@ signing values are kept in `android/signing-secrets.local.txt`, which is not com
 
 Run `npm run cap:sync` and `npm run cap:open:ios`, set the signing team in Xcode and enable Background
 Modes (fetch and processing, already declared in `Info.plist`). iOS allows 64 pending notifications,
-so the app schedules the nearest week and a background task adds more.
+so the app schedules the nearest ones and a background task adds more when iOS runs it, which isn't
+certain; the last alert therefore asks to open Orbit. After `cap sync` on Windows the paths in
+`ios/App/CapApp-SPM/Package.swift` have backslashes; run it on the Mac before building.
 
 ### Versioning
 
@@ -232,4 +239,4 @@ and `versionCode` increased by one) and in Xcode (`MARKETING_VERSION`, `CURRENT_
 
 ### Release plans
 
-[1.2](docs/PLAN-1.2.md) · [1.3](docs/PLAN-1.3-UX.md) · [1.4](docs/PLAN-1.4.md) · [1.5 and later](docs/PLAN-1.5.md)
+What comes next and why: [docs/BACKLOG.md](docs/BACKLOG.md). Earlier plans: [1.2](docs/PLAN-1.2.md) · [1.3](docs/PLAN-1.3-UX.md) · [1.4](docs/PLAN-1.4.md) · [1.5 and later](docs/PLAN-1.5.md)

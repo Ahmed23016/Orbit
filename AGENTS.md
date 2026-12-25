@@ -98,10 +98,12 @@ the user, with the version at the end, like the existing ones.
 - End with a report in `docs/NIGHT-REPORT.md`: what changed for the user, what was checked and how, what
   could not be checked, questions, and the branch name.
 
-## Still open (as of 2.7.0)
+## Still open (as of 2.7.1)
 
-1. Android: no warning when the compass is inaccurate; only iOS has one.
-2. The Android app asks for background location (it comes with the background-runner plugin) and never
-   uses it.
-3. Never tried on a real phone by the builder: alerts and their buttons, silence during prayer, adding
-   widgets, sharing and restoring a backup. Say so in reports; don't call these tested.
+What to build next and why is in `docs/BACKLOG.md`. How religious texts are checked is in
+`docs/RELIGIOUS-CONTENT.md`; every new source needs a number there and a named grading in `gradings.ts`.
+
+1. Never tried on a real phone by the builder: alerts and their buttons and sounds, the compass warning, silence
+   during prayer, adding widgets, sharing and restoring a backup. The steps are in `docs/DEVICE-TEST-2.7.1.md`.
+   Say so in reports; don't call these tested.
+2. No scholar has reviewed the religious content.

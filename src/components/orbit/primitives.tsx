@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { t } from "@/lib/i18n";
+import { t, tRef } from "@/lib/i18n";
+import { gradingText } from "@/lib/orbit/gradings";
 import { useNow } from "@/hooks/orbit/useNow";
 import { formatCountdown } from "@/lib/orbit/time";
 
@@ -265,4 +266,15 @@ export function EmptyState({
 export function LiveCountdown({ target }: { target: Date }) {
   const now = useNow(1000);
   return <>{formatCountdown(target, now)}</>;
+}
+
+/** Where a text comes from, and who graded it how. Scholars who differ are both named. */
+export function SourceLine({ source, className }: { source: string; className?: string }) {
+  const grading = gradingText(source);
+  return (
+    <p className={cn("text-[0.8125rem] leading-relaxed text-o-muted", className)} dir="auto">
+      {tRef(source)}
+      {grading ? <span className="block">{grading}</span> : null}
+    </p>
+  );
 }

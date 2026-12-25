@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Check, Flame, RotateCcw } from "lucide-react";
 
-import { Panel, Segmented } from "@/components/orbit/primitives";
+import { Panel, Segmented, SourceLine } from "@/components/orbit/primitives";
 import { todayStamp, useStoredState, vibrate, worshipStamp } from "@/hooks/orbit/useStoredState";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
 import { cn } from "@/lib/utils";
 import { cancelTodaysAdhkarAlert } from "@/services/prayerNotifications";
-import { pronunciationShown, showEnglishMeanings, t, tn, tRef } from "@/lib/i18n";
+import { pronunciationShown, showEnglishMeanings, t, tn } from "@/lib/i18n";
 import { adhkarLatin } from "@/lib/orbit/pronunciation";
 import { dayKey, shiftDay } from "@/lib/orbit/schedule";
 import { worshipDay } from "@/lib/orbit/time";
@@ -138,7 +138,7 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
                   ) : null}
                   {showEnglishMeanings() ? (<p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">{item.meaning}</p>) : null}
                   {item.virtue ? <p className="mt-2 text-[0.875rem] leading-relaxed text-o-accent" dir="auto">{t(item.virtue)}</p> : null}
-                  <p className="mt-2 text-[0.8125rem] text-o-muted">{tRef(item.source)}</p>
+                  <SourceLine source={item.source} className="mt-2" />
                   {item.repeat > 1 ? (
                     <div className="mt-3 h-1 overflow-hidden rounded-full bg-o-surface-2">
                       <div

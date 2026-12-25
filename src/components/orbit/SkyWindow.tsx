@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Camera, CameraOff, Compass, Moon, Smartphone, Sun } from "lucide-react";
 
 import { useCameraOrientation } from "@/hooks/orbit/useCameraOrientation";
+import { CompassWarning } from "@/components/orbit/CompassWarning";
 import { useDeviceHeading } from "@/hooks/orbit/useDeviceHeading";
 import { useNow } from "@/hooks/orbit/useNow";
 import { vibrate } from "@/hooks/orbit/useStoredState";
@@ -126,7 +127,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
   const [live, setLive] = useState(false);
   const [camera, setCamera] = useState(false);
   const [cameraError, setCameraError] = useState("");
-  const { heading: magneticHeading, permissionState, isSupported, requestPermission } = useDeviceHeading(live && !camera);
+  const { heading: magneticHeading, accuracy, permissionState, isSupported, requestPermission } = useDeviceHeading(live && !camera);
   const cameraOrientation = useCameraOrientation(camera);
   const declination = magneticDeclination(latitude, longitude, now);
 
@@ -359,7 +360,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
         const y = py(s.moon.altitude);
         const r = 10;
         if (s.camera) {
-          drawTarget(ctx, x, y, "#dfe5ff", "Moon");
+          drawTarget(ctx, x, y, "#dfe5ff", tr("Moon"));
         } else {
           const halo = ctx.createRadialGradient(x, y, 0, x, y, 30);
           halo.addColorStop(0, `rgba(220,228,255,${0.25 + 0.25 * s.moon.illumination})`);
@@ -384,7 +385,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
       if (s.sun.altitude > -1.5 && onScreen(s.sun.azimuth)) {
         const y = py(s.sun.altitude);
         if (s.camera) {
-          drawTarget(ctx, sunX, y, "#ffd88a", "Sun");
+          drawTarget(ctx, sunX, y, "#ffd88a", tr("Sun"));
         } else {
           const halo = ctx.createRadialGradient(sunX, y, 0, sunX, y, 70);
           halo.addColorStop(0, "rgba(255,248,220,0.95)");
@@ -457,7 +458,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
         ctx.font = "600 10px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(255,244,214,0.95)";
-        ctx.fillText("QIBLA", qx, qGround + 14);
+        ctx.fillText(tr("Qibla").toUpperCase(), qx, qGround + 14);
         ctx.font = "500 9px system-ui, sans-serif";
         ctx.fillStyle = "rgba(255,244,214,0.7)";
         ctx.fillText(`${s.distanceKm.toLocaleString("en-GB")} km`, qx, qGround + 25);
@@ -659,6 +660,7 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
             </button>
           </div>
         ) : null}
+        <CompassWarning active={liveHeading !== null} degrees={accuracy} className="empty:hidden" />
         {cameraError ? <p className="text-xs text-o-danger">{cameraError}</p> : null}
         {cameraError ? <OpenSettingsButton className="mt-2" /> : null}
         {camera ? (

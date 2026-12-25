@@ -353,6 +353,11 @@ export function SettingsView({
                         options={methodOptions}
                       />
                     </Row>
+                    {calculationMethods[settings.prayerMethod].note && !adjustments.enabled ? (
+                      <p className="px-4 py-3 text-[0.9375rem] leading-relaxed text-o-muted">
+                        {t(calculationMethods[settings.prayerMethod].note!)}
+                      </p>
+                    ) : null}
                     <Row
                       label={t("Asr")}
                       hint={settings.madhab === "hanafi" ? t("Hanafi (later Asr)") : t("Shafi, Maliki, Hanbali")}

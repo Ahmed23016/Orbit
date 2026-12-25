@@ -432,7 +432,7 @@ export function MonthView({
           />
           <div className="flex items-start justify-between gap-3 lg:mt-7">
             <div className="min-w-0">
-              <h1 className="pt-2 text-[2.5rem] leading-none font-medium tracking-[-0.03em] lg:text-[4.25rem]">
+              <h1 className="pt-2 text-[min(2.5rem,11.5vw)] leading-none font-medium tracking-[-0.03em] lg:text-[4.25rem]">
                 {monthName}
                 {thisYear ? null : (
                   <span className="font-normal opacity-75"> {formatDay(monthStart, { year: "numeric" })}</span>

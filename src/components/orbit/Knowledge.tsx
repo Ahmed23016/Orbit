@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bookmark, BookOpenText, Check, ChevronRight, Copy, Search, Share2, X } from "lucide-react";
 
-import { Disclosure, Panel, SectionLabel } from "@/components/orbit/primitives";
+import { Disclosure, Panel, SectionLabel, SourceLine } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
 import { useModal } from "@/hooks/orbit/useModal";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
@@ -14,6 +14,7 @@ import { canShareText, shareText } from "@/services/backup";
 import { useBackHandler } from "@/services/native";
 import { DUA_LATIN } from "@/lib/orbit/pronunciation";
 import { isRtl, nameMeaning, pronunciationShown, showEnglishMeanings, t, tRef } from "@/lib/i18n";
+import { gradingText } from "@/lib/orbit/gradings";
 
 function Arabic({ children, className }: { children: string; className?: string }) {
   return (
@@ -136,7 +137,7 @@ export function PrayerSheet({
         <Panel className="p-4">
           <Arabic>{guide.virtue.arabic}</Arabic>
           {showEnglishMeanings() ? (<p className="mt-2 text-sm leading-relaxed text-o-muted" dir="auto">“{guide.virtue.meaning}”</p>) : null}
-          <p className="mt-2 text-[0.6875rem] text-o-faint">{tRef(guide.virtue.source)}</p>
+          <SourceLine source={guide.virtue.source} className="mt-2" />
         </Panel>
       </div>
     </div>
@@ -158,7 +159,7 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
         </div>
         <Arabic className="mt-3">{reminder.arabic}</Arabic>
         {showEnglishMeanings() ? (<p className="mt-2 text-[0.9375rem] leading-relaxed" dir="auto">{reminder.meaning}</p>) : null}
-        <p className="mt-1.5 pb-4 text-[0.6875rem] text-o-faint">{tRef(reminder.source)}</p>
+        <SourceLine source={reminder.source} className="mt-1.5 pb-4" />
       </div>
       <button
         type="button"
@@ -210,7 +211,7 @@ function DuaRow({
     dua.arabic,
     pronunciationShown() ? DUA_LATIN[dua.id] : "",
     showEnglishMeanings() ? dua.meaning : "",
-    tRef(dua.source),
+    [tRef(dua.source), gradingText(dua.source)].filter(Boolean).join("\n"),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -228,7 +229,7 @@ function DuaRow({
       {pronunciationShown() ? <p className="mt-2 text-[1rem] leading-relaxed italic">{DUA_LATIN[dua.id]}</p> : null}
       {showEnglishMeanings() ? <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">{dua.meaning}</p> : null}
       {dua.note ? <p className="mt-2 text-[0.875rem] leading-relaxed text-o-muted" dir="auto">{t(dua.note)}</p> : null}
-      <p className="mt-2 text-[0.8125rem] text-o-muted">{tRef(dua.source)}</p>
+      <SourceLine source={dua.source} className="mt-2" />
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" aria-pressed={favourite} onClick={onFavourite} className={cn(DUA_BUTTON, favourite && "text-o-accent")}>
           <Bookmark className="h-4 w-4" fill={favourite ? "currentColor" : "none"} />

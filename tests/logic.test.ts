@@ -909,7 +909,7 @@ for (const [name, lat, lng, bearing, km] of [
 
 // ---------- Alerts that stay calm ----------
 {
-  const { planAlerts, silentWindow, outsideQuiet } = await import("../src/lib/orbit/alertPlan");
+  const { planAlerts, silentWindow, outsideQuiet, isOrbitAlert } = await import("../src/lib/orbit/alertPlan");
   type Input = Parameters<typeof planAlerts>[0];
   const tz = "Europe/Amsterdam";
   const calc = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
@@ -931,7 +931,7 @@ for (const [name, lat, lng, bearing, km] of [
   const sunset = calc(fasting).maghrib.getTime();
   const atSunset = (patch: Partial<Input>) => ofDay({ ramadan, ...patch }, fasting).filter((alert) => alert.at.getTime() === sunset);
   check("alerts: iftar and Maghrib are one", atSunset({}).length === 1 && atSunset({})[0].title === "Iftar and Maghrib" && atSunset({})[0].actions === true);
-  check("alerts: the iftar text is in it", atSunset({})[0].body.includes("Allāhumma laka"));
+  check("alerts: the iftar text is in it", atSunset({})[0].body.includes("Dhahabaẓ-ẓamaʾu"));
   check("alerts: iftar alone when Maghrib's alert is off or earlier", atSunset({ settings: { ...on, maghrib: false } })[0].kind === "iftar" && atSunset({ settings: { ...on, minutesBefore: 10 } })[0].kind === "iftar" && atSunset({ settings: { ...on, enabled: false } })[0].kind === "iftar");
   check("alerts: iftar keeps a sound when prayer alerts are silent", atSunset({ settings: { ...on, sound: "silent" } })[0].sound === "chime");
   check("alerts: no iftar outside Ramadan", ofDay({ ramadan }).every((alert) => alert.kind === "prayer"));
@@ -978,12 +978,176 @@ for (const [name, lat, lng, bearing, km] of [
 
   // Every alert its own id, in Orbit's range
   const all = planAlerts(input(fasting, { ...withJamaah, settings: { ...on, jamaahMinutes: 10, lastCall: 30 }, record: nothing, ramadan, adhkarReminders: true, kahfReminder: true, dayReminders: fast, now: new Date(2027, 1, 19, 1) }), -1, 21);
-  check("alerts: ids are unique and Orbit's own", new Set(all.map((alert) => alert.id)).size === all.length && all.every((alert) => alert.id >= 7000 && alert.id < 7990), String(all.length));
+  check("alerts: ids are unique and Orbit's own", new Set(all.map((alert) => alert.id)).size === all.length && all.every((alert) => isOrbitAlert(alert.id) && alert.id >= 10000), String(all.length));
 
   // Silence
   const adhan = new Date(2026, 11, 24, 12, 45);
   const from = (jamaahAt: Date | null) => (silentWindow(adhan, jamaahAt, 20).start - adhan.getTime()) / 60000;
   check("silence: starts after the adhan alert, or with the jamāʿah", from(null) === 1 && from(adhan) === 1 && from(new Date(adhan.getTime() + 15 * 60000)) === 15 && silentWindow(adhan, null, 20).end === adhan.getTime() + 20 * 60000);
+}
+
+// ---------- Regional methods against the times the authorities publish (2.7.1) ----------
+{
+  const { calculationMethods, isMethod } = await import("../src/lib/orbit/constants");
+  const { AR } = await import("../src/lib/i18n-ar");
+  const KEYS = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as const;
+  // Place, latitude, longitude, day, and that day's official fajr, sunrise, dhuhr, asr, maghrib, isha.
+  type Row = [string, number, number, string, string];
+  const official: Array<{ method: "jakim" | "tunisia" | "morocco"; zone: string; within: number; rows: Row[] }> = [
+    // e-solat.gov.my, zones WLY01, PNG01 and SBH07
+    { method: "jakim", zone: "Asia/Kuala_Lumpur", within: 2, rows: [
+      ["KL", 3.139, 101.687, "2026-2-25", "06:17 07:24 13:29 16:45 19:29 20:39"],
+      ["KL", 3.139, 101.687, "2026-6-25", "05:53 07:06 13:19 16:44 19:28 20:43"],
+      ["KL", 3.139, 101.687, "2026-9-25", "05:55 07:01 13:08 16:15 19:10 20:19"],
+      ["KL", 3.139, 101.687, "2026-12-25", "06:03 07:14 13:16 16:39 19:13 20:28"],
+      ["Penang", 5.414, 100.329, "2026-2-25", "06:23 07:30 13:34 16:51 19:33 20:43"],
+      ["Penang", 5.414, 100.329, "2026-6-25", "05:53 07:07 13:23 16:50 19:36 20:52"],
+      ["Penang", 5.414, 100.329, "2026-9-25", "06:00 07:06 13:13 16:22 19:14 20:23"],
+      ["Penang", 5.414, 100.329, "2026-12-25", "06:10 07:22 13:21 16:43 19:14 20:29"],
+      ["KotaKinabalu", 5.98, 116.073, "2026-2-25", "05:20 06:29 12:31 15:48 18:30 19:39"],
+      ["KotaKinabalu", 5.98, 116.073, "2026-6-25", "04:50 06:05 12:20 15:47 18:33 19:49"],
+      ["KotaKinabalu", 5.98, 116.073, "2026-9-25", "04:57 06:05 12:10 15:20 18:12 19:21"],
+      ["KotaKinabalu", 5.98, 116.073, "2026-12-25", "05:08 06:22 12:18 15:39 18:10 19:25"],
+    ] },
+    // meteo.tn (National Institute of Meteorology), Bizerte
+    { method: "tunisia", zone: "Africa/Tunis", within: 2, rows: [
+      ["Bizerte", 37.276, 9.873, "2026-2-15", "05:41 - 12:42 15:35 18:03 19:28"],
+      ["Bizerte", 37.276, 9.873, "2026-3-21", "04:55 - 12:35 15:55 18:36 20:01"],
+      ["Bizerte", 37.276, 9.873, "2026-6-21", "03:05 - 12:29 16:15 19:47 21:39"],
+      ["Bizerte", 37.276, 9.873, "2026-9-22", "04:40 - 12:20 15:41 18:20 19:46"],
+      ["Bizerte", 37.276, 9.873, "2026-1-10", "06:01 - 12:35 15:02 17:25 18:55"],
+      ["Bizerte", 37.276, 9.873, "2026-3-10", "05:12 - 12:38 15:50 18:26 19:50"],
+      ["Bizerte", 37.276, 9.873, "2026-5-10", "03:34 - 12:24 16:06 19:21 21:01"],
+      ["Bizerte", 37.276, 9.873, "2026-7-10", "03:17 - 12:33 16:18 19:46 21:34"],
+      ["Bizerte", 37.276, 9.873, "2026-8-10", "03:53 - 12:33 16:13 19:22 20:58"],
+      ["Bizerte", 37.276, 9.873, "2026-10-10", "04:56 - 12:15 15:22 17:54 19:18"],
+      ["Bizerte", 37.276, 9.873, "2026-11-10", "05:24 - 12:11 14:53 17:17 18:44"],
+      ["Bizerte", 37.276, 9.873, "2026-12-25", "05:58 - 12:27 14:51 17:12 18:43"],
+    ] },
+    // habous.gov.ma, December 2026 (Morocco is on GMT since September 2026; older time zone data isn't)
+    { method: "morocco", zone: "UTC", within: 1, rows: [
+      ["Rabat", 34.02, -6.84, "2026-12-1", "05:41 07:11 12:21 15:00 17:22 18:42"],
+      ["Rabat", 34.02, -6.84, "2026-12-5", "05:44 07:15 12:23 15:00 17:22 18:42"],
+      ["Rabat", 34.02, -6.84, "2026-12-10", "05:47 07:19 12:25 15:00 17:22 18:43"],
+      ["Casablanca", 33.573, -7.59, "2026-12-1", "05:43 07:13 12:25 15:04 17:27 18:45"],
+    ] },
+  ];
+  const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+  for (const { method, zone, within, rows } of official) {
+    const off = rows.flatMap(([place, latitude, longitude, day, times]) => {
+      const [year, month, date] = day.split("-").map(Number);
+      const calc = createPrayerCalculator(latitude, longitude, method, "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto")(new Date(year, month - 1, date, 12));
+      return times.split(" ").flatMap((clock, index) => {
+        const difference = clock === "-" ? 0 : minutes(formatClock(calc[KEYS[index]], zone)) - minutes(clock);
+        return Math.abs(difference) > within ? [`${place} ${day} ${KEYS[index]} ${difference}`] : [];
+      });
+    });
+    check(`method: ${method} is within ${within} min of the official times`, off.length === 0, off.join(", "));
+  }
+
+  // Umm al-Qura: Isha two hours after Maghrib in Ramadan
+  const gap = (day: Date, adjustments = DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, method: "umm" | "qatar" = "umm", hijri?: { method: "ummalqura"; adjustment: number }) => {
+    const times = createPrayerCalculator(21.39, 39.86, method, "shafi", adjustments, "auto", undefined, hijri)(day);
+    return Math.round((times.isha.getTime() - times.maghrib.getTime()) / 60000);
+  };
+  const [before, first, last, after] = [new Date(2027, 1, 7, 12), new Date(2027, 1, 8, 12), new Date(2027, 2, 8, 12), new Date(2027, 2, 9, 12)];
+  check("method: Umm al-Qura's Isha is later in Ramadan only", [before, first, last, after].map((day) => gap(day)).join() === "90,120,120,90", [before, first, last, after].map((day) => gap(day)).join());
+  check("method: Ramadan follows the chosen Hijri date", gap(before, undefined, "umm", { method: "ummalqura", adjustment: 1 }) === 120 && gap(last, undefined, "umm", { method: "ummalqura", adjustment: 1 }) === 90);
+  check("method: own numbers and other methods have no Ramadan rule", gap(first, { ...DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, enabled: true, useIshaInterval: true, ishaInterval: 90 }) === 90 && gap(first, undefined, "qatar") === 90);
+
+  // Suggestions, and settings of an older or newer version
+  const suggested = { "Asia/Kuala_Lumpur": "jakim", "Asia/Kuching": "jakim", "Asia/Singapore": "singapore", "Asia/Jakarta": "singapore", "Africa/Casablanca": "morocco", "Africa/Tunis": "tunisia", "Africa/Algiers": "algeria", "Africa/Cairo": "egyptian", "Asia/Kuwait": "umm", "Europe/Paris": "mwl" };
+  check("method: suggested for its country", Object.entries(suggested).every(([zone, method]) => recommendMethod(zone) === method));
+  check("method: everyone keeps the one they have", ["mwl", "egyptian", "karachi", "umm", "dubai", "qatar", "singapore", "turkey", "tehran", "moonsighting"].every((method) => normalizeSettings({ prayerMethod: method } as never).prayerMethod === method));
+  check("method: an unknown one from a newer backup doesn't leave the app without times", normalizeSettings({ prayerMethod: "later" } as never).prayerMethod === "mwl" && !isMethod("toString"));
+  check("method: names and notes are in Arabic", Object.values(calculationMethods).every(({ label, note }) => (!note || note in AR) && label in AR));
+}
+
+// ---------- Alerts for months, without opening Orbit (2.7.1) ----------
+{
+  const plan = await import("../src/lib/orbit/alertPlan");
+  const { planAlerts, fitAlerts, alertRoom, keepGoingAt, isOrbitAlert, isLeftover, alertSoundFile, MAX_ALERT_DAYS } = plan;
+  type Input = Parameters<typeof planAlerts>[0];
+  const base = normalizeSettings({} as never);
+  const on = { ...base.notifications, enabled: true };
+  const places = [
+    ["Amsterdam", 52.37, 4.9, "Europe/Amsterdam"],
+    ["Jakarta", -6.2, 106.85, "Asia/Jakarta"],
+    ["New York", 40.71, -74.01, "America/New_York"],
+    ["Riyadh", 24.71, 46.68, "Asia/Riyadh"],
+  ] as const;
+  // From here day 22 to 60 crosses the clock change in Europe and in America.
+  const today = new Date(2027, 1, 20, 12);
+  const now = new Date(2027, 1, 20, 1);
+  const make = (place: (typeof places)[number], patch: Partial<Input> = {}): Input => ({
+    calc: createPrayerCalculator(place[1], place[2], "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto"),
+    today, now, settings: on, timeZone: place[3], hour12: false, locationLabel: place[0], ...patch,
+  });
+
+  for (const place of places) {
+    const input = make(place);
+    const { planned, rest } = fitAlerts(planAlerts(input, -1, MAX_ALERT_DAYS), alertRoom("android"));
+    let wrong = 0;
+    let seen = 0;
+    for (let offset = 22; offset < MAX_ALERT_DAYS; offset += 1) {
+      const day = shiftDay(today, offset);
+      for (const key of FARD) {
+        const alert = planned.find(({ extra }) => extra?.day === dayKey(day) && extra.prayer === key);
+        seen += alert ? 1 : 0;
+        const right = alert && alert.at.getTime() === input.calc(day)[key].getTime() && alert.body.includes(formatClock(input.calc(day)[key], place[3]));
+        if (!right || !alert.actions || alert.sound !== on[key === "fajr" ? "fajrSound" : "sound"]) wrong += 1;
+      }
+    }
+    check(`alerts: day 22 to 60 at the right moment, with sound and buttons (${place[0]})`, wrong === 0 && seen === 5 * (MAX_ALERT_DAYS - 22) && rest.length === 0, `${wrong} wrong of ${seen}`);
+  }
+
+  // Everything switched on, all of Ramadan in it: within the phone's limits, and no gap or double at the seam.
+  const full = make(places[0], {
+    settings: { ...on, jamaahMinutes: 10, lastCall: 30 }, jamaah: { ...base.jamaah, enabled: true }, record: () => ({ done: [], paused: [] }),
+    adhkarReminders: true, kahfReminder: true, ramadan: { ...base.ramadan, enabled: true, iftarAlert: true, suhoorReminder: true },
+  });
+  const everything = planAlerts(full, -1, MAX_ALERT_DAYS);
+  check("alerts: two months have no id twice", new Set(everything.map(({ id }) => id)).size === everything.length && everything.every(({ id }) => isOrbitAlert(id)), String(everything.length));
+  for (const platform of ["android", "ios"]) {
+    const { planned, rest } = fitAlerts(everything, alertRoom(platform));
+    const last = planned.at(-1)!.at;
+    check(`alerts: the phone's limit is respected and nothing is lost after it (${platform})`,
+      planned.length <= (platform === "ios" ? 62 : 440) && planned.length + rest.length === everything.length && rest.every(({ at }) => at > last), `${planned.length}+${rest.length}`);
+    const ask = keepGoingAt(last, today, now, full.calc);
+    check(`alerts: "open Orbit" comes before the phone's own list ends (${platform})`, ask !== null && last.getTime() - ask.getTime() >= 20 * 3600000 && last.getTime() - ask.getTime() < 45 * 3600000, String(ask));
+  }
+  const plain = fitAlerts(planAlerts(make(places[0]), -1, MAX_ALERT_DAYS), alertRoom("ios")).planned;
+  check("alerts: only the five prayers last twelve days on an iPhone", (plain.at(-1)!.at.getTime() - now.getTime()) / 86400000 > 11.5);
+  check("alerts: nothing to keep going without alerts", keepGoingAt(undefined, today, now, full.calc) === null);
+
+  // The same alert keeps its id the next day, so it can stay planned.
+  const tomorrow = planAlerts({ ...make(places[0]), today: shiftDay(today, 1) }, -1, MAX_ALERT_DAYS);
+  const ids = new Map(planAlerts(make(places[0]), -1, MAX_ALERT_DAYS).map(({ id, at }) => [at.getTime(), id]));
+  check("alerts: an alert has the same id a day later", tomorrow.filter(({ at }) => ids.has(at.getTime())).every(({ id, at }) => ids.get(at.getTime()) === id));
+  check("alerts: those of an older version are recognised, others are not", [7001, 7990, 7999, 8000, 8999].every(isOrbitAlert) && ![0, 1, 6999, 9000, 9999, 12048, 71001].some(isOrbitAlert));
+  const idOn = (offset: number) => tomorrow.find(({ extra }) => extra?.day === dayKey(shiftDay(today, offset)))!.id;
+  check("alerts: only those from before yesterday are tidied away", !isLeftover(idOn(5), shiftDay(today, 5)) && !isLeftover(idOn(5), shiftDay(today, 6)) && isLeftover(idOn(5), shiftDay(today, 7)) && !isLeftover(7990, today));
+
+  // Sounds
+  const files = (platform: string) => (["chime", "default", "silent"] as const).map((sound) => alertSoundFile({ kind: "prayer", sound }, platform) ?? "-").join();
+  check("alert sound: iOS gets a name for the phone's own sound", files("ios") === "orbit_chime.wav,default,-", files("ios"));
+  check("alert sound: on Android the channel decides", files("android") === "orbit_chime.wav,-,-", files("android"));
+  check("alert sound: reminders are heard on iOS", alertSoundFile({ kind: "adhkar" }, "ios") === "default" && alertSoundFile({ kind: "suhoor" }, "ios") === "orbit_chime.wav" && alertSoundFile({ kind: "adhkar" }, "android") === undefined);
+
+  // The phones' own projects
+  const { readFileSync, existsSync } = await import("node:fs");
+  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const xcode = read("ios/App/App.xcodeproj/project.pbxproj");
+  const sounds = Object.values(plan.SOUND_FILES).filter((file) => file !== null);
+  check("alert sound: every file is in the Android and the Xcode project", sounds.length === 4 && sounds.every((file) =>
+    existsSync(new URL(`../android/app/src/main/res/raw/${file}`, import.meta.url)) && existsSync(new URL(`../public/sounds/${file}`, import.meta.url)) &&
+    xcode.includes(`${file} in Resources */ = {isa = PBXBuildFile`) && xcode.includes(`path = ../../../public/sounds/${file};`)));
+  const config = read("capacitor.config.ts");
+  const includes = config.slice(config.indexOf("includePlugins"), config.indexOf("]", config.indexOf("includePlugins")));
+  const plugins = Object.keys(JSON.parse(read("package.json")).dependencies).filter((name) => name.startsWith("@capacitor/") && !/\/(core|android|ios)$/.test(name));
+  check("android: every plugin but the background runner", plugins.length > 5 && plugins.every((name) => includes.includes(`"${name}"`) === (name !== "@capacitor/background-runner")), plugins.join());
+  const manifest = read("android/app/src/main/AndroidManifest.xml");
+  check("android: no cloud backup, no location in the background", manifest.includes('allowBackup="false"') && manifest.includes("data_extraction_rules") && !manifest.includes("ACCESS_BACKGROUND_LOCATION"));
 }
 
 // ---------- Right times everywhere, and records that aren't lost ----------
@@ -1072,6 +1236,53 @@ for (const [name, lat, lng, bearing, km] of [
   const untranslated = content.filter((text) => !(text in AR));
   check("arabic: every adhkār, duʿāʾ and prayer-guide text is translated", untranslated.length === 0, untranslated.slice(0, 3).join(" | "));
   check("arabic: a gloss for each of the 99 Names", AR_NAME_MEANINGS.length === 99 && NAMES.length === 99);
+}
+
+// ---------- Where every text comes from ----------
+{
+  const { ADHKAR } = await import("../src/lib/orbit/adhkar");
+  const { PRAYER_GUIDE, JUMUAH_GUIDE } = await import("../src/lib/orbit/prayerGuide");
+  const { IFTAR_DUA } = await import("../src/lib/orbit/pronunciation");
+  const { GRADERS, GRADES, GRADINGS, gradingOf, gradingText } = await import("../src/lib/orbit/gradings");
+  const sources = [
+    ...ADHKAR.map((item) => item.source),
+    ...AHADITH.map((item) => item.source),
+    ...AYAT.map((item) => item.source),
+    ...DUA_GROUPS.flatMap((group) => group.duas.map((dua) => dua.source)),
+    ...[...Object.values(PRAYER_GUIDE), JUMUAH_GUIDE].map((guide) => guide.virtue.source),
+    IFTAR_DUA.source,
+  ];
+  check("sources: each has a number to look up", sources.every((source) => /\d/.test(source)), sources.filter((source) => !/\d/.test(source)).join(" | "));
+  // A narration outside al-Bukhārī and Muslim says who graded it.
+  const book = /Abū Dāwūd|at-Tirmidhī|an-Nasāʾī|Ibn Mājah|al-Ḥākim|Aḥmad|al-Adab/;
+  const ungraded = sources.filter((source) => book.test(source) && !/(al-Bukhārī|Muslim) \d/.test(source) && !gradingOf(source));
+  check("sources: every narration outside al-Bukhārī and Muslim has a named grading", ungraded.length === 0, ungraded.join(" | "));
+  check("sources: al-Bukhārī and Muslim need none", gradingOf("al-Bukhārī 6306") === null && gradingOf("al-Baqarah 2:255") === null && gradingOf("Muslim 2709, at-Tirmidhī 3604") === null);
+  const virtue = (id: string) => ADHKAR.find((item) => item.id === id)!;
+  check("sources: where scholars differ, all are named", gradingText(virtue("radina").source) === "Scholars differ. al-Albānī: ḍaʿīf (weak); Bashshār ʿAwwād Maʿrūf: ḥasan (good); Zubayr ʿAlī Zaʾī: ḥasan (good)", gradingText(virtue("radina").source) ?? "");
+  check("sources: ḥasbiyallāh is given to the Companion who said it", /Abū ad-Dardāʾ/.test(virtue("hasbiya").virtue ?? "") && gradingOf(virtue("hasbiya").source)?.verdict === "differ");
+  check("sources: one all call weak says so", gradingOf("Abū Dāwūd 5096")?.verdict === "weak");
+  check("sources: one all accept names one scholar", gradingText("Abū Dāwūd 5088, at-Tirmidhī 3388") === "al-Albānī: ṣaḥīḥ (authentic)");
+  check("sources: graders and grades are in Arabic too", [...Object.values(GRADERS), ...Object.values(GRADES)].every((text) => text in AR));
+  check("sources: no grading is left empty", Object.values(GRADINGS).every((grading) => Object.keys(grading).length > 0));
+  // Brought in line with the cited narration in 2.7.1; docs/RELIGIOUS-CONTENT.md lists what still differs.
+  const dua = (id: string) => DUA_GROUPS.flatMap((group) => group.duas).find((item) => item.id === id)?.arabic ?? "";
+  check("sources: duʿāʾs follow the cited wording", dua("enter-home").includes("وَعَلَى اللَّهِ رَبِّنَا") && dua("leave-home").includes("عَلَى اللَّهِ، لَا حَوْلَ") && dua("anxiety").includes("وَالْجُبْنِ وَالْبُخْلِ"));
+  // "Fear Allah": the object takes a fatḥah.
+  check("sources: at-Tirmidhī 1987 is vowelled correctly", AHADITH.some((item) => item.arabic.startsWith("اتَّقِ اللَّهَ حَيْثُمَا")));
+}
+
+// ---------- When the compass can't be trusted ----------
+{
+  const { compassProblem } = await import("../src/lib/orbit/compass");
+  check("compass: an iPhone's small error is fine", compassProblem(10, null) === null && compassProblem(15, null) === null);
+  check("compass: an iPhone's large error is told in degrees", JSON.stringify(compassProblem(25.4, null)) === '{"kind":"calibrate","degrees":25}');
+  // Negative means "not calibrated" on iPhones, not "very accurate".
+  check("compass: an uncalibrated iPhone is not called accurate", compassProblem(-1, null)?.kind === "calibrate");
+  check("compass: Android's unreliable and low ask for a figure-eight", [0, 1].every((status) => compassProblem(null, { status, field: 48 })?.kind === "calibrate"));
+  check("compass: Android's medium and high are fine, from the equator to the poles", [2, 3].every((status) => [23, 48, 66].every((field) => compassProblem(null, { status, field }) === null)));
+  check("compass: a magnet nearby is told apart", compassProblem(null, { status: 3, field: 180 })?.kind === "metal" && compassProblem(null, { status: 3, field: 6 })?.kind === "metal");
+  check("compass: a website on Android claims nothing", compassProblem(null, null) === null);
 }
 
 // ---------- Alert settings and reviews ----------

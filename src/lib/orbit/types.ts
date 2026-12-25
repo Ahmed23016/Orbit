@@ -8,7 +8,14 @@ export type MethodKey =
   | "singapore"
   | "turkey"
   | "tehran"
-  | "moonsighting";
+  | "moonsighting"
+  | "jakim"
+  | "kuwait"
+  | "morocco"
+  | "algeria"
+  | "tunisia"
+  | "france12"
+  | "isna";
 
 export type MadhabKey = "shafi" | "hanafi";
 

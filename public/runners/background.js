@@ -1,10 +1,11 @@
 /*
- * Orbit background runner (Capacitor Background Runner). Runs in a small headless JS engine with
+ * Orbit background runner (Capacitor Background Runner), iOS only. On Android this plugin reads `scheduleAt`
+ * in the wrong time zone and drops the sound and buttons; Android plans its alerts without it. Runs in a small headless JS engine with
  * no access to the app's code, so the app hands it a precomputed plan of alerts ("savePlan") and
  * this file only schedules the ones that are coming up ("topUp", about twice a day).
  *
  * Keys in the runner's store:
- *   orbit.plan         JSON [{ id, title, body, at, channelId, sound, actionTypeId, extra }]
+ *   orbit.plan         JSON [{ id, title, body, at, sound, actionTypeId, extra }]
  *   orbit.runnerUntil  latest `at` already scheduled (ms); starts where the app's alerts end
  */
 
@@ -44,7 +45,6 @@ addEventListener("topUp", function (resolve, reject) {
             title: alert.title,
             body: alert.body,
             scheduleAt: new Date(alert.at),
-            channelId: alert.channelId,
             sound: alert.sound,
             actionTypeId: alert.actionTypeId,
             extra: alert.extra,

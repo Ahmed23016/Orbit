@@ -1,13 +1,39 @@
-import { CalculationMethod } from "adhan";
+import { CalculationMethod, type CalculationParameters } from "adhan";
 
 import type { PrayerAdjustmentSettings } from "./settings";
 import type { LocationPreset, MethodKey, PresetKey } from "./types";
 
-export const calculationMethods = {
+const NOT_CHECKED = "From published tables of methods, not compared with an official timetable. Check it with your mosque.";
+
+/** A method the adhan library doesn't have: its angles, and the minutes its timetable adds. */
+function byAngles(fajrAngle: number, ishaAngle: number, minutes: Partial<CalculationParameters["methodAdjustments"]> = {}) {
+  const params = CalculationMethod.Other();
+  params.fajrAngle = fajrAngle;
+  params.ishaAngle = ishaAngle;
+  params.methodAdjustments = { ...params.methodAdjustments, ...minutes };
+  return params;
+}
+
+type Method = {
+  label: string;
+  build: () => CalculationParameters;
+  /** What to know before choosing it, and how far it was checked. */
+  note?: string;
+};
+
+/**
+ * Where the added ones come from is in docs/CALCULATION-METHODS.md. "Checked" means compared with the
+ * times the country's own authority publishes; a test keeps those comparisons.
+ */
+export const calculationMethods: Record<MethodKey, Method> = {
   mwl: { label: "Muslim World League", build: () => CalculationMethod.MuslimWorldLeague() },
   egyptian: { label: "Egyptian", build: () => CalculationMethod.Egyptian() },
   karachi: { label: "Karachi", build: () => CalculationMethod.Karachi() },
-  umm: { label: "Umm al-Qura", build: () => CalculationMethod.UmmAlQura() },
+  umm: {
+    label: "Umm al-Qura",
+    build: () => CalculationMethod.UmmAlQura(),
+    note: "Isha is 90 minutes after Maghrib, and 120 minutes in Ramadan.",
+  },
   dubai: { label: "Dubai", build: () => CalculationMethod.Dubai() },
   qatar: { label: "Qatar", build: () => CalculationMethod.Qatar() },
   singapore: { label: "Singapore", build: () => CalculationMethod.Singapore() },
@@ -17,7 +43,36 @@ export const calculationMethods = {
     label: "Moonsighting Committee",
     build: () => CalculationMethod.MoonsightingCommittee(),
   },
-} as const;
+  jakim: {
+    label: "Malaysia (JAKIM)",
+    build: () => byAngles(18, 18, { fajr: 2, sunrise: -1, dhuhr: 2, asr: 2, maghrib: 2, isha: 1 }),
+    note: "Compared with the official Malaysian times for 2026: at most 2 minutes apart, in Kelantan 5 minutes at Isha.",
+  },
+  kuwait: { label: "Kuwait", build: () => byAngles(18, 17.5), note: NOT_CHECKED },
+  morocco: {
+    label: "Morocco",
+    build: () => byAngles(19, 17, { sunrise: -3, dhuhr: 5, maghrib: 5 }),
+    note: "Compared with the times of the Moroccan ministry for December 2026: at most 1 minute apart.",
+  },
+  algeria: { label: "Algeria", build: () => byAngles(18, 17), note: NOT_CHECKED },
+  tunisia: {
+    label: "Tunisia",
+    build: () => byAngles(18, 18, { fajr: -1, dhuhr: 7, maghrib: 3, isha: 1 }),
+    note: "Compared with the official Tunisian times on 12 days in 2026: at most 2 minutes apart.",
+  },
+  france12: {
+    label: "France (12°)",
+    build: () => byAngles(12, 12),
+    note: "Mosques in France use 12°, 15° or 18°, which can differ by more than half an hour at Fajr. Follow your own mosque.",
+  },
+  isna: {
+    label: "ISNA (15°)",
+    build: () => byAngles(15, 15),
+    note: "Many mosques in North America use 15°; others use 18° or the Moonsighting Committee. Follow your own mosque.",
+  },
+};
+
+export const isMethod = (key: unknown): key is MethodKey => typeof key === "string" && Object.hasOwn(calculationMethods, key);
 
 export const locationPresets: Record<PresetKey, LocationPreset> = {
   amsterdam: {
@@ -57,6 +112,9 @@ export const locationPresets: Record<PresetKey, LocationPreset> = {
     timeZone: "Asia/Jakarta",
   },
 };
+
+/** Umm al-Qura's Isha in Ramadan, in minutes after Maghrib. */
+export const UMM_RAMADAN_ISHA = 120;
 
 export function buildCalculationParameters(
   method: MethodKey,
@@ -123,10 +181,14 @@ export function recommendMethod(timeZone: string): MethodKey {
   if (city === "Istanbul") return "turkey";
   if (city === "Tehran") return "tehran";
   if (["Karachi", "Kolkata", "Calcutta", "Dhaka", "Kabul", "Colombo", "Kathmandu"].includes(city)) return "karachi";
-  if (["Singapore", "Kuala_Lumpur", "Kuching", "Jakarta", "Makassar", "Jayapura", "Pontianak", "Brunei"].includes(city)) {
+  if (["Kuala_Lumpur", "Kuching"].includes(city)) return "jakim";
+  if (["Casablanca", "El_Aaiun"].includes(city)) return "morocco";
+  if (city === "Algiers") return "algeria";
+  if (city === "Tunis") return "tunisia";
+  if (["Singapore", "Jakarta", "Makassar", "Jayapura", "Pontianak", "Brunei"].includes(city)) {
     return "singapore";
   }
-  if (["Cairo", "Amman", "Beirut", "Damascus", "Baghdad", "Khartoum", "Tripoli", "Algiers", "Tunis", "Casablanca"].includes(city)) {
+  if (["Cairo", "Amman", "Beirut", "Damascus", "Baghdad", "Khartoum", "Tripoli"].includes(city)) {
     return "egyptian";
   }
   if (zone.startsWith("America/") || zone.startsWith("Canada/") || zone.startsWith("US/")) return "moonsighting";

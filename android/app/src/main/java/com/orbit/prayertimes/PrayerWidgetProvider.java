@@ -166,7 +166,7 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(R.id.widget_row, column > 0 ? View.VISIBLE : View.GONE);
         } catch (Exception missing) {
             views.setTextViewText(R.id.widget_label, "ORBIT");
-            views.setTextViewText(R.id.widget_name, "Open Orbit");
+            views.setTextViewText(R.id.widget_name, context.getString(R.string.widget_open));
             views.setTextViewText(R.id.widget_time, "");
             views.setViewVisibility(R.id.widget_countdown, View.GONE);
             views.setViewVisibility(R.id.widget_jamaah, View.GONE);

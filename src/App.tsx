@@ -171,6 +171,10 @@ export default function App() {
   );
   // Jamāʿah times, a timetable and corrections only count at the place they were made for.
   const local = useMemo(() => settingsHere(settings, coords), [settings, coords]);
+  const hijriRule = useMemo(
+    () => ({ method: settings.hijriMethod, adjustment: settings.hijriAdjustment }),
+    [settings.hijriMethod, settings.hijriAdjustment]
+  );
   const calcFor = useCallback(
     (place: LocationPreset) =>
       createPrayerCalculator(
@@ -179,9 +183,11 @@ export default function App() {
         settings.prayerMethod,
         settings.madhab,
         settings.prayerAdjustments,
-        settings.highLatitude
+        settings.highLatitude,
+        undefined,
+        hijriRule
       ),
-    [settings.prayerMethod, settings.madhab, settings.prayerAdjustments, settings.highLatitude]
+    [settings.prayerMethod, settings.madhab, settings.prayerAdjustments, settings.highLatitude, hijriRule]
   );
   const updateHere = useCallback(
     (patch: SettingsPatch) => void updateSettings(madeHere(settings, patch, coords)),
@@ -221,7 +227,8 @@ export default function App() {
         settings.madhab,
         settings.prayerAdjustments,
         settings.highLatitude,
-        offsets
+        offsets,
+        hijriRule
       ),
     [
       coords.latitude,
@@ -231,6 +238,7 @@ export default function App() {
       settings.prayerAdjustments,
       settings.highLatitude,
       offsets,
+      hijriRule,
     ]
   );
 
@@ -252,7 +260,8 @@ export default function App() {
         settings.madhab === "hanafi" ? "shafi" : "hanafi",
         settings.prayerAdjustments,
         settings.highLatitude,
-        offsets
+        offsets,
+        hijriRule
       ),
     [
       coords.latitude,
@@ -262,6 +271,7 @@ export default function App() {
       settings.prayerAdjustments,
       settings.highLatitude,
       offsets,
+      hijriRule,
     ]
   );
 
