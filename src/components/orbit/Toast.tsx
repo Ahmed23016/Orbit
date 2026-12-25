@@ -21,7 +21,7 @@ export function showToast(toast: Omit<Toast, "id">) {
   for (const listener of listeners) listener(next);
 }
 
-/** Rendered once by App. A screen may lift it over a part without buttons with `--orbit-toast` (Today: the sky). Shows the newest toast for five seconds, or eight when there is something to tap. */
+/** Rendered once by App. A screen may move it to where it covers nothing you need with `--orbit-toast` and `--orbit-toast-top` (Today: the sky, or over the place and date). The place for it is always there, so a screen reader hears what appears in it. Shows the newest toast for five seconds, or eight when there is something to tap. */
 export function ToastHost() {
   const [toast, setToast] = useState<Toast | null>(null);
 
@@ -38,15 +38,13 @@ export function ToastHost() {
     return () => window.clearTimeout(timeoutId);
   }, [toast]);
 
-  if (!toast) return null;
-
   return (
     <div
       role="status"
       aria-live="polite"
-      className="orbit-fade fixed inset-x-0 bottom-[var(--orbit-toast,calc(env(safe-area-inset-bottom)+84px))] z-50 flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 top-[var(--orbit-toast-top,auto)] bottom-[var(--orbit-toast,calc(env(safe-area-inset-bottom)+84px))] z-50 flex justify-center px-3"
     >
-      <div className="flex max-w-md items-center gap-3 rounded-2xl bg-o-text px-4 py-3 text-sm text-o-bg shadow-xl">
+      {toast ? <div key={toast.id} className="orbit-fade pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-o-text px-4 py-3 text-sm text-o-bg shadow-xl">
         <span className="min-w-0 flex-1">{toast.text}</span>
         {toast.choice ? (
           <button
@@ -72,7 +70,7 @@ export function ToastHost() {
             {toast.actionLabel ?? t("Undo")}
           </button>
         ) : null}
-      </div>
+      </div> : null}
     </div>
   );
 }

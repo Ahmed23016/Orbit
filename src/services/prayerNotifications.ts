@@ -81,8 +81,12 @@ const channelId = (sound: AlertSound) => `orbit_prayer_${sound}`;
 export type AlertStatus = { at: number; ok: boolean; count: number; until: number | null };
 const ALERT_STATUS_KEY = "orbit:alert-status";
 
+/** Told to whoever shows the status, on `window`. */
+export const ALERT_STATUS_EVENT = "orbit:alert-status";
+
 async function saveAlertStatus(status: AlertStatus) {
   await Preferences.set({ key: ALERT_STATUS_KEY, value: JSON.stringify(status) }).catch(() => {});
+  window.dispatchEvent(new Event(ALERT_STATUS_EVENT));
 }
 
 /** The result of the last alert sync, for Settings → Alerts. */

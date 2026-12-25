@@ -624,7 +624,11 @@ export function SkyWindow({ latitude, longitude, timeZone, hour12, qibla, distan
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           role="img"
-          aria-label={`Sky view. The Qibla is at ${Math.round(qibla)} degrees. The sun is ${Math.round(sun.altitude)} degrees up at ${Math.round(sun.azimuth)} degrees.`}
+          aria-label={`${tr("Sky view. The Qibla is at {n}°.", { n: Math.round(qibla) })} ${
+            sun.altitude > 0
+              ? tr("The sun is {alt}° up, at {n}°.", { alt: Math.round(sun.altitude), n: Math.round(sun.azimuth) })
+              : tr("The sun is down.")
+          }`}
         />
         {camera && !cameraOrientation ? (
           <div className="absolute inset-x-4 bottom-4 rounded-xl bg-black/60 px-3 py-2 text-center text-xs text-white">

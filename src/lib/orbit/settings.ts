@@ -119,7 +119,8 @@ export type TextSize = "standard" | "large" | "larger";
 export type QuietHours = { enabled: boolean; start: string; end: string; keepFajr: boolean };
 
 /** Optional cards on Today (the tracker has its own `showTracker`). */
-export type TodayCards = { reminder: boolean; insights: boolean; lookUp?: boolean };
+/** `suggestions`: adhkār, al-Kahf and sunnah fasts when it is their time (on unless switched off). */
+export type TodayCards = { reminder: boolean; insights: boolean; lookUp?: boolean; suggestions?: boolean };
 
 /** A named place to switch to with one tap (Home, Work, Mosque…). */
 export type SavedPlace = { name: string; location: LocationPreset };

@@ -1,79 +1,87 @@
 # Backlog, roadmap and decisions
 
-What could still be done for Orbit, why, and in what order. This replaces the lists in `AUDIT-2.7.md` (sections 10
-to 12) and `REVIEW-2.6.md`; those stay as the evidence behind it. Last updated: 25 December 2026, with 2.8.0 (which
-contains 2.7.1) built but not published.
+What could still be done for Orbit, why, and in what order. **Only what the owner agreed to is built.** The evidence is in
+[REVIEW-2.8.md](REVIEW-2.8.md) and [AUDIT-2.7.md](AUDIT-2.7.md). Last updated: 25 December 2026, with 2.8.1 (which contains 2.7.1
+and 2.8.0) built but not published.
 
-**How to use it.** Add nothing without evidence. When something is done, remove it here and mention it in the commit. Effort: S is
-up to a day, M a few days, L more than a week. "Phone" means it can only be called done after a test on a real one.
+**How to use it.** Add nothing without evidence. When something is done, remove it here and mention it in the commit.
 
-## 1. Verified defects
+- **Value** is what someone notices. **Weight** is how much it matters for prayer or trust.
+- **Effort:** S up to a day, M a few days, L more than a week. **Upkeep** is what it costs every year after that.
+- **Phone** means it only counts as done after a test on a real one.
 
-| ID | What and evidence | Value | Effort | Depends on | Risk | Done when |
-|---|---|---|---|---|---|---|
-| D2 | "Bismillāh" before entering the toilet isn't in the narration that is cited (compared) | Medium | S | A source or a reviewer | Religious | The word has its own source, or is gone |
-| D4 | The camera view's description for screen readers is English in the Arabic app (code) | Low | S | – | Low | It goes through `t()` |
+## The order in short
 
-## 2. Reliability
+1. **Test on your phone, then publish 2.8.1.**
+2. **2.9: alerts you can check.**
+3. **2.10: adhkār that read well.**
+4. After that only what a reviewer, a Mac or real users make possible.
 
-| ID | What and evidence | Value | Effort | Depends on | Risk | Done when |
-|---|---|---|---|---|---|---|
-| R1 | Test 2.7.1 on a phone ([plan](DEVICE-TEST-2.7.1.md)); nothing about alerts has been heard yet | Highest | S for you | Your phone | – | Tests 1 to 5 pass |
-| R2 | Reliability page with a test alert; a silent failure is noticed only after the prayer | High | M | Decision 2, phone | Low | Every cause the phone can tell is named with one button; what it can't tell is said |
-| R3 | iPhone never tested at all | High for iPhone | S | A Mac and an iPhone | – | The iPhone part of the plan passes |
-| R4 | Morocco compared for one month only; Algeria and Kuwait not against an official table | Medium | S | Official tables | Low | Twelve days over the year, at most 2 minutes apart |
-| R5 | Packages used only for building have known advisories; none is in the app (`npm audit --omit=dev`: 0) | Low | S | – | Low | Updated with the next version |
+## Essential
 
-## 3. Friction in use
+Orbit isn't trustworthy enough without these.
 
-| ID | What and evidence | Value | Effort | Depends on | Risk | Done when |
-|---|---|---|---|---|---|---|
-| U1 | Today, "The horizon": built in 2.8 ([what and how checked](HORIZON-2.8.md)); not used by anyone yet | High, daily | S | 2.8 on a phone | Medium: a familiar screen changes | Two or three people used it for a few days |
-| U2 | Worship, concept A | High, daily | M | Decision 2 | Low | Any set of adhkār or duʿāʾs in two taps |
-| U3 | One dhikr at a time, remembering your place; the page is over 5,000 px long | High, daily | M | – | Low | Stop halfway, come back tomorrow evening: it is right |
-| U4 | A gentle restart after an absence: coming back after weeks now means many unmarked days | Medium | M | – | Low, wording | One question, no reproach, can be undone |
-| U5 | All alert settings on one page; now in "Alerts & tracker" and "Ramadan & Jumuʿah" | Medium | M | R2 | Low | Search and every old link lead there |
-| U6 | al-Kahf is asked twice on Fridays (seen) | Low | S | U1 | Low | Once |
+### First: the phone
 
-## 4. Visual quality
+| ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
+|---|---|---|---|---|---|---|---|---|---|
+| R1 | Test alerts, update and backup on a phone ([plan](DEVICE-TEST-2.7.1.md)) | Highest | Daily | Highest | S, by you | – | Your phone | – | Tests 1 to 5 pass |
 
-| ID | What and evidence | Value | Effort | Depends on | Risk | Done when |
-|---|---|---|---|---|---|---|
-| V1 | Plain headers on sub-pages; the sky takes 190 to 230 px above four rows | Medium | S | U1 | Low | The content starts within 120 px |
-| V2 | Qaḍāʾ and Your prayers in the same quiet form; rows with zero hidden | Medium | M | – | Low | Only what is owed is shown |
-| V3 | Details: Arabic line height, menu labels, ʿ and ʾ | Low | S | – | Low | Compared before and after |
+### 2.9: alerts you can check
 
-## 5. Improving what exists
+| ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
+|---|---|---|---|---|---|---|---|---|---|
+| R2 | One page that answers "can I rely on this?": the next alert, a test alert, what the phone blocks, battery saving. Also the way to choose your own sound, such as an adhān, through Android | High | Rare, but daily effect | Highest | M | Low | R1, decision 1, phone | Low: Android changes | Every cause the phone can tell has one button; the rest is said honestly |
+| U5 | All alert settings on that one page | Medium | Rare | Medium | M | Low | R2 | None | Search and old links lead there |
 
-| ID | What and evidence | Value | Effort | Depends on | Risk | Done when |
-|---|---|---|---|---|---|---|
-| E1 | A scholar or qualified reader checks the texts and rulings | High | S for me | Decision 5 | – | Their corrections are in the register |
-| E2 | Compare the texts with a printed edition; six rows in the [register](RELIGIOUS-CONTENT.md) ask for it | Medium | S | The books | – | No open notes |
-| E3 | Size of the Arabic just for reading | Medium | S | U3 | Low | Part of U3 |
-| E4 | Tablet: use the width in Worship and Settings | Low | M | U1, U2 | Low | Looked at on 768 and 1024 px |
-| E5 | First content after 2.1 s on a slow phone (measured at a sixth of the speed) | Medium | M | – | Low | Under 1.5 s in the same test |
+### 2.10: adhkār that read well
 
-## 6. New, once the above is done
+| ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
+|---|---|---|---|---|---|---|---|---|---|
+| U3 | One dhikr at a time, with your place kept, larger Arabic if wanted, the list as a choice | High | Twice a day | High | M | Low | Decision 1 | Low | Stop halfway, come back that evening: it is right |
 
-| ID | What and evidence | Value | Effort | Depends on | Risk | Done when |
-|---|---|---|---|---|---|---|
-| N1 | Eid morning: a time you fill in and what is recommended that day | Medium, twice a year | S | E1, U1 | Religious | Filled in, alerted, with sources |
-| N2 | Adhkār before sleep and a fuller set of duʿāʾs; Life With Allah has over 500, Orbit 24 | High | L | E1, a licence or free source, U3 | Religious, copyright | Every text through the policy |
-| N3 | The passages Orbit asks people to read (al-Kahf, al-Mulk) | Medium | L | E1, a verified Qurʾān text and licence | High: an error in the Qurʾān | Compared letter by letter with the source |
-| N4 | Widgets on the iPhone home and lock screen; Pillars and Mawaqit have them | High for iPhone | L | A Mac, R3 | Medium | Right all day without opening the app |
-| N5 | A month to print or share | Medium | S | – | Low | One page, also in Arabic |
-| N6 | More languages | High for reach | L | A translator for each | Low | No screen half translated |
+### Whenever possible
 
-## 7. Experiments
+| ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
+|---|---|---|---|---|---|---|---|---|---|
+| E1 | A scholar or qualified reader checks texts and rulings | High | Daily effect | Highest | S for me | – | Decision 3 | Low | Their corrections are in the [register](RELIGIOUS-CONTENT.md) |
+| D2 | "Bismillāh" before entering the toilet: its own source, or gone | Low | Daily | Medium | S | Religious | E1 | None | One of the two |
+| R4 | Times for Morocco, Algeria and Kuwait against official tables | Medium | Daily there | High | S | Low | Tables | Yearly | Twelve days, at most 2 minutes apart |
+| R5 | Update the building tools with known advisories; none is in the app | Low | – | Medium | S | Low | – | Each version | Clean |
 
-Only as a trial that can be thrown away.
+## Optional
 
-- **X1. A wake-up for Fajr on Android** that rings until it is stopped. People ask for it in this kind of app, but it needs an
-  extra permission and can wake others.
-- **X2. Concept B, the day as a line,** as a widget or a horizon style instead of as the main screen.
-- **X3. Times from the user's own mosque,** kept up to date, only if the source allows it and only when asked.
+Good, but Orbit is complete without them. One at a time, and only after the essentials.
 
-## 8. Rejected
+| ID | What | Value | How often | Effort | Risk | Needs | Upkeep |
+|---|---|---|---|---|---|---|---|
+| U2 | Worship opens with what fits now, then a library (concept A) | High | Daily | M | Medium: a familiar screen | U3, decision 1 | Low |
+| C2 | The calendar shows quietly which days are marked, and opens details the same way as Your prayers | Medium | Weekly | M | Low | – | None |
+| U4 | One gentle question after a long absence: start fresh or estimate | Medium | Rare | M | Low, wording | – | None |
+| V1 | Plain headers on sub-pages; the sky takes about 200 px there | Medium | Daily | S | Low | – | None |
+| V2 | Qaḍāʾ shows only what is owed | Medium | Weekly | M | Low | – | None |
+| E4 | Tablet: use the width in Calendar, Worship and Settings | Low | Few people | M | Low | U2, C2 | Low |
+| B1 | The backup screen says that pauses and places are in the file and that anyone with it can read it | Medium | Rare | S | Low | – | None |
+| V3 | Details: Arabic line height, ʿ and ʾ, no flame beside the streak | Low | Daily | S | Low | – | None |
+| N1 | Eid morning: a time you fill in and what is recommended | Medium | Twice a year | S | Religious | E1 | Low |
+| N5 | A month to print or share | Medium | Monthly | S | Low | – | None |
+| E5 | Faster start on slow phones (2.1 s in the slow test) | Medium | Daily | M | Low | – | None |
+
+## Speculative
+
+Not planned. Each needs something Orbit doesn't have, or proof that people want it.
+
+| ID | What | Why not now |
+|---|---|---|
+| N2 | A fuller set of duʿāʾs (istikhārah, sleep, parents, the deceased) | Needs E1 and a free source. The strongest of this list |
+| N3 | al-Kahf and al-Mulk to read | A mistake in the Qurʾān is unacceptable. Needs E1 and a letter-by-letter check |
+| N4, R3 | iPhone: test it, then widgets | Needs a Mac and an iPhone |
+| N6 | More languages | Needs a translator for each, for good |
+| X1 | A Fajr alarm that rings until stopped | Extra permission, wakes others, high upkeep. First see whether R2 and an own sound are enough |
+| X3 | Times straight from your own mosque | Depends on others and on their terms |
+| X4 | Putting two devices' records together | Easy to get wrong; nobody asked |
+
+## Rejected
 
 | Idea | Why |
 |---|---|
@@ -83,34 +91,20 @@ Only as a trial that can be thrown away.
 | A full Qurʾān reader with audio | Excellent free ones exist |
 | More Qibla methods, horizon styles or tools | Enough already; each costs upkeep |
 | Birthdays and anniversaries | Owner's decision |
-| Concept B for Worship, a list of ticks | Turns voluntary worship into a list of duties |
+| Worship as a list of ticks | Turns voluntary worship into duties |
+| More polishing of Today | Done. Only faults that people find |
 
-## Roadmap
+## When to stop
 
-| Version | Subject | Contents | Starts when |
-|---|---|---|---|
-| **2.8** | Trust (2.7.1) and Today | Built; nothing more goes in except what the phone tests find | Now: R1, U1 |
-| **2.8.x** | Reliability | R2, D4, U6, V1 | 2.8 has been used for two to four weeks |
-| **2.9** | Worship | U2, U3, E3, U5, V2 | 2.8 has settled |
-| **3.0** | Content | N1, N2 and perhaps N3 | There is a reviewer |
-| **iPhone** | Its own track | R3, N4 | There is a Mac and an iPhone |
-
-If no reviewer or Mac is found, 3.0 and the iPhone track don't start. Then Orbit goes to maintenance after 2.9: new
-yearly comparisons of the official times, updates for Android and Capacitor, and reported mistakes. That is a good end,
-not a failure.
-
-**When this list is empty,** look again at real use: a week of ordinary days, one day in Ramadan, a journey, a new phone. If
-that brings nothing of value, say so and recommend maintenance.
+Without a reviewer or a Mac, Orbit goes to maintenance after 2.10: a yearly check of the official times, updates for
+Android and Capacitor, and reported mistakes. That is a good end, not a failure.
 
 ## Decisions for the owner
 
-1. **Publish 2.8.0, with 2.7.1 in it?** *Advice: first do tests 1 to 5 on your phone with a signed app, and use Today for a few
-   days.* 2.7.1 can still go out by itself first; it is kept apart.
-2. **Which concepts?** The hybrid for Today was chosen and is built. *Advice for the rest: A for Worship, A for reliability.*
-3. **Showing gradings.** 2.7.1 names al-Albānī where the named scholars accept a narration, and all of them where they differ.
-   Is that how you want it? *Advice: yes, until a reviewer says otherwise.*
-4. **Entering home (Abū Dāwūd 5096).** The scholars listed all call it weak. Keep it with its grading or
-   remove it? *Advice: keep it until the reviewer has spoken.*
-5. **Who reviews the religious texts?** Without someone, no new content.
-6. **Umm al-Qura in Ramadan.** Isha is now two hours after Maghrib by itself. *Advice: leave it on; it is the published
-   rule, and anyone with their own corrections keeps those.*
+1. **The designs for alerts and adhkār.** The [concepts](concepts-2.8/README.md) are there. *Advice: A for both. I show real
+   previews before building.*
+2. **Publish 2.8.1, with 2.7.1 and 2.8.0 in it?** *Advice: after tests 1 to 5 on your phone with a signed app.*
+3. **Who reviews the religious texts?** Without someone, no new content. That person can also decide on "Bismillāh" at the toilet,
+   the duʿāʾ on entering home (Abū Dāwūd 5096, called weak), and how long "Eid Mubarak" shows.
+4. **Gradings.** Orbit names the scholars and says where they differ. *Advice: keep it so until a reviewer says otherwise.*
+5. **Umm al-Qura in Ramadan.** Isha is two hours after Maghrib by itself. *Advice: leave it on; it is the published rule.*

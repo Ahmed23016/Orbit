@@ -4,8 +4,9 @@ import { Download, Upload } from "lucide-react";
 import { Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
 import { JAMAAH_LABELS } from "@/lib/orbit/jamaah";
 import { elevationMinutes, type AppSettings, type JamaahKey, type SettingsPatch } from "@/lib/orbit/settings";
-import { getSilentAccess, openSilentAccessSettings, pinWidget, supportsNativeExtras, type WidgetName } from "@/services/nativeBridge";
+import { canOpenAppSettings, getSilentAccess, openSilentAccessSettings, pinWidget, supportsNativeExtras, type WidgetName } from "@/services/nativeBridge";
 import {
+  ALERT_STATUS_EVENT,
   getAlertStatus,
   type AlertStatus,
   requestNotificationPermission,
@@ -22,6 +23,7 @@ import { recordName } from "@/lib/orbit/recordNames";
 import { PRAYER_KEYS, PRAYER_LABELS, dayKey, isSameDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import { removeDamaged, useStorageProblems } from "@/services/safeStorage";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
+import { useAlertsBlocked } from "@/hooks/orbit/useAlertsBlocked";
 import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
 import { t, tn } from "@/lib/i18n";
 import {
@@ -1008,6 +1010,13 @@ export function TodayScreenSettings({
         <Row label={t("Simple mode")} hint={t("Today as a plain list, without the extra tools and statistics. Nothing is deleted.")}>
           <Switch label={t("Simple mode")} checked={settings.simpleMode} onChange={(simpleMode) => onUpdate({ simpleMode })} />
         </Row>
+        <Row label={t("Suggestions")} hint={t("Adhkār, Sūrat al-Kahf and sunnah fasts, when it is their time.")}>
+          <Switch
+            label={t("Suggestions")}
+            checked={settings.todayCards.suggestions !== false}
+            onChange={(suggestions) => onUpdate({ todayCards: { suggestions } })}
+          />
+        </Row>
         <Row label={t("Daily āyah or ḥadīth")} hint={t("With the Name of the day.")}>
           <Switch
             label={t("Daily āyah or ḥadīth")}
@@ -1100,12 +1109,54 @@ export function TodayScreenSettings({
 /** A website can't wake itself up. */
 export const WEB_ALERTS = "In a browser, alerts only come while Orbit is open. The Android app also alerts you when it is closed.";
 
-/** How far ahead alerts are scheduled, from the last sync; says so when the last sync failed. */
-export function AlertCoverage({ enabled }: { enabled: boolean }) {
+/**
+ * Whether alerts will come: how far ahead they are scheduled, from the last sync, or that the device
+ * doesn't let them through. `reminders`: something other than the prayer alerts is on.
+ */
+export function AlertCoverage({ enabled, reminders = false, onAllowed }: { enabled: boolean; reminders?: boolean; onAllowed?: () => void }) {
   const [status, setStatus] = useState<AlertStatus | null>(null);
+  const { blocked, clear } = useAlertsBlocked(enabled || reminders);
+  const [refused, setRefused] = useState(false);
   useEffect(() => {
-    void getAlertStatus().then(setStatus);
+    const read = () => void getAlertStatus().then(setStatus);
+    read();
+    window.addEventListener(ALERT_STATUS_EVENT, read);
+    return () => window.removeEventListener(ALERT_STATUS_EVENT, read);
   }, [enabled]);
+  if (blocked) {
+    const allow = async () => {
+      if ((await requestNotificationPermission()) !== "granted") return setRefused(true);
+      clear();
+      onAllowed?.();
+    };
+    return (
+      <div role="note" className="rounded-2xl border border-o-line bg-o-accent-soft p-4">
+        <p className="text-[0.9375rem] font-semibold">{t("Your alerts can't reach you")}</p>
+        <p className="mt-0.5 text-sm leading-relaxed text-o-muted">
+          {t("They are on in Orbit, but this device doesn't allow its notifications.")}
+        </p>
+        <div className="mt-3 grid">
+          {refused ? (
+            canOpenAppSettings() ? (
+              <OpenSettingsButton screen="notifications" />
+            ) : (
+              <p role="alert" className="text-sm leading-relaxed text-o-danger">
+                {t("Permission was denied. Allow notifications for Orbit in your settings.")}
+              </p>
+            )
+          ) : (
+            <button
+              type="button"
+              onClick={() => void allow()}
+              className="orbit-touch h-10 justify-self-start rounded-[0.625rem] bg-o-accent px-3.5 text-sm font-medium text-o-on-accent outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95"
+            >
+              {t("Allow")}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
   if (!enabled) return null;
   if (!Capacitor.isNativePlatform()) {
     return <p className="text-[0.9375rem] leading-relaxed text-o-muted">{t(WEB_ALERTS)}</p>;

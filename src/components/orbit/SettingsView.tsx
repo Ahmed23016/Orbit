@@ -41,7 +41,7 @@ import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { t } from "@/lib/i18n";
 import { supportsNativeExtras } from "@/services/nativeBridge";
 import { Capacitor } from "@capacitor/core";
-import { searchSettings, SETTINGS_GROUPS, type SettingsPage } from "@/lib/orbit/settingsSearch";
+import { searchSettings, SETTINGS_GROUPS, type OtherPlace, type SettingsPage } from "@/lib/orbit/settingsSearch";
 import { isElsewhere, isTuned, settingsHere } from "@/lib/orbit/localTuning";
 import { useBackHandler } from "@/services/native";
 
@@ -69,6 +69,10 @@ type SettingsViewProps = {
   initialPage?: SettingsPage | null;
   /** Goes to the mosque search. */
   onFindMosque?: () => void;
+  /** Goes to a screen outside Settings that was found with the search. */
+  onLeaveFor: (place: OtherPlace) => void;
+  /** Notifications were just allowed, so the alerts have to be planned. */
+  onAlertsAllowed: () => void;
   /** The times calculated for a place, without corrections. */
   calcFor: (place: LocationPreset) => PrayerCalculator;
   onPresetChange: (key: PresetKey) => void;
@@ -142,12 +146,14 @@ const NAV_ROW = "w-full text-start outline-none focus-visible:ring-2 focus-visib
 function SettingsNav({
   page,
   onOpen,
+  onLeaveFor,
   settings,
   location,
 }: {
   /** The open page, marked in the list on a wide screen. */
   page: SettingsPage | null;
   onOpen: (page: SettingsPage) => void;
+  onLeaveFor: (place: OtherPlace) => void;
   settings: AppSettings;
   location: LocationPreset;
 }) {
@@ -181,7 +187,10 @@ function SettingsNav({
                   type="button"
                   onClick={() => {
                     setQuery("");
-                    onOpen(found);
+                    if (found !== "pause" && found !== "prayers" && found !== "qada") onOpen(found);
+                    // Without the tracker there is nothing to see there, but it can be switched on.
+                    else if (found !== "qada" && !settings.showTracker) onOpen("alerts");
+                    else onLeaveFor(found);
                   }}
                   className={cn(NAV_ROW, "min-h-14 py-2.5")}
                 >
@@ -235,6 +244,8 @@ export function SettingsView({
   locationErrorMessage,
   initialPage = null,
   onFindMosque,
+  onLeaveFor,
+  onAlertsAllowed,
   calcFor,
 }: SettingsViewProps) {
   const [confirmReset, setConfirmReset] = useState(false);
@@ -250,15 +261,15 @@ export function SettingsView({
   const [notificationError, setNotificationError] = useState("");
   const notifications = settings.notifications;
   const jamaah = settingsHere(settings, location).jamaah;
-  // Quiet hours count for every reminder, so they are offered as soon as one is on.
-  const hasReminders =
-    notifications.enabled ||
+  const otherReminders =
     settings.adhkarReminders.enabled ||
     settings.fastingReminders ||
     settings.qiblaSunReminder ||
     settings.jumuah.kahfReminder ||
-    settings.zakatHawl !== null ||
-    settings.quietHours.enabled;
+    settings.zakatHawl !== null;
+  const ramadanReminders = settings.ramadan.enabled && (settings.ramadan.suhoorReminder || settings.ramadan.iftarAlert);
+  // Quiet hours count for every reminder, so they are offered as soon as one is on.
+  const hasReminders = notifications.enabled || otherReminders || settings.quietHours.enabled;
 
   const toggleNotifications = async (enabled: boolean) => {
     setNotificationError("");
@@ -318,7 +329,7 @@ export function SettingsView({
       />
       <div className="orbit-page grid grid-cols-1 items-start gap-8 pt-2 lg:grid-cols-[20rem_minmax(0,48rem)] lg:gap-24 lg:pt-4">
         {page === null || wide ? (
-          <SettingsNav page={page} onOpen={setPage} settings={settings} location={location} />
+          <SettingsNav page={page} onOpen={setPage} onLeaveFor={onLeaveFor} settings={settings} location={location} />
         ) : null}
         {page ? (
           <div className="orbit-flat grid grid-cols-1 gap-9">
@@ -628,7 +639,7 @@ export function SettingsView({
 
             {page === "alerts" ? (
               <>
-                <AlertCoverage enabled={notifications.enabled} />
+                <AlertCoverage enabled={notifications.enabled} reminders={otherReminders || ramadanReminders} onAllowed={onAlertsAllowed} />
                 <div>
                   <SectionLabel>{t("Reminders & tracker")}</SectionLabel>
                   <Panel className="divide-y divide-o-line">

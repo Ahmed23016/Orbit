@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { PausePanel } from "@/components/orbit/PausePanel";
@@ -78,6 +78,8 @@ type PrayersViewProps = {
   hijriMethod: HijriMethodKey;
   hijriAdjustment: number;
   onBack: () => void;
+  /** Opens at the pause, for someone who looked for it. */
+  atPause?: boolean;
   /** Goes to Worship → Qaḍāʾ. */
   onOpenQada: () => void;
 };
@@ -128,11 +130,12 @@ const rangeLabel = (from: Date, to: Date) =>
     ? `${formatDay(from, { day: "numeric" })} – ${formatDay(to, { day: "numeric", month: "short" })}`
     : `${formatDay(from, { day: "numeric", month: "short" })} – ${formatDay(to, { day: "numeric", month: "short" })}`;
 
-/** One prayer: filled when prayed, half when late, ringed when prayed in congregation. */
-function PrayerDot({ state }: { state: PrayerQuality | "open" | "coming" | "paused" }) {
+/** One prayer: filled when prayed, half when late, ringed when prayed in congregation, a cross when you said it wasn't prayed. */
+function PrayerDot({ state }: { state: PrayerQuality | "open" | "missed" | "coming" | "paused" }) {
   if (state === "coming") return <span className="h-1 w-1 rounded-full bg-o-faint/60" />;
   if (state === "paused") return <span className="h-0.5 w-3 rounded-full bg-o-faint" />;
   if (state === "open") return <span className="h-3 w-3 rounded-full border-[1.5px] border-o-faint" />;
+  if (state === "missed") return <X className="h-3.5 w-3.5 text-o-muted" strokeWidth={2.4} />;
   if (state === "late")
     return (
       <span className="h-3 w-3 overflow-hidden rounded-full border-[1.5px] border-o-accent">
@@ -161,9 +164,13 @@ export function PrayersView({
   hijriMethod,
   hijriAdjustment,
   onBack,
+  atPause = false,
   onOpenQada,
 }: PrayersViewProps) {
   useBackHandler(onBack);
+  useEffect(() => {
+    if (atPause) document.getElementById("prayers-pause")?.scrollIntoView({ block: "center" });
+  }, [atPause]);
   const wide = useWide();
   const now = useNow(30000);
   const today = getDateInTimeZone(now, timeZone);
@@ -301,11 +308,12 @@ export function PrayersView({
                       const prayed = getDone(day).includes(prayer);
                       const coming = !prayed && isComing(day, prayer);
                       const paused = !prayed && !coming && getPaused(day).includes(prayer);
+                      const missed = !prayed && !coming && !paused && tracker.saidNo(day, prayer);
                       const active = isSameDay(day, selected);
                       const name = `${t("{prayer}, {day}", {
                         prayer: prayerLabel(prayer, day),
                         day: formatDay(day, { weekday: "long" }),
-                      })}${paused ? `${t(", ")}${t("paused")}` : ""}`;
+                      })}${paused || missed ? `${t(", ")}${paused ? t("paused") : t("not prayed")}` : ""}`;
                       return (
                         <td key={dayKey(day)} className="p-0">
                           <button
@@ -326,7 +334,7 @@ export function PrayersView({
                               !coming && "active:scale-90",
                             )}
                           >
-                            <PrayerDot state={prayed ? getQuality(day, prayer) : coming ? "coming" : paused ? "paused" : "open"} />
+                            <PrayerDot state={prayed ? getQuality(day, prayer) : coming ? "coming" : paused ? "paused" : missed ? "missed" : "open"} />
                           </button>
                         </td>
                       );

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=1800" />
+<title>Orbit redesign concepts</title>
+<!-- Design mock-ups for review, not app code. Open through the dev server: ?v=a, ?v=b or ?v=c. -->
+<style>
+  @font-face { font-family: Geist; src: url(/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2); font-weight: 100 900; }
+  @font-face { font-family: Cormorant; src: url(/fonts/CormorantGaramond.ttf); font-weight: 300 700; }
+  @font-face { font-family: Naskh; src: url(/node_modules/@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2); font-weight: 400 700; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1800px; height: 940px; background: #c9cccf; font-family: Geist, sans-serif; position: relative; overflow: hidden; }
+  .pc, .ph { position: absolute; overflow: hidden; box-shadow: 0 30px 60px -25px rgba(20,25,35,.55); }
+  .pc { left: 50px; top: 70px; width: 1280px; height: 800px; border-radius: 12px; }
+  .ph { left: 1375px; top: 64px; width: 375px; height: 812px; border-radius: 44px; }
+  .abs { position: absolute; }
+  .num { font-variant-numeric: tabular-nums; }
+  svg { display: block; }
+  .nav { position: absolute; left: 0; right: 0; bottom: 0; height: 78px; display: grid; grid-template-columns: repeat(5,1fr); padding: 14px 10px 0; font-size: 12px; text-align: center; }
+  .nav span { opacity: .62; } .nav span.on { opacity: 1; font-weight: 600; }
+  .nav svg { margin: 0 auto 5px; }
+  .cal { display: grid; grid-template-columns: repeat(7,1fr); text-align: center; font-size: 14px; row-gap: 9px; }
+  .cal i { font-style: normal; opacity: .6; font-size: 12px; }
+  .cal b { font-weight: 400; height: 26px; line-height: 26px; }
+
+  /* A: Horizon */
+  .a { color: #fff; background: linear-gradient(#29476a 0%, #4f6b88 22%, #8f8f9a 38%, #d79f78 52%, #f3c890 61%, #1c2530 61%); }
+  .a.ph { background: linear-gradient(#29476a 0%, #4f6b88 20%, #8f8f9a 34%, #d79f78 45%, #f3c890 52%, #1c2530 52%); }
+  .a h1 { font-weight: 500; letter-spacing: -.035em; line-height: .95; }
+  .a .row { display: flex; align-items: center; height: 40px; font-size: 17px; }
+  .a .row em { font-style: normal; margin-left: auto; }
+  .a .past { opacity: .62; }
+  .a h2 { font-size: 16px; font-weight: 500; margin-bottom: 12px; }
+
+  /* B: Instrument */
+  .b { background: #142a4d; color: #f1e9d6; }
+  .b .rail svg { margin: 0 auto; }
+  .b .serif, .b .row { font-variant-numeric: lining-nums; }
+  .b .serif { font-family: Cormorant, serif; }
+  .b .row { display: grid; grid-template-columns: 1fr auto 40px; align-items: baseline; font-family: Cormorant, serif; font-size: 27px; font-weight: 500; padding: 9px 0; border-bottom: 1px solid rgba(214,176,103,.24); }
+  .b .row svg { justify-self: end; align-self: center; }
+  .b .row.next { color: #ecc77f; }
+  .b .past { color: #b9bfc6; }
+
+  /* C: Colour fields */
+  .c { background: #ece9e1; color: #1b2433; }
+  .c .band { position: absolute; padding: 12px 22px; }
+  .c .ar { font-family: Naskh, serif; }
+</style>
+</head>
+<body>
+<script>
+const P = [
+  { k: 'Fajr', ar: 'الفجر', t: 6.7, s: '06:42', done: 1 },
+  { k: 'Dhuhr', ar: 'الظهر', t: 12.667, s: '12:40', done: 1 },
+  { k: 'Asr', ar: 'العصر', t: 14.233, s: '14:14', done: 1 },
+  { k: 'Maghrib', ar: 'المغرب', t: 16.5, s: '16:30', next: 1 },
+  { k: 'Isha', ar: 'العشاء', t: 18.5, s: '18:30' },
+];
+const NOW = 15.8, SUNRISE = 8.817;
+const v = new URLSearchParams(location.search).get('v') || 'a';
+const tick = (c) => `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M3.5 9.5l3.6 3.6 7.4-8" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ring = (c) => `<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="6.5" fill="none" stroke="${c}" stroke-width="1.5" opacity=".7"/></svg>`;
+const ICON = {
+  Today: '<circle cx="11" cy="11" r="4"/><path d="M11 2v2.5M11 17.5v2.5M2 11h2.5M17.5 11h2.5"/>',
+  Calendar: '<rect x="3.5" y="4.5" width="15" height="14" rx="2"/><path d="M3.5 9h15M7.5 2.5v4M14.5 2.5v4"/>',
+  Worship: '<circle cx="11" cy="4" r="1.7"/><circle cx="5" cy="8" r="1.7"/><circle cx="17" cy="8" r="1.7"/><circle cx="6" cy="14.5" r="1.7"/><circle cx="16" cy="14.5" r="1.7"/><path d="M11 17v3.5"/>',
+  Qibla: '<circle cx="11" cy="11" r="8"/><path d="M14.5 7.5l-2 5-5 2 2-5z"/>',
+  Settings: '<path d="M3 7h9M16 7h3M3 15h3M10 15h9"/><circle cx="14" cy="7" r="2"/><circle cx="8" cy="15" r="2"/>',
+};
+const icon = (n, c) => `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round">${ICON[n]}</svg>`;
+const nav = (c, bg) => `<div class="nav" style="color:${c};background:${bg}">${Object.keys(ICON).map((n, i) => `<span class="${i ? '' : 'on'}">${icon(n, c)}${n}</span>`).join('')}</div>`;
+const month = (accent, on) => `<div class="cal num">${'MTWTFSS'.split('').map((d) => `<i>${d}</i>`).join('')}<b></b>${Array.from({ length: 31 }, (_, i) => i + 1).map((d) => `<b style="${d === 23 ? `background:${accent};color:${on};border-radius:50%;width:26px;margin:0 auto;font-weight:600` : ''}">${d}</b>`).join('')}</div>`;
+const WEEK = [['Thu', 5], ['Fri', 5], ['Sat', 4], ['Sun', 5], ['Mon', 3], ['Tue', 5], ['Wed', 3]];
+const week = (on, off, short) => `<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));font-size:12px;text-align:center">${WEEK.map(([d, n]) => `<div>${[5, 4, 3, 2, 1].map((i) => `<div style="height:11px;margin:0 ${short ? 3 : 5}px 4px;border-radius:2px;background:${i <= n ? on : off}"></div>`).join('')}<div style="margin-top:7px;opacity:.75">${short ? d[0] : d}</div></div>`).join('')}</div>`;
+
+/* A: the sun's real path; prayers after sunset sit below the horizon. */
+const alt = (t) => Math.cos(((t - 12.66) / 24) * 2 * Math.PI) - 0.536;
+function sky(w, hor, up, down, from, to, small) {
+  const x = (t) => ((t - from) / (to - from)) * w;
+  const y = (t) => { const a = alt(t); return hor - (a > 0 ? a * up : -down * (1 - Math.exp((a * up) / down))); };
+  const line = (a, b) => { let d = ''; for (let t = a; t <= b + 0.001; t += 0.1) d += `${d ? 'L' : 'M'}${x(t).toFixed(1)} ${y(t).toFixed(1)}`; return d; };
+  const f = small ? 13 : 16;
+  return `<defs><radialGradient id="g${w}"><stop offset="0" stop-color="#fff6dc" stop-opacity=".95"/><stop offset=".18" stop-color="#ffe7b4" stop-opacity=".6"/><stop offset="1" stop-color="#ffd694" stop-opacity="0"/></radialGradient></defs>
+  <path d="${line(from, to)}" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="1.5"/>
+  <path d="${line(from, NOW)}" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="2"/>
+  <circle cx="${x(NOW)}" cy="${y(NOW)}" r="${small ? 60 : 110}" fill="url(#g${w})"/><circle cx="${x(NOW)}" cy="${y(NOW)}" r="${small ? 12 : 17}" fill="#fffaf0"/>
+  ${P.map((p) => { const [dx, dy, an] = p.k === 'Maghrib' ? [14, -11, 'start'] : p.k === 'Asr' ? [14, -5, 'start'] : p.k === 'Dhuhr' ? [0, -15, 'middle'] : [0, 25, 'middle']; const next = !!p.next; return `<circle cx="${x(p.t)}" cy="${y(p.t)}" r="4" fill="#fff"/><text x="${x(p.t) + dx}" y="${y(p.t) + dy}" text-anchor="${an}" font-size="${f}" fill="${next ? '#1c2530' : '#fff'}" font-weight="${next ? 600 : 400}">${p.k}${small ? '' : `<tspan dx="7" opacity=".75">${p.s}</tspan>`}</text>`; }).join('')}`;
+}
+const A = () => `
+<section class="pc a">
+  <svg class="abs" width="1280" height="800">${sky(1280, 488, 520, 78, 4.5, 21.5)}</svg>
+  <div class="abs" style="left:44px;top:30px;font-size:15px;display:flex;gap:30px"><b style="font-weight:600">Today</b><span>Calendar</span><span>Worship</span><span>Qibla</span><span>Settings</span></div>
+  <div class="abs" style="right:44px;top:30px;font-size:15px;text-align:right">Amsterdam, Wednesday 23 December<br><span style="opacity:.8">14 Rajab 1448</span></div>
+  <div class="abs" style="left:44px;top:92px"><h1 style="font-size:92px">Maghrib</h1><div class="num" style="font-size:27px;margin-top:14px">in 42 minutes, at 16:30</div></div>
+  <div class="abs" style="left:44px;right:44px;top:634px;display:grid;grid-template-columns:1.05fr 1fr 1fr;gap:72px">
+    <div><h2>Asr prayed</h2><p style="font-size:15px;line-height:1.55;opacity:.82">Three of five today. Asr ends when the sun sets at 16:30.</p><div style="display:flex;gap:10px;margin-top:18px;font-size:15px"><span style="background:#ffd58f;color:#1c2530;border-radius:8px;padding:10px 16px;font-weight:600">Start adhkār</span><span style="border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:10px 16px">Undo</span></div></div>
+    <div><h2>This week</h2>${week('#ffd58f', 'rgba(255,255,255,.14)')}</div>
+    <div><h2>Tomorrow</h2><p style="font-size:15px;line-height:1.55;opacity:.82">15 Rajab, the last white day. A recommended fast, with suhoor until 06:42.</p><div style="margin-top:18px;font-size:15px;text-decoration:underline;text-underline-offset:4px">Remind me tonight</div></div>
+  </div>
+</section>
+<section class="ph a">
+  <svg class="abs" width="375" height="812">${sky(375, 422, 250, 34, 5.6, 19.9, true)}</svg>
+  <div class="abs" style="left:24px;right:24px;top:52px;display:flex;justify-content:space-between;font-size:14px"><span>Amsterdam</span><span>14 Rajab 1448</span></div>
+  <div class="abs" style="left:24px;top:92px"><h1 style="font-size:62px">Maghrib</h1><div class="num" style="font-size:20px;margin-top:12px">in 42 minutes, at 16:30</div></div>
+  <div class="abs num" style="left:24px;right:24px;top:506px">${P.map((p) => `<div class="row ${p.done ? 'past' : ''}" style="${p.next ? 'color:#ffd58f;font-weight:600' : ''}"><span>${p.k}</span><em>${p.s}</em><span style="width:34px;display:grid;justify-items:end">${p.done ? tick('#fff') : ring('#fff')}</span></div>`).join('')}</div>
+  ${nav('#fff', 'transparent')}
+</section>`;
+
+/* B: a 24-hour dial, noon at the top. */
+function dial(R, size, small) {
+  const c = size / 2, ang = (t) => ((t - 12) / 24) * 2 * Math.PI - Math.PI / 2;
+  const pt = (t, r) => [c + Math.cos(ang(t)) * r, c + Math.sin(ang(t)) * r].map((n) => n.toFixed(1));
+  const arc = (a, b, r) => `M${pt(a, r)}A${r} ${r} 0 ${b - a > 12 ? 1 : 0} 1 ${pt(b, r)}`;
+  let o = `<circle cx="${c}" cy="${c}" r="${R}" fill="#0f2240"/>`;
+  o += `<path d="M${c} ${c}L${pt(16.5, R)}A${R} ${R} 0 1 1 ${pt(SUNRISE, R)}Z" fill="#0a1830"/>`;
+  o += `<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="#d6b067" stroke-width="1.5"/><circle cx="${c}" cy="${c}" r="${R * 0.9}" fill="none" stroke="#d6b067" stroke-opacity=".45"/>`;
+  for (let i = 0; i < 96; i++) { const h = i % 4 === 0; o += `<path d="M${pt(i / 4, R * 0.9)}L${pt(i / 4, R * (h ? 0.945 : 0.92))}" stroke="#d6b067" stroke-opacity="${h ? 0.9 : 0.45}"/>`; }
+  [0, 6, 12, 18].forEach((h) => { const [x, y] = pt(h, R * 1.07); o += `<text x="${x}" y="${+y + 6}" text-anchor="middle" font-family="Cormorant" font-weight="600" font-size="${small ? 16 : 20}" fill="#d6b067">${h || 24}</text>`; });
+  const rr = R * 0.78, w = small ? 5 : 8;
+  o += `<path d="${arc(6.7, SUNRISE, rr)}" stroke="#7f93b8" stroke-width="${w}" fill="none"/><path d="${arc(12.75, 14.15, rr)}" stroke="#dfe4e6" stroke-width="${w}" fill="none"/><path d="${arc(14.32, NOW, rr)}" stroke="#ecc77f" stroke-width="${w}" fill="none"/><path d="${arc(NOW, 16.42, rr)}" stroke="#ecc77f" stroke-opacity=".35" stroke-width="${w}" fill="none"/><path d="${arc(16.58, 18.42, rr)}" stroke="#c0735a" stroke-width="${w}" fill="none"/><path d="${arc(18.58, 23.6, rr)}" stroke="#4c639a" stroke-width="${w}" fill="none"/>`;
+  P.forEach((p) => { const a = ang(p.t); const deg = (a * 180) / Math.PI; const flip = Math.cos(a) < -0.01; const [x, y] = pt(p.t, R * 0.68); o += `<path d="M${pt(p.t, R * 0.73)}L${pt(p.t, R * 0.9)}" stroke="#f1e9d6" stroke-width="1.5"/><text transform="translate(${x} ${y}) rotate(${flip ? deg + 180 : deg})" y="5" text-anchor="${flip ? 'start' : 'end'}" font-family="Cormorant" font-weight="600" font-size="${small ? 15 : 21}" fill="${p.next ? '#ecc77f' : '#f1e9d6'}">${p.k}</text>`; });
+  o += `<path d="M${pt(NOW, R * 0.73)}L${pt(NOW, R * 0.97)}" stroke="#fff7e2" stroke-width="2"/><circle cx="${pt(NOW, R)[0]}" cy="${pt(NOW, R)[1]}" r="${small ? 8 : 12}" fill="#fff1cc" stroke="#142a4d" stroke-width="3"/>`;
+  return `<svg width="${size}" height="${size}">${o}</svg>`;
+}
+const B = () => `
+<section class="pc b">
+  <div class="abs rail" style="left:0;top:0;bottom:0;width:104px;border-right:1px solid rgba(214,176,103,.24);padding-top:44px;display:grid;align-content:start;gap:30px;text-align:center;font-size:13px">${Object.keys(ICON).map((n, i) => `<div style="opacity:${i ? 0.7 : 1};color:${i ? '#f1e9d6' : '#ecc77f'}">${icon(n, i ? '#f1e9d6' : '#ecc77f')}<div style="margin-top:6px">${n}</div></div>`).join('')}</div>
+  <div class="abs" style="left:130px;top:56px">${dial(310, 690)}</div>
+  <div class="abs" style="left:335px;top:420px;width:280px;text-align:center"><div class="serif num" style="font-size:88px;line-height:.9;font-weight:500">16:30</div><div class="serif" style="font-size:25px;margin-top:8px;color:#ecc77f;font-weight:500">Maghrib in 42 minutes</div></div>
+  <div class="abs" style="left:872px;right:56px;top:54px">
+    <div class="serif" style="font-size:36px;font-weight:500;line-height:1.1">14 Rajab 1448</div><div style="font-size:15px;opacity:.78;margin:6px 0 24px">Wednesday 23 December, Amsterdam</div>
+    <div class="num">${P.map((p) => `<div class="row ${p.next ? 'next' : p.done ? 'past' : ''}"><span>${p.k}</span><span>${p.s}</span>${p.done ? tick('#d6b067') : ring('#d6b067')}</div>`).join('')}</div>
+    <div style="display:grid;grid-template-columns:1fr 1.15fr;gap:40px;margin-top:34px"><div><div class="serif" style="font-size:22px;font-weight:600;margin-bottom:14px">This week</div>${week('#d6b067', 'rgba(241,233,214,.13)', true)}<div style="font-size:14px;opacity:.78;margin-top:18px;white-space:nowrap">Qibla 125.6° south-east</div></div><div><div class="serif" style="font-size:22px;font-weight:600;margin-bottom:12px">December</div>${month('#d6b067', '#142a4d')}</div></div>
+  </div>
+</section>
+<section class="ph b">
+  <div class="abs" style="left:24px;right:24px;top:50px;display:flex;justify-content:space-between;align-items:baseline"><span class="serif" style="font-size:24px;font-weight:600">14 Rajab 1448</span><span style="font-size:14px;opacity:.8">Amsterdam</span></div>
+  <div class="abs" style="left:2px;top:78px">${dial(162, 371, true)}</div>
+  <div class="abs" style="left:108px;top:272px;width:160px;text-align:center"><div class="serif num" style="font-size:50px;line-height:.9;font-weight:500">16:30</div><div class="serif" style="font-size:17px;margin-top:5px;color:#ecc77f;font-weight:600">Maghrib in 42 min</div></div>
+  <div class="abs num" style="left:24px;right:24px;top:456px">${P.map((p) => `<div class="row ${p.next ? 'next' : p.done ? 'past' : ''}" style="font-size:24px;padding:7px 0"><span>${p.k}</span><span>${p.s}</span>${p.done ? tick('#d6b067') : ring('#d6b067')}</div>`).join('')}</div>
+  ${nav('#f1e9d6', '#142a4d')}
+</section>`;
+
+/* C: bands whose size follows how long each time lasts. */
+const F = [
+  { p: 0, h: 2.12, bg: '#4a5a7c', fg: '#fff' }, { n: 'Sunrise', s: '08:49', h: 3.85, bg: '#ddd6c3', fg: '#1b2433' },
+  { p: 1, h: 1.57, bg: '#b7cbd2', fg: '#1b2433' }, { p: 2, h: 2.27, bg: '#dda95c', fg: '#1b2433' },
+  { p: 3, h: 2, bg: '#a34f3d', fg: '#fff' }, { p: 4, h: 3.6, bg: '#1d2942', fg: '#fff' },
+];
+function bands(len, min) {
+  const T = F.reduce((a, f) => a + f.h, 0), free = len - min * F.length; let pos = 0;
+  return F.map((f) => { const size = min + (f.h / T) * free, at = pos; pos += size; const p = f.p === undefined ? null : P[f.p]; return { ...f, at, size, p, name: p ? p.k : f.n, time: p ? p.s : f.s, ar: p ? p.ar : '' }; });
+}
+const C = () => `
+<section class="pc c">
+  <div class="abs" style="left:40px;right:40px;top:28px;display:flex;font-size:15px;gap:28px"><b style="font-weight:600">Today</b><span>Calendar</span><span>Worship</span><span>Qibla</span><span>Settings</span><span style="margin-left:auto">Amsterdam, Wednesday 23 December, 14 Rajab 1448</span></div>
+  ${bands(1280, 120).map((f) => { const now = f.name === 'Asr'; return `<div class="band num" style="left:${f.at}px;width:${f.size + 1}px;top:78px;height:440px;background:${f.bg};color:${f.fg}"><div style="font-size:${now ? 30 : 21}px;font-weight:500;letter-spacing:-.02em">${f.name}</div><div style="font-size:16px;opacity:.85;margin-top:2px">${f.time}</div><div class="ar abs" style="right:20px;bottom:${now ? 62 : 14}px;font-size:${now ? 44 : 32}px;line-height:1.5">${f.ar}</div>${f.p?.done && !now ? `<div class="abs" style="left:20px;bottom:24px">${tick(f.fg)}</div>` : ''}${now ? `<div style="font-size:52px;font-weight:500;letter-spacing:-.04em;line-height:.98;margin-top:44px">42 min</div><div style="font-size:16px;margin-top:6px">until Maghrib</div><div class="abs" style="left:20px;bottom:22px;font-size:15px;font-weight:600;display:flex;gap:6px;align-items:center">${tick(f.fg)}Prayed</div>` : ''}</div>`; }).join('')}
+  <div class="abs" style="left:40px;right:40px;top:556px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:80px">
+    <div><div style="font-size:17px;font-weight:600;margin-bottom:14px">This week</div>${week('#1b2433', '#d2cec2')}</div>
+    <div><div style="font-size:17px;font-weight:600;margin-bottom:8px">December</div>${month('#a34f3d', '#fff').replace('class="cal num"', 'class="cal num" style="row-gap:3px"')}</div>
+    <div><div style="font-size:17px;font-weight:600;margin-bottom:12px">Tomorrow</div><p style="font-size:15px;line-height:1.55">15 Rajab, the last white day. A recommended fast, with suhoor until 06:42.</p><div style="margin-top:18px;font-size:15px;text-decoration:underline;text-underline-offset:4px">Remind me tonight</div></div>
+  </div>
+</section>
+<section class="ph c">
+  <div class="abs" style="left:22px;right:22px;top:50px;display:flex;justify-content:space-between;font-size:14px;font-weight:500"><span>Amsterdam</span><span>14 Rajab 1448</span></div>
+  ${(() => { const list = bands(652 - 70, 46); let y = 82; return list.map((f) => { const now = f.name === 'Asr'; const h = f.size + (now ? 70 : 0); const at = y; y += h; return `<div class="band num" style="left:0;right:0;top:${at}px;height:${h + 1}px;background:${f.bg};color:${f.fg};padding-top:11px"><div style="display:flex;align-items:center;font-size:18px"><span style="font-weight:500">${f.name}</span><span style="margin-left:12px;opacity:.85">${f.time}</span><span class="ar" style="margin-left:auto;font-size:22px;line-height:1.2">${f.ar}</span></div>${now ? `<div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px"><div><div style="font-size:50px;font-weight:500;letter-spacing:-.04em;line-height:1">42 min</div><div style="font-size:15px;margin-top:3px">until Maghrib</div></div><div style="background:#1b2433;color:#fff;border-radius:9px;padding:10px 14px;font-size:15px;font-weight:600;display:flex;gap:6px;align-items:center">${tick('#fff')}Prayed</div></div>` : ''}</div>`; }).join(''); })()}
+  ${nav('#1b2433', '#ece9e1')}
+</section>`;
+document.body.insertAdjacentHTML('beforeend', { a: A, b: B, c: C }[v]());
+</script>
+</body>
+</html>

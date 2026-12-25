@@ -26,6 +26,7 @@ function Notice({
   onAction,
   dismiss,
   onDismiss,
+  times = false,
 }: {
   title: string;
   text: string;
@@ -33,15 +34,21 @@ function Notice({
   onAction: () => void;
   dismiss?: string;
   onDismiss?: () => void;
+  /** It makes the times on the screen wrong, so it doesn't wait for a quiet moment. */
+  times?: boolean;
 }) {
   const button =
     "orbit-touch min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
   const onLine = useContext(NoticeLine);
   const [open, setOpen] = useState(false);
+  const count = onLine?.count;
+  const waits = onLine !== null && onLine.quiet && !times && !open;
   useEffect(() => {
-    onLine?.(1);
-    return () => onLine?.(-1);
-  }, [onLine]);
+    if (!count || waits) return;
+    count(1);
+    return () => count(-1);
+  }, [count, waits]);
+  if (waits) return null;
   const details = (
     <>
       <p className="mt-0.5 text-sm leading-relaxed text-o-muted">{text}</p>
@@ -86,6 +93,7 @@ function Notice({
 export function MovedNotice({ km, place, onUse, onDismiss }: { km: number; place: string; onUse: () => void; onDismiss: () => void }) {
   return (
     <Notice
+      times
       title={t("You seem to be somewhere else")}
       text={t("About {km} km from {place}, so the times here may not be right.", { km, place: t(place) })}
       action={t("Use my location")}
@@ -287,21 +295,30 @@ export function AlertsBlockedCard({ enabled, onAllow, onTurnOff }: { enabled: bo
  * The chosen place keeps another time than this device: either you travelled and the times are
  * still for the old place, or you chose a faraway one. Asked once, then a line keeps saying it.
  */
+/** Whose local time the times are in, when the device is set to another. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function zoneText(place: string, timeZone: string, now: Date): string | null {
+  const ahead = getTimeZoneOffsetMinutes(now, timeZone) + now.getTimezoneOffset();
+  if (ahead === 0) return null;
+  const values = { place: t(place), time: formatDuration(ahead) };
+  return ahead > 0
+    ? t("These times are in the local time of {place}, {time} ahead of this device.", values)
+    : t("These times are in the local time of {place}, {time} behind this device.", values);
+}
+
 export function ZoneNotice({ place, timeZone, now, onChange }: { place: string; timeZone: string; now: Date; onChange: () => void }) {
   const [settled, setSettled, loaded] = useStoredState<string[]>("orbit:zone-settled", []);
-  const ahead = getTimeZoneOffsetMinutes(now, timeZone) + now.getTimezoneOffset();
-  if (!loaded || ahead === 0) return null;
+  // Where notices are one line, the timetable says it instead: see zoneText.
+  const onLine = useContext(NoticeLine);
+  const text = zoneText(place, timeZone, now);
+  if (!loaded || !text) return null;
   const name = t(place);
-  const difference = formatDuration(ahead);
-  const text =
-    ahead > 0
-      ? t("These times are in the local time of {place}, {time} ahead of this device.", { place: name, time: difference })
-      : t("These times are in the local time of {place}, {time} behind this device.", { place: name, time: difference });
   // The two places, not the difference: summer time shouldn't ask again.
   const pair = `${timeZone}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
-  if (settled.includes(pair)) return <p className="text-sm leading-relaxed text-o-muted">{text}</p>;
+  if (settled.includes(pair)) return onLine ? null : <p className="text-sm leading-relaxed text-o-muted">{text}</p>;
   return (
     <Notice
+      times
       title={t("Are you still in {place}?", { place: name })}
       text={text}
       action={t("Change place")}

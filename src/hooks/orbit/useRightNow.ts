@@ -25,6 +25,8 @@ export type RightNowProps = {
   ramadan: RamadanSettings;
   jumuah: boolean;
   weeklyFasts: boolean;
+  /** Off: no adhkār, al-Kahf or sunnah fasts on Today. */
+  suggestions: boolean;
   tracker: TrackerActions;
   /** The prayer it is time for falls in a pause. */
   paused: boolean;
@@ -37,7 +39,7 @@ export type RightNowProps = {
 };
 
 /** What fits this moment of the day, for whoever shows it. Null while the records load. */
-export function useRightNow(props: RightNowProps): { fast: FastMoment | null; askFast: TodayLineItem | null; moment: TodayLineItem | null } | null {
+export function useRightNow(props: RightNowProps): { fast: FastMoment | null; askFast: TodayLineItem | null; moments: TodayLineItem[] } | null {
   const { now, today, timeZone, hour12, tracker } = props;
   const stamp = worshipStamp(now);
   const [adhkar, , adhkarLoaded] = useStoredState<{ day: string; counts: Record<string, number> }>("orbit:adhkar", { day: "", counts: {} });
@@ -58,7 +60,7 @@ export function useRightNow(props: RightNowProps): { fast: FastMoment | null; as
   const begun = (["morning", "evening"] as const).filter(begunIn);
   // Someone who isn't praying now isn't fasting tomorrow either, as far as anyone knows.
   if (props.paused) done.push("fast");
-  const moment = momentsNow({ ...props, done, hidden, begun })[0];
+  const moments = props.suggestions ? momentsNow({ ...props, done, hidden, begun }) : [];
 
   // Yesterday's Ramadan fast, when it was never answered: asked once the day itself is over.
   const yesterday = shiftDay(today, -1);
@@ -112,6 +114,7 @@ export function useRightNow(props: RightNowProps): { fast: FastMoment | null; as
       return {
         id,
         title: t("The last hour of Friday"),
+        short: t("Friday duʿāʾ"),
         note: t("A time when duʿāʾ is answered, until {time}.", { time: clock(until) }),
         actions: [{ label: t("Open duʿāʾs"), onClick: props.onOpenDuas }],
         onHide,
@@ -121,6 +124,7 @@ export function useRightNow(props: RightNowProps): { fast: FastMoment | null; as
       return {
         id,
         title: t("Read Sūrat al-Kahf"),
+        short: t("Sūrat al-Kahf"),
         note: t("A sunnah of Friday, until Maghrib at {time}.", { time: clock(until) }),
         actions: [{ label: t("I have read it"), onClick: readKahf }],
         onHide,
@@ -129,17 +133,19 @@ export function useRightNow(props: RightNowProps): { fast: FastMoment | null; as
     return {
       id,
       title: fastDay && dayKey(fastDay) === dayKey(today) ? t("Today is a sunnah fast") : t("Tomorrow is a sunnah fast"),
+      short: t("Sunnah fast"),
       note: t("{reason}. Suhoor ends at {time}.", { reason: reason ?? "", time: clock(until) }),
       onHide,
     };
   };
 
   return {
-    fast: fastMoment({ ...props, getPaused: tracker.getPaused }),
+    fast: fastMoment({ ...props, getPaused: tracker.getPaused, maghribPrayed: tracker.getDone(today).includes("maghrib") }),
     askFast: askFast
       ? {
           id: "fasted",
           title: t("Did you fast yesterday?"),
+          short: t("Yesterday's fast"),
           actions: [
             { label: t("Yes"), onClick: () => answerFast(true) },
             { label: t("No"), onClick: () => answerFast(false) },
@@ -147,6 +153,6 @@ export function useRightNow(props: RightNowProps): { fast: FastMoment | null; as
           onHide: () => hide("fasted"),
         }
       : null,
-    moment: moment ? suggestion(moment) : null,
+    moments: moments.map((moment) => ({ ...suggestion(moment), until: moment.until, begun: begun.some((id) => id === moment.id) })),
   };
 }

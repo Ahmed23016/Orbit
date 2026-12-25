@@ -25,17 +25,23 @@ Simple mode keeps its own plain list. It was made for people who want exactly th
    stands on a soft ground, and the next one has its time in the accent colour. Neither depends on colour alone.
 3. **Tomorrow.** After Isha the sky says "Tomorrow" and the timetable shows tomorrow with its date, as in 2.7. The row of five
    keeps the day you are in until Fajr, so tonight's Isha can still be marked. After midnight it says "Yesterday".
-4. **Points on the path.** Measured over a year in five cities: on a phone two points are nearer than 44 px on most days, and
-   on every day in Mecca, Jakarta and Istanbul (Oslo in June: 18 px). So a tap near a point opens that prayer's details and
-   **never records anything**. Elsewhere the sky opens the sky view, as before. Everything a point does can also be done in the
-   timetable, so nobody needs to hit one.
+4. **Points on the path.** Each point is a button with the prayer's name, time and what is recorded, also for the keyboard and
+   a screen reader. It opens that prayer's details and **never records anything**, because on a phone two points are nearer than
+   44 px on most days. The nearest point wins. In the details the record can be changed. Everything can also be done in the timetable.
 5. **Full timetable.** One tap on "All times", or scrolling. Sunrise is always in view in the foot.
 6. **Recording.** The same rules as 2.7 (`record.ts`): mark, unmark, Undo, "It was late", pauses, combining on a journey,
    the days before. After marking, the question "alone or in jamāʿah" takes the place of the button, then the tasbīḥ. Same
    place, same height, so nothing moves under a finger. A second tap within half a second is ignored.
-7. **Reminders.** One line at a time, in this order: something that makes the times or alerts wrong, breaking the fast,
-   yesterday's fast, yesterday's prayers, what is new, the moment's suggestion. The others wait below, and the foot says how
-   many. In the last 15 minutes of an unmarked prayer, and the last 5 before iftar, suggestions step aside; warnings about wrong times don't.
+7. **Reminders.** One at a time, chosen by the moment (`reminderOrder.ts`):
+   1. something that makes the times or alerts wrong;
+   2. what passes: the duʿāʾ at iftar, the last hour of Friday;
+   3. what closes within the hour;
+   4. what fits now: adhkār once the prayer is marked, tomorrow's fast after Isha;
+   5. questions about the record; then what stays open longer, then news.
+
+   The others wait below. The foot names it when there is one ("Evening adhkār") and counts when there are more ("3 reminders").
+   Nothing shows in the last 15 minutes of an unmarked prayer, in the last 5 before iftar, or while Orbit asks how you prayed.
+   Before Fajr, questions and news wait. "Suggestions" can be switched off in Settings.
 8. **Deadlines.** The texts of 2.7 stay: Isha "until midnight", valid until Fajr, best before midnight; Asr best before the sun
    yellows. The countdown "6 min left" only ever counts to the real end of a prayer. So it never counts to midnight for Isha,
    and for a traveller who combines it counts to the end of the later prayer.
@@ -43,11 +49,12 @@ Simple mode keeps its own plain list. It was made for people who want exactly th
    the quiet line has the time of iftar. After midnight the sky says when suhoor ends and that this is Fajr; with imsak on, it counts to
    imsak first and still says when suhoor ends. During a pause nothing assumes a fast.
 10. **Text size.** Nothing in the row is capped or shrunk. A long name (Jumuʿah) takes room from a short one; when five columns still
-    don't fit at the chosen size, the row becomes five lines.
+    don't fit at the chosen size, the row becomes five lines. On a small screen the advice gets its own line and the path goes, so
+    that the marks stay above the menu.
 11. **Arabic.** Row, path and lines run from right to left in time order. No tightened letters: Arabic is joined up.
 12. **Transitions.** The part below the horizon hangs from the bottom of the screen, so the times never move. The sky absorbs every
-    change. Names and lines fade. With reduced motion nothing animates. The message with "Undo" floats over the sky, so it
-    doesn't cover the times.
+    change. Names and lines fade. With reduced motion nothing animates. The message with "Undo" floats
+    between the big name and the action; without a path it sits at the top. It covers neither.
 
 ## What changes for someone used to 2.7
 
@@ -69,15 +76,45 @@ No function is removed.
 - A foot with sunrise and "All times". The path is a little lower to make room for it.
 - After marking, the question about jamāʿah takes the button's place before the tasbīḥ does.
 - Before iftar the line is free for the evening adhkār; the duʿāʾ comes at iftar itself.
-- On the smallest phone with the largest text a suggestion waits below, instead of the times.
+- When there is no room for a reminder, it waits below instead of pushing the times away.
+
+## The last round (25 December 2026)
+
+Found by using it, not by looking at it. Each was reproduced first.
+
+| What went wrong | Now |
+|---|---|
+| A question about yesterday hid the last hour of Friday | What passes comes first |
+| Two questions at once right after marking | One; the rest waits |
+| "1 more" didn't say what | Its name, or how many reminders |
+| After Maghrib "4 Ramadan" stood next to "day 3" | One date |
+| Marks behind the menu with the largest text | In view, except in the case below |
+| Undo covered the name of the prayer | It covers nothing |
+| Three days in the background: the old day and "0m 00s" | The right day at once |
+| A new prayer appeared up to 15 seconds late | Within 2 seconds |
+| The times jumped up to 63 px after marking (small phone, largest text) | They stay in place |
+| "Not prayed" looked the same as "not marked" | A cross, everywhere the same |
+| Tablet: a stretched phone | Now and the times side by side, two columns below |
+
+Pictures: [phone](horizon-2.8/11-refined-phone.jpg), [tablet, computer, phone on its side](horizon-2.8/12-refined-wide.jpg). Pictures 1 to 10
+are from before this round.
 
 ## How it was checked (25 December 2026)
 
-- `npm test`: 545 rules and 166 screens, lint, the website and an Android debug build: all pass.
-- 152 combinations in a real browser: 19 situations, 375 × 812 and 335 × 600, standard and largest text, English and
-  Arabic. In all of them the action and the five times are in view, nothing runs off the screen or is cut, and
-  everything to tap is at least 44 px.
-- 40 checks with real taps: marking, a double tap, alone or in jamāʿah, Undo, unmarking, a forgotten prayer and "It was
-  late", yesterday's prayers, Isha after midnight, points on the path, warnings, the duʿāʾ, the keyboard.
-- Looked at: dark, five horizons, tablet, computer, landscape, 12-hour times, Eid, journey, pause, Tromsø in June and December.
-- Not tested: a real phone, an iPhone, a screen reader. Nobody but the builder has used it yet.
+**Verified, in a real browser or by automatic tests**
+
+- `npm test`: 561 rules and 166 screens, lint, the website and an Android debug build: all pass.
+- 184 phone combinations: 23 situations, 375 × 812 and 335 × 600, standard and largest text, English and Arabic. The action
+  and the five times are in view in all of them.
+- The same 23 situations on a tablet and on a phone on its side: another 184 combinations, with the same result.
+- 40 checks with real taps, and 76 in whole sequences with a moving clock: marking, Undo, editing, jamāʿah, days away, a new
+  prayer, sunset, midnight and Fajr with the app open, another time zone, offline, pausing and resuming, language, text size,
+  dark, several reminders at once.
+
+**Known limit.** In 10 of the 368 combinations the round marks are just below the edge, while the times are in view. All have the largest
+text, on the smallest phone or a phone on its side, after midnight or with a warning about the times.
+
+**Assumed:** that this order of reminders suits other people. Only the builder has used it.
+
+**Needs a real phone:** alerts and their buttons, coming back after the phone has stopped Orbit, notch and gesture bar, a screen reader,
+an iPhone.

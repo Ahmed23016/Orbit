@@ -38,7 +38,7 @@ const WHATS_NEW = [
   "Today shows what is coming in the sky, and what is now below it, with the day's five prayers in one row.",
   "Tap a prayer in the row to mark it. The whole timetable, with sunrise, is under All times.",
   "Alerts are set much further ahead, and times follow more countries' own calculation.",
-  "Adhkār, duʿāʾs and ḥadīths show their number and who graded them how.",
+  "Qibla says for which place it is, and when you seem to be somewhere else.",
   "Your records are no longer copied to Google. Save a backup now and then, in Settings.",
 ];
 

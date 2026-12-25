@@ -2,12 +2,18 @@ import { useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
+import type { ReminderId } from "@/lib/orbit/reminderOrder";
 import { cn } from "@/lib/utils";
 
 /** One thing worth saying on Today: what it is, a word about it, and what to do. */
 export type TodayLineItem = {
-  id: string;
+  id: ReminderId;
   title: string;
+  /** Its name on the button that leads to it. */
+  short?: string;
+  /** When it stops making sense, and whether it is halfway through. */
+  until?: Date;
+  begun?: boolean;
   note?: string;
   actions?: Array<{ label: string; onClick: () => void }>;
   /** Opens under the line when asked for. */

@@ -5,6 +5,7 @@ import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { EmptyState, Fold, LinkRow } from "@/components/orbit/primitives";
 import { QiblaDial } from "@/components/orbit/QiblaDial";
 import { QiblaGuide } from "@/components/orbit/QiblaGuide";
+import { QiblaPlaceNote } from "@/components/orbit/QiblaPlaceNote";
 import { QiblaScene } from "@/components/orbit/QiblaScene";
 import { ShadowDial } from "@/components/orbit/ShadowDial";
 import { SkyWindow } from "@/components/orbit/SkyWindow";
@@ -24,8 +25,9 @@ import {
 import { moonPhaseAngle, moonPosition, sunPosition } from "@/lib/orbit/celestial";
 import { normalizeDegrees, shortestAngleDelta } from "@/lib/orbit/math";
 import { magneticDeclination, turnFraction } from "@/lib/orbit/qiblaGuide";
+import { qiblaPlace, type Point } from "@/lib/orbit/placeCheck";
 import type { PrayerCalculator } from "@/lib/orbit/schedule";
-import { formatDay, getDateInTimeZone } from "@/lib/orbit/time";
+import { formatDay, getDateInTimeZone, getTimeZoneOffsetMinutes } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 
 const QiblaGlobe = lazy(() =>
@@ -40,6 +42,12 @@ type QiblaViewProps = {
   longitude: number;
   timeZone: string;
   locationLabel: string;
+  /** Where the phone was last found; null when that isn't known. */
+  here: Point | null;
+  isLocating: boolean;
+  locationError: string;
+  onLocate: () => void;
+  onChoosePlace: () => void;
   hour12: boolean;
   places: PrayedPlace[];
   onRemovePlace: (place: PrayedPlace) => void;
@@ -62,6 +70,11 @@ export function QiblaView({
   longitude,
   timeZone,
   locationLabel,
+  here,
+  isLocating,
+  locationError,
+  onLocate,
+  onChoosePlace,
   hour12,
   places,
   onRemovePlace,
@@ -221,6 +234,17 @@ export function QiblaView({
         </div>
         <div className="h-[14.25rem] lg:h-[21.5rem]" />
       </section>
+
+      <div className="orbit-page pt-1 empty:hidden lg:pt-4">
+        <QiblaPlaceNote
+          status={qiblaPlace(here, { latitude, longitude }, getTimeZoneOffsetMinutes(now, timeZone) + now.getTimezoneOffset() !== 0)}
+          place={locationLabel}
+          isLocating={isLocating}
+          error={locationError}
+          onLocate={onLocate}
+          onChoose={onChoosePlace}
+        />
+      </div>
 
       <div className="orbit-page grid grid-cols-1 items-start gap-8 pt-2 lg:grid-cols-[17.5rem_1fr_1fr] lg:gap-14 lg:pt-8">
         <div className="flex flex-col items-center text-center">

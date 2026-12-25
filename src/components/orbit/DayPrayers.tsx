@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
-import { Check } from "lucide-react";
+
+import { PrayerMark } from "@/components/orbit/PrayerMark";
 
 import { t } from "@/lib/i18n";
 import { PRAYER_KEYS, prayerLabel, type FardKey, type PrayerKey } from "@/lib/orbit/schedule";
 import { formatClock } from "@/lib/orbit/time";
+import { prayerState, stateText } from "@/lib/orbit/todayState";
 import type { PrayerSet } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +22,7 @@ type DayPrayersProps = {
   /** Leave out when a row has nothing to open. */
   onSelect?: (key: PrayerKey) => void;
   /** Leave out to hide the ticks. */
-  prayed?: { done: FardKey[]; paused?: FardKey[]; onToggle: (key: FardKey) => void };
+  prayed?: { done: FardKey[]; paused?: FardKey[]; missed?: FardKey[]; onToggle: (key: FardKey) => void };
   /** More about one prayer, below its row. `button` says it can be marked there, so the row needs no circle. */
   under?: { key: PrayerKey; content: ReactNode; button: boolean };
 };
@@ -34,6 +36,12 @@ export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, on
         const started = now ? times[key].getTime() <= now.getTime() : false;
         const name = prayerLabel(key, day);
         const done = key !== "sunrise" && prayed?.done.includes(key) === true;
+        const state = prayerState({
+          done,
+          started,
+          paused: key !== "sunrise" && prayed?.paused?.includes(key) === true,
+          saidNo: key !== "sunrise" && prayed?.missed?.includes(key) === true,
+        });
         const row = cn(
           "flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-start text-[1.0625rem] font-medium",
           isNext ? "text-o-accent" : under?.key === key && key !== "sunrise" ? "text-o-text" : started || key === "sunrise" ? "text-o-muted" : "text-o-text",
@@ -71,17 +79,11 @@ export function DayPrayers({ times, day, timeZone, hour12, next, now, jamaah, on
                 <button
                   type="button"
                   aria-pressed={done}
-                  aria-label={`${t("{prayer} prayed", { prayer: name })}${!done && prayed.paused?.includes(key) ? `${t(", ")}${t("paused")}` : ""}`}
+                  aria-label={`${t("{prayer} prayed", { prayer: name })}${state === "paused" || state === "missed" ? `${t(", ")}${stateText(state)}` : ""}`}
                   onClick={() => prayed.onToggle(key)}
                   className="-me-3 grid h-12 w-12 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:scale-90"
                 >
-                  {done ? (
-                    <Check className="orbit-pop h-[1.125rem] w-[1.125rem] text-o-accent" strokeWidth={2.2} />
-                  ) : prayed.paused?.includes(key) ? (
-                    <span className="h-0.5 w-3 rounded-full bg-o-faint" />
-                  ) : (
-                    <span className="h-4 w-4 rounded-full border-[1.5px] border-o-faint" />
-                  )}
+                  <PrayerMark state={state} small />
                 </button>
               ) : (
                 <span className="-me-3 h-12 w-12 shrink-0" />

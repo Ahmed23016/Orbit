@@ -13,6 +13,9 @@ import { lineFits, pointAt, skyLayout, type Ahead, type RowState } from "@/lib/o
 import type { PrayerSet } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 
+/** How large a point is to the touch, in pixels. */
+const POINT = 44;
+
 const rootSize = () => (typeof document === "undefined" ? 16 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 
 /** Opens and closes with its content, so the sky gives way in one movement instead of a jump. */
@@ -44,12 +47,14 @@ export function HorizonToday({
   tomorrow,
   aside,
   marks,
+  pointLabel,
   onOpenSky,
   onPoint,
   onSkyAtTop,
   current,
   notices,
   onNotice,
+  quiet,
   onLineFits,
   line,
   row,
@@ -69,6 +74,8 @@ export function HorizonToday({
   /** A quiet line under it: the congregation, the season, the time of iftar. */
   aside: string;
   marks?: Partial<Record<FardKey, RowState>>;
+  /** What a prayer's point says to a screen reader and under the pointer: its name, time and record. */
+  pointLabel: (key: FardKey) => string;
   onOpenSky: () => void;
   onPoint: (key: PrayerKey) => void;
   onSkyAtTop?: (atTop: boolean) => void;
@@ -76,6 +83,8 @@ export function HorizonToday({
   /** Warnings; one shows, as a line that unfolds. */
   notices?: ReactNode;
   onNotice: (change: number) => void;
+  /** Something needs this moment for itself: only notices about wrong times show. */
+  quiet: boolean;
   /** Told whether a suggestion fits here, or has to wait below. */
   onLineFits: (fits: boolean) => void;
   line: ReactNode;
@@ -90,10 +99,13 @@ export function HorizonToday({
   // Decided by the screen alone: what stands on it may not change the answer, or it would flicker.
   const [tight, setTight] = useState(false);
   const wide = width >= 1024;
+  /** A tablet, or a phone on its side: what is now and the times stand next to each other. */
+  const beside = width >= 768;
   const plain = look.style === "plain";
-  const { roomy, path, ground, up, down, fade } = skyLayout({ height, words: wordsEnd, rem: rootSize(), wide });
+  const { roomy, path, ground, up, down, fade } = skyLayout({ height, words: wordsEnd, rem: rootSize(), wide, tablet: beside });
   const horizon = height - ground;
 
+  const notice = useMemo(() => ({ count: onNotice, quiet }), [onNotice, quiet]);
   const minute = Math.floor(now.getTime() / 60000);
   const moon = useMemo(() => {
     const at = new Date(minute * 60000);
@@ -103,17 +115,21 @@ export function HorizonToday({
 
   useEffect(() => {
     const room = screen.current ? parseFloat(getComputedStyle(screen.current).minHeight) : NaN;
-    setTight(!wide && room < 28 * rootSize());
-    onLineFits(wide || !(room > 0) || lineFits({ screen: room, words: wordsEnd, current: currentHeight, row: rowHeight, rem: rootSize() }));
-  }, [wide, height, wordsEnd, currentHeight, rowHeight, onLineFits]);
+    setTight(!wide && room < 30 * rootSize());
+    onLineFits(wide || !(room > 0) || lineFits({ screen: room, words: wordsEnd, current: currentHeight, row: rowHeight, rem: rootSize(), beside }));
+  }, [wide, beside, height, wordsEnd, currentHeight, rowHeight, onLineFits]);
 
-  // Messages with "Undo" float over the sky: at the bottom they would cover the times of the day.
+  // Messages with "Undo" never cover the times, the action or the countdown: they float over the sky's
+  // lower end, or, when the sky is only as high as its words, over the place and the date.
   useEffect(() => {
     const root = document.documentElement.style;
     const place = () => {
       const end = ref.current?.getBoundingClientRect().bottom ?? 0;
-      if (end > window.innerHeight * 0.3) root.setProperty("--orbit-toast", `${Math.round(window.innerHeight - end + 12)}px`);
-      else root.removeProperty("--orbit-toast");
+      const inView = end > window.innerHeight * 0.3;
+      if (!inView) root.removeProperty("--orbit-toast");
+      else root.setProperty("--orbit-toast", path ? `${Math.round(window.innerHeight - end + 12)}px` : "auto");
+      if (inView && !path) root.setProperty("--orbit-toast-top", "calc(env(safe-area-inset-top) + 0.5rem)");
+      else root.removeProperty("--orbit-toast-top");
     };
     place();
     window.addEventListener("scroll", place, { passive: true });
@@ -122,27 +138,26 @@ export function HorizonToday({
       window.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
       root.removeProperty("--orbit-toast");
+      root.removeProperty("--orbit-toast-top");
     };
-  }, [ref, height]);
+  }, [ref, height, path]);
 
   // Near a prayer's point the tap is about that prayer. It never marks: the points are too close for that.
-  const tapSky = (event: MouseEvent<HTMLButtonElement>) => {
-    const curve = path && event.detail > 0 ? getDayCurve(now, times, { width, horizon, up, down, rtl: isRtl() }) : null;
-    const box = event.currentTarget.getBoundingClientRect();
-    const key = curve
-      ? pointAt(
-          FARD_KEYS.map((prayer) => ({ key: prayer, x: curve.x(times[prayer].getTime()), y: curve.y(times[prayer].getTime()) })),
-          event.clientX - box.left,
-          event.clientY - box.top,
-        )
-      : null;
+  const curve = path ? getDayCurve(now, times, { width, horizon, up, down, rtl: isRtl() }) : null;
+  const points = curve
+    ? FARD_KEYS.map((key) => ({ key, x: curve.x(times[key].getTime()), y: curve.y(times[key].getTime()) })).filter(({ x }) => Number.isFinite(x))
+    : [];
+  const tapSky = (event: MouseEvent<HTMLButtonElement>, focused?: FardKey) => {
+    const box = ref.current?.getBoundingClientRect();
+    // Points can lie closer together than a finger is wide, so the nearest counts, not the topmost.
+    const key = event.detail > 0 && box ? pointAt(points, event.clientX - box.left, event.clientY - box.top) : focused;
     if (key) onPoint(key);
     else onOpenSky();
   };
 
   return (
     <div ref={screen} data-tight={tight ? "" : undefined} className="orbit-first group/first flex flex-col">
-      <section ref={ref} className={cn("orbit-horizon relative min-h-[11.5rem] flex-1 overflow-hidden", plain ? "text-o-text" : "text-white")}>
+      <section ref={ref} className={cn("orbit-horizon relative min-h-[11.5rem] flex-1 overflow-hidden group-data-tight/first:min-h-[8.5rem]", plain ? "text-o-text" : "text-white")}>
         <HorizonScene
           quiet={!path}
           style={look.style}
@@ -157,19 +172,35 @@ export function HorizonToday({
           up={up}
           down={down}
           fade={fade}
-          scale={wide ? 1.55 : path ? 1 : 0.4}
+          scale={wide ? 1.55 : path ? (beside ? 1.25 : 1) : 0.4}
           moon={moon}
           marks={marks ?? {}}
-          names={wide}
+          names={beside}
           discs={path}
         />
         <button
           type="button"
-          onClick={tapSky}
+          onClick={(event) => tapSky(event)}
           aria-label={t("Next prayer {prayer} at {time}. Open the sky view", { prayer: ahead.name, time: clock(ahead.target) })}
           className="absolute inset-0 h-full w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset"
         />
-        <header ref={words} className="orbit-page pointer-events-none relative pb-6">
+        {points.length > 0 ? (
+          <ul aria-label={t("The day's prayers on the sun's path")}>
+            {points.map(({ key, x, y }) => (
+              <li key={key}>
+                <button
+                  type="button"
+                  onClick={(event) => tapSky(event, key)}
+                  aria-label={pointLabel(key)}
+                  title={pointLabel(key)}
+                  style={{ left: Math.max(0, Math.min(width - POINT, x - POINT / 2)), top: y - POINT / 2, width: POINT, height: POINT }}
+                  className="absolute cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-o-accent focus-visible:ring-offset-2"
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <header ref={words} className="orbit-page pointer-events-none relative pb-6 group-data-tight/first:pb-3">
           <div
             className={cn(
               "[&_a]:pointer-events-auto [&_button]:pointer-events-auto",
@@ -179,12 +210,13 @@ export function HorizonToday({
           >
             {header}
           </div>
-          <div key={`${ahead.kind}${ahead.name}`} className="orbit-fade">
+          {/* On a phone on its side there is width instead of height, so the words stand next to each other. */}
+          <div key={`${ahead.kind}${ahead.name}`} className={cn("orbit-fade", beside && tight && "flex flex-wrap items-baseline gap-x-4 [&>*]:mt-0")}>
             <p className={cn("text-[0.9375rem] leading-snug opacity-90 lg:text-[1.0625rem]", roomy ? "mt-5" : "mt-1.5")}>{tomorrow ? t("Tomorrow") : t("Next")}</p>
             <h1
               className={cn(
                 "font-medium tracking-[-0.035em] lg:text-[6.25rem] rtl:tracking-normal",
-                roomy ? "text-[4rem] leading-[1.02] rtl:leading-[1.25]" : "text-[2.625rem] leading-[1.05] rtl:leading-[1.3]",
+                roomy ? "text-[4rem] leading-[1.02] md:text-[5rem] rtl:leading-[1.25]" : "text-[2.625rem] leading-[1.05] rtl:leading-[1.3]",
               )}
             >
               {ahead.name}
@@ -198,10 +230,10 @@ export function HorizonToday({
         </header>
       </section>
 
-      <div className="orbit-page w-full shrink-0 lg:grid lg:grid-cols-[1fr_1.1fr] lg:items-start lg:gap-x-16 lg:pt-2 lg:pb-4">
+      <div className="orbit-page w-full shrink-0 md:grid md:grid-cols-2 md:items-start md:gap-x-10 lg:grid-cols-[1fr_1.1fr] lg:gap-x-16 lg:pt-2 lg:pb-4">
         <div>
           <section ref={currentRef}>{current}</section>
-          <NoticeLine.Provider value={onNotice}>{notices}</NoticeLine.Provider>
+          <NoticeLine.Provider value={notice}>{notices}</NoticeLine.Provider>
           <Reveal>{line}</Reveal>
         </div>
         <div>

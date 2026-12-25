@@ -50,7 +50,7 @@ export function RightNow(props: RightNowProps) {
   // Which prayer was answered with "alone": until then neither answer is shown as chosen.
   const [alone, setAlone] = useState("");
   if (!found) return null;
-  const { fast, askFast, moment } = found;
+  const { fast, askFast, moments: [moment = null] } = found;
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
   const line = (item: TodayLineItem, quiet = false) => (
     <Line

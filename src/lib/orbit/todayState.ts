@@ -18,6 +18,7 @@ import {
   type PrayerMoment,
 } from "./schedule";
 import type { RamadanSettings } from "./settings";
+import type { PrayerQuality } from "./trackerStats";
 import { getHijriParts } from "./time";
 import type { HijriMethodKey } from "./types";
 
@@ -114,6 +115,7 @@ export function fastMoment({
   hijriMethod,
   hijriAdjustment,
   getPaused = () => [],
+  maghribPrayed = false,
 }: {
   now: Date;
   today: Date;
@@ -123,6 +125,8 @@ export function fastMoment({
   hijriAdjustment: number;
   /** Someone whose prayers are paused isn't fasting, as far as anyone knows. */
   getPaused?: (day: Date) => FardKey[];
+  /** Whoever prayed Maghrib broke the fast before it. */
+  maghribPrayed?: boolean;
 }): FastMoment | null {
   if (!ramadan.enabled) return null;
   const inRamadan = (day: Date) => isRamadan(getHijriParts(day, hijriMethod, hijriAdjustment));
@@ -135,7 +139,7 @@ export function fastMoment({
   const daytime: FardKey[] = ["fajr", "dhuhr", "asr"];
   const pausedOn = (day: Date) => getPaused(day).some((prayer) => daytime.includes(prayer));
   if (state.fasting) return pausedOn(today) ? null : { kind: "iftar", target: state.iftar, suhoorEnds: state.suhoorEnds };
-  if (fastingDay && at >= maghrib && at < maghrib + IFTAR_MS) return pausedOn(today) ? null : { kind: "dua" };
+  if (fastingDay && !maghribPrayed && at >= maghrib && at < maghrib + IFTAR_MS) return pausedOn(today) ? null : { kind: "dua" };
   // After the last fast there is no suhoor to count to.
   if (!inRamadan(state.fastDay) || pausedOn(state.fastDay)) return null;
   return ramadan.imsakMinutes > 0 && at < state.imsak.getTime()
@@ -207,7 +211,22 @@ export function aheadOf({
   };
 }
 
-export type RowState = "done" | "paused" | "open" | "coming";
+/** "open": its time began and nothing is recorded. "missed": you said it wasn't prayed. */
+export type RowState = "done" | "paused" | "open" | "missed" | "coming";
+
+/** How a prayer stands. A mark always counts, also one inside a pause. */
+export function prayerState({ done, started, paused, saidNo }: { done: boolean; started: boolean; paused: boolean; saidNo: boolean }): RowState {
+  return done ? "done" : !started ? "coming" : paused ? "paused" : saidNo ? "missed" : "open";
+}
+
+/** The same in words, for whoever listens to the screen. `quality` says how it was prayed. */
+export function stateText(state: RowState, quality: PrayerQuality = "ontime"): string {
+  if (state === "done") return quality === "jamaah" ? t("prayed in jamāʿah") : quality === "late" ? t("prayed late") : t("prayed");
+  if (state === "missed") return t("not prayed");
+  if (state === "paused") return t("paused");
+  return state === "open" ? t("not marked") : t("still to come");
+}
+
 export type RowCell = { key: FardKey; time: Date; state: RowState; now: boolean; next: boolean };
 
 /** The five prayers of the day you are in (until Fajr that is still yesterday), in time order. */
@@ -219,6 +238,7 @@ export function dayRow({
   next,
   done,
   paused,
+  missed = [],
 }: {
   now: Date;
   prayerDay: Date;
@@ -227,6 +247,7 @@ export function dayRow({
   next: PrayerMoment;
   done: FardKey[];
   paused: FardKey[];
+  missed?: FardKey[];
 }): RowCell[] {
   const times = calc(prayerDay);
   return FARD_KEYS.map((key) => {
@@ -235,7 +256,7 @@ export function dayRow({
     return {
       key,
       time,
-      state: done.includes(key) ? "done" : !started ? "coming" : paused.includes(key) ? "paused" : "open",
+      state: prayerState({ done: done.includes(key), started, paused: paused.includes(key), saidNo: missed.includes(key) }),
       now: current.key === key && current.time.getTime() === time.getTime(),
       next: next.key === key && next.time.getTime() === time.getTime(),
     };
@@ -264,23 +285,24 @@ const LEAST_PATH = 58;
  * Divides the sky. The writing keeps its place; the path takes what is left under it, and leaves
  * when that is too little. `words` is where the writing ends, with the space under it, `rem` the size of the text in pixels.
  */
-export function skyLayout({ height, words, rem, wide }: { height: number; words: number; rem: number; wide: boolean }): SkyLayout {
+export function skyLayout({ height, words, rem, wide, tablet = false }: { height: number; words: number; rem: number; wide: boolean; tablet?: boolean }): SkyLayout {
   const roomy = wide || height > 20.5 * rem;
-  const [ground, down, highest, margin] = wide ? [104, 56, 280, -110] : [46, 24, 215, 4];
+  // A tablet has the width for a real arc, so it may rise higher than on a phone.
+  const [ground, down, highest, margin] = wide ? [104, 56, 280, -110] : tablet ? [84, 44, Math.max(215, height * 0.5), 16] : [46, 24, 215, 4];
   const room = height - ground - words - margin;
   const layout =
     room >= LEAST_PATH
       ? { roomy, path: true, ground, up: Math.min(room, highest), down }
       : { roomy, path: false, ground: 14, up: 60, down: 12 };
-  return { ...layout, fade: Math.max(height - layout.ground, (words - 24) / READABLE_SKY) };
+  return { ...layout, fade: Math.max(height - layout.ground, (words - 12) / READABLE_SKY) };
 }
 
 /**
- * Whether a suggestion fits on the first screen. The sky gives way first and then the suggestion, which
+ * Whether a suggestion fits on the first screen (`beside`: the times stand next to it, not under it). The sky gives way first and then the suggestion, which
  * waits below; what you do now and the times of the day never do.
  */
-export const lineFits = ({ screen, words, current, row, rem }: { screen: number; words: number; current: number; row: number; rem: number }) =>
-  screen - words - 14 - current - row >= 3.5 * rem;
+export const lineFits = ({ screen, words, current, row, rem, beside = false }: { screen: number; words: number; current: number; row: number; rem: number; beside?: boolean }) =>
+  screen - words - 14 - current - (beside ? 0 : row) >= 3.5 * rem;
 
 /** Which prayer's point on the path is meant by a tap, if any is near enough. */
 export function pointAt(points: Array<{ key: PrayerKey; x: number; y: number }>, x: number, y: number, reach = 26): PrayerKey | null {

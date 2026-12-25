@@ -83,8 +83,9 @@ export async function syncWidget({
   if (!supportsNativeExtras()) return;
 
   // For the Hijri-date widget: each day's date, already formatted in the app's language.
+  // One day more than the times: from Maghrib the widget shows the next day's.
   const hijri: Record<string, { date: string; month: string; year: string; weekday: string }> = {};
-  for (let offset = 0; offset < DAYS_AHEAD; offset += 1) {
+  for (let offset = 0; offset <= DAYS_AHEAD; offset += 1) {
     const day = shiftDay(today, offset);
     const parts = getHijriParts(day, hijriMethod, hijriAdjustment);
     hijri[dayKey(day)] = {

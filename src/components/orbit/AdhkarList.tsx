@@ -1,19 +1,17 @@
 import { useState } from "react";
-import { Check, Flame, RotateCcw } from "lucide-react";
+import { Check, Flame, RotateCcw, Undo2 } from "lucide-react";
 
 import { Panel, Segmented, SourceLine } from "@/components/orbit/primitives";
+import { showToast } from "@/components/orbit/Toast";
 import { todayStamp, useStoredState, vibrate, worshipStamp } from "@/hooks/orbit/useStoredState";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
+import { countDhikr, countsOn, resetCounts, type AdhkarLog, type AdhkarStore } from "@/lib/orbit/adhkarCount";
 import { cn } from "@/lib/utils";
 import { cancelTodaysAdhkarAlert } from "@/services/prayerNotifications";
 import { pronunciationShown, showEnglishMeanings, t, tn } from "@/lib/i18n";
 import { adhkarLatin } from "@/lib/orbit/pronunciation";
 import { dayKey, shiftDay } from "@/lib/orbit/schedule";
 import { worshipDay } from "@/lib/orbit/time";
-
-type AdhkarStore = { day: string; counts: Record<string, number> };
-/** Days each session was completed, for the streak. */
-type AdhkarLog = Record<AdhkarSession, string[]>;
 
 /** Days in a row up to today (or up to yesterday, if today's isn't done yet). */
 function streakOf(days: string[]): number {
@@ -34,33 +32,36 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
   const [log, setLog] = useStoredState<AdhkarLog>("orbit:adhkar-log", { morning: [], evening: [] });
   const streak = streakOf(log[session] ?? []);
   const items = adhkarFor(session);
-  const counts = store.day === worshipStamp() ? store.counts : {};
+  const counts = countsOn(store, worshipStamp());
   const countOf = (id: string) => counts[`${session}:${id}`] ?? 0;
   const completed = items.filter((item) => countOf(item.id) >= item.repeat).length;
 
-  const tap = (id: string, repeat: number) => {
-    const current = countOf(id);
-    if (current >= repeat) return;
-    const next = current + 1;
-    vibrate(next >= repeat ? [20, 40, 20] : 8);
-    const nextCounts = { ...counts, [`${session}:${id}`]: next };
-    setStore({ day: worshipStamp(), counts: nextCounts });
-    if (items.every((item) => (nextCounts[`${session}:${item.id}`] ?? 0) >= item.repeat)) {
-      // After midnight the alert still to come is for the next evening.
-      if (worshipStamp() === todayStamp()) void cancelTodaysAdhkarAlert(session);
-      const today = worshipStamp();
-      setLog((current) => ({
-        ...current,
-        [session]: [...(current[session] ?? []).filter((day) => day !== today), today].slice(-400),
-      }));
-    }
+  const count = (id: string, by: 1 | -1) => {
+    const today = worshipStamp();
+    const after = countDhikr(store, log, { session, items, day: today }, id, by);
+    setStore(after.store);
+    if (after.log !== log) setLog(after.log);
+    return after;
   };
 
+  const tap = (id: string, repeat: number) => {
+    const next = countOf(id) + 1;
+    if (next > repeat) return;
+    vibrate(next >= repeat ? [20, 40, 20] : 8);
+    // After midnight the alert still to come is for the next evening.
+    if (count(id, 1).completed && worshipStamp() === todayStamp()) void cancelTodaysAdhkarAlert(session);
+  };
+
+  const takeBack = (id: string) => {
+    vibrate(8);
+    count(id, -1);
+  };
+
+  const started = Object.entries(counts).some(([key, value]) => value > 0 && key.startsWith(`${session}:`));
   const resetSession = () => {
-    setStore({
-      day: worshipStamp(),
-      counts: Object.fromEntries(Object.entries(counts).filter(([key]) => !key.startsWith(`${session}:`))),
-    });
+    const before = store;
+    setStore(resetCounts(store, { session, day: worshipStamp() }));
+    showToast({ text: t("Counting starts again"), actionLabel: t("Undo"), onAction: () => setStore(before) });
   };
 
   return (
@@ -90,7 +91,8 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
         <button
           type="button"
           onClick={resetSession}
-          className="-me-2 flex h-11 items-center gap-1.5 rounded-lg px-2 text-[0.9375rem] text-o-muted outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
+          disabled={!started}
+          className="-me-2 flex h-11 items-center gap-1.5 rounded-lg px-2 text-[0.9375rem] text-o-muted outline-none focus-visible:ring-2 focus-visible:ring-o-accent disabled:opacity-40"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           {t("Reset")}
@@ -108,15 +110,20 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
         const done = count >= item.repeat;
 
         return (
-          <Panel key={item.id} className={cn("overflow-hidden transition-opacity", done && "opacity-60")}>
+          <Panel key={item.id} className="relative overflow-hidden">
             <button
               type="button"
               onClick={() => tap(item.id, item.repeat)}
-              className="block w-full py-4 text-start outline-none select-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70"
+              className={cn(
+                "block w-full py-4 text-start outline-none select-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70",
+                done && "opacity-60",
+              )}
               aria-label={t("{title}, {count} of {total}", { title: t(item.title), count, total: item.repeat })}
             >
-              <div className="flex items-center justify-between gap-3">
-                <div className="text-base font-medium">{t(item.title)}</div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 pt-0.5 text-base font-medium">{t(item.title)}</div>
+                {/* The place of the button below, which can't stand inside this one. */}
+                <span className="w-8 shrink-0" aria-hidden />
                 <span
                   className={cn(
                     "flex h-7 min-w-14 items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold tabular-nums",
@@ -150,6 +157,16 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
                 </>
               ) : null}
             </button>
+            {count > 0 ? (
+              <button
+                type="button"
+                onClick={() => takeBack(item.id)}
+                aria-label={t("{title}: take one back", { title: t(item.title) })}
+                className="absolute top-2 end-[3.75rem] grid h-11 w-11 place-items-center rounded-full text-o-muted outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95"
+              >
+                <Undo2 className="h-4 w-4 rtl:-scale-x-100" />
+              </button>
+            ) : null}
           </Panel>
         );
       })}

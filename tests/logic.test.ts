@@ -172,7 +172,11 @@ for (const place of places) {
   const eid = events.find((e) => e.name === "Eid al-Fitr");
   check("Eid al-Fitr 1448 on 9 Mar 2027", !!eid && eid.date.getMonth() === 2 && eid.date.getDate() === 9, eid?.date.toDateString());
   check("+1 adjustment shifts the Hijri date by a day", getHijriParts(new Date(2026, 9, 15, 12), "ummalqura", 1).day === 5);
-  check("season: Ramadan night 27 on evening of 26th", getSeason({ day: 26, month: 9, year: 1448, monthName: "Ramadan" }, true)?.kind === "qadr");
+  // The season goes by the Hijri date in the header: from Maghrib on the 26th that is the 27th.
+  const on = (day: number, month: number, night: boolean) => getSeason({ day, month, year: 1448, monthName: "" }, night)?.kind ?? null;
+  check("season: Ramadan night 27 on evening of 26th", on(27, 9, true) === "qadr");
+  check("season: night 27 is over by day, and an even night isn't one", on(27, 9, false) === null && on(28, 9, true) === null && on(19, 9, true) === null);
+  check("season: ʿArafah is a day, Eid begins at Maghrib", on(9, 12, false) === "arafah" && on(9, 12, true) === null && on(10, 12, true) === "eid" && on(1, 10, true) === "eid" && on(14, 12, false) === null);
   check("season: none in Jumada", getSeason(hijri, false) === null);
 }
 
@@ -1489,7 +1493,7 @@ for (const [name, lat, lng, bearing, km] of [
 
 // ---------- Today in 2.8: what is now, what is next, and how the sky is divided ----------
 {
-  const { nowStatus, isUrgent, fastMoment, aheadOf, dayRow, skyLayout, lineFits, pointAt, READABLE_SKY } = await import("../src/lib/orbit/todayState");
+  const { nowStatus, isUrgent, fastMoment, aheadOf, dayRow, skyLayout, lineFits, pointAt, prayerState, stateText, READABLE_SKY } = await import("../src/lib/orbit/todayState");
   const MIN = 60000;
   const setup = (name: string, options: { ramadan?: boolean; imsak?: number } = {}) => {
     const place = places.find((item) => item.name === name)!;
@@ -1577,6 +1581,35 @@ for (const [name, lat, lng, bearing, km] of [
   check("ramadan: switched off, nothing about fasting", setup("Amsterdam", { ramadan: false }).look(after(r.maghrib, -30)).ahead.name === "Maghrib");
   check("outside ramadan nothing about fasting", ams.look(after(times.maghrib, -30)).fast === null);
 
+  check("ramadan: whoever prayed Maghrib has broken the fast", fastMoment({ now: after(r.maghrib, 5), today: fasting, calc: ams.calc, ramadan: { ...DEFAULT_SETTINGS.ramadan, enabled: true, imsakMinutes: 0 }, hijriMethod: "ummalqura", hijriAdjustment: 0, maghribPrayed: true })?.kind === "suhoor");
+
+  // Every state of a prayer is told apart, and a mark counts wherever it is.
+  const state = (done: boolean, started: boolean, paused: boolean, saidNo: boolean) => prayerState({ done, started, paused, saidNo });
+  check("states: marked, coming, paused, not prayed, nothing recorded", [state(true, true, true, false), state(false, false, true, false), state(false, true, true, true), state(false, true, false, true), state(false, true, false, false)].join() === "done,coming,paused,missed,open");
+  check("states: each has its own words", new Set([stateText("done"), stateText("done", "jamaah"), stateText("done", "late"), stateText("open"), stateText("missed"), stateText("paused"), stateText("coming")]).size === 7);
+
+  // Which reminder comes first.
+  const { orderReminders } = await import("../src/lib/orbit/reminderOrder");
+  type Item = Parameters<typeof orderReminders>[0][number];
+  const calm = { now: times.asr, busy: false, beforeFajr: false, isha: false, prayed: null };
+  const records: Item[] = [{ id: "fasted" }, { id: "open" }];
+  const news: Item = { id: "new" };
+  const until = (id: Item["id"], end: Date, begun = false): Item => ({ id, until: end, begun });
+  const ids = (list: Item[], situation: Partial<typeof calm> = {}) => orderReminders(list, { ...calm, ...situation }).order.map((item) => item.id).join();
+  const top = (list: Item[], situation: Partial<typeof calm> = {}) => orderReminders(list, { ...calm, ...situation }).first?.id ?? null;
+  const evening2 = until("evening", windows.isha);
+  const lastHour = until("last-hour", times.maghrib);
+  const kahf = until("kahf", times.maghrib);
+  check("reminders: Friday's last hour before records, adhkār and news", ids([...records, evening2, lastHour, kahf, news], { now: after(times.maghrib, -50) }) === "last-hour,kahf,fasted,open,evening,new", ids([...records, evening2, lastHour, kahf, news], { now: after(times.maghrib, -50) }));
+  check("reminders: the duʿāʾ of iftar before everything", ids([news, ...records, { id: "dua" }, evening2]).startsWith("dua"));
+  check("reminders: after Asr its adhkār, before Asr is prayed the records", top([...records, evening2], { prayed: "asr" }) === "evening" && top([...records, evening2]) === "fasted" && top([...records, evening2], { prayed: "maghrib" }) === "fasted");
+  check("reminders: what was begun is finished first", top([...records, until("evening", windows.isha, true)]) === "evening");
+  check("reminders: what ends sooner comes first", ids([evening2, kahf], { now: times.asr }) === "kahf,evening");
+  check("reminders: at night the fast to prepare for", top([evening2, until("fast", after(times.isha, 600))], { now: times.isha, isha: true }) === "fast");
+  check("reminders: nothing while a prayer runs out, but it still waits below", top([lastHour, ...records], { busy: true }) === null && ids([lastHour, ...records], { busy: true }).split(",").length === 3);
+  check("reminders: before Fajr only what belongs to the night", top([...records, news], { beforeFajr: true, isha: true }) === null && top([...records, until("fast", after(times.isha, 600))], { beforeFajr: true, isha: true }) === "fast");
+  check("reminders: news waits for everything", top([news]) === "new" && top([news, evening2]) === "evening");
+
   // The sky gives way, the writing never does.
   const wrong: string[] = [];
   for (const rem of [16, 18, 20, 32]) {
@@ -1607,6 +1640,8 @@ for (const [name, lat, lng, bearing, km] of [
   check("sky: white words are readable at every hour", faint >= 4.5, faint.toFixed(2));
   check("sky: the pale part begins under the words", [200, 260, 420].every((height) => [150, 215, 290].every((words) => (words - 24) / skyLayout({ height, words, rem: 20, wide: false }).fade <= READABLE_SKY + 0.001)));
   check("sky: a suggestion waits below when it would push the times away", !lineFits({ screen: 529, words: 216, current: 165, row: 100, rem: 20 }) && lineFits({ screen: 742, words: 220, current: 100, row: 82, rem: 16 }));
+  check("sky: next to the times a suggestion takes no height from them", lineFits({ screen: 420, words: 200, current: 100, row: 100, rem: 16, beside: true }) && !lineFits({ screen: 420, words: 200, current: 100, row: 100, rem: 16 }));
+  check("sky: a tablet's arc is higher than a phone's", skyLayout({ height: 760, words: 210, rem: 16, wide: false, tablet: true }).up > skyLayout({ height: 760, words: 210, rem: 16, wide: false }).up);
 
   // Points: the nearest within reach, nothing elsewhere.
   const points = [{ key: "maghrib" as const, x: 250, y: 300 }, { key: "isha" as const, x: 268, y: 310 }];
@@ -1616,7 +1651,7 @@ for (const [name, lat, lng, bearing, km] of [
 
 // ---------- Settings search: every setting is found, the way people type it ----------
 {
-  const { searchSettings, SETTINGS_GROUPS, plainLetters } = await import("../src/lib/orbit/settingsSearch");
+  const { searchSettings, SETTINGS_GROUPS, OTHER_PLACES, plainLetters } = await import("../src/lib/orbit/settingsSearch");
   const same = (text: string) => text;
   const arabic = (text: string) => (AR as Record<string, string>)[text] ?? text;
   const find = (query: string, translate = same, android = true) => searchSettings(query, translate, android).map((match) => match.entry.name);
@@ -1633,8 +1668,64 @@ for (const [name, lat, lng, bearing, km] of [
   check("search: the name comes before a related word", find("simple")[0] === "Simple mode" && find("sound")[0] === "Sound");
   check("search: nonsense and blanks find nothing", find("xyzzy").length === 0 && find("  ").length === 0 && find("ʿ").length === 0);
   check("search: what a phone doesn't have isn't offered", !find("widget", same, false).length && find("widget").length === 1);
-  const untranslated = SETTINGS_GROUPS.flatMap((group) => [group.title, ...group.entries.map((entry) => entry.name)]).filter((name) => !(name in AR));
+  const lostWords = ["period", "menstruation", "pause", "qada", "qaḍāʾ", "privacy", "delete", "battery", "permission", "fajr too early", "isha too late", "notifications not working", "history"];
+  check("search: what people look for when something is wrong", lostWords.every((word) => find(word, same, false).length > 0), lostWords.filter((word) => !find(word, same, false).length).join(", "));
+  const page = (query: string, translate = same) => searchSettings(query, translate, true)[0]?.page;
+  check("search: a pause and qaḍāʾ lead to their own screens", page("menstruation") === "pause" && page("pause") === "pause" && page("qada") === "qada" && page("fajr too early") === "prayer" && page("حيض", arabic) === "pause" && page("قضاء", arabic) === "qada");
+  const untranslated = [...SETTINGS_GROUPS.flatMap((group) => [group.title, ...group.entries.map((entry) => entry.name)]), ...OTHER_PLACES.flatMap(({ title, entry }) => [title, entry.name])].filter((name) => !(name in AR));
   check("search: every result has Arabic", untranslated.length === 0, untranslated.join(", "));
+}
+
+// ---------- Searching duʿāʾs the way people type ----------
+{
+  const { searchDuas, DUA_WORDS } = await import("../src/lib/orbit/duaSearch");
+  const arabic = (text: string) => (AR as Record<string, string>)[text] ?? text;
+  const found = (query: string, translate = (text: string) => text) => searchDuas(query, translate).flatMap((group) => group.duas.map((dua) => dua.id));
+  const has = (query: string, id: string, translate?: (text: string) => string) => found(query, translate).includes(id);
+  const cases: Array<[string, string]> = [["wudu", "wudu"], ["wuḍūʾ", "wudu"], ["Wudhu", "wudu"], ["anger", "anger"], ["angry", "anger"], ["after prayer", "after-salam"], ["sleeping", "sleep"], ["bathroom", "toilet-in"], ["debt", "anxiety"], ["masjid", "mosque-in"], ["sick", "sick"], ["rain", "rain"], ["travel", "travel"], ["نوم", "sleep"], ["النوم", "sleep"], ["سفر", "travel"], ["غضب", "anger"], ["وضوء", "wudu"], ["رب", "repent"], ["ghufranaka", "toilet-out"]];
+  const wrong = cases.filter(([query, id]) => !has(query, id) || !has(query, id, arabic));
+  check("duʿāʾs: found without accents, in other words and in Arabic", wrong.length === 0, wrong.map(([query]) => query).join(", "));
+  check("duʿāʾs: a short search doesn't bring everything", found("anger").length === 1 && found("sleep").length < 4 && found("rain").length === 1, `${found("anger")} / ${found("sleep")} / ${found("rain")}`);
+  check("duʿāʾs: nonsense finds nothing, an empty search shows all", found("xyzzy").length === 0 && found("istikhara").length === 0 && found("  ").length === DUA_GROUPS.flatMap((group) => group.duas).length);
+  const ids = DUA_GROUPS.flatMap((group) => group.duas.map((dua) => dua.id));
+  check("duʿāʾs: every one has words to be found by", ids.every((id) => id in DUA_WORDS) && Object.keys(DUA_WORDS).every((id) => ids.includes(id)));
+}
+
+// ---------- Counting adhkār, and putting a slip right ----------
+{
+  const { countDhikr, countsOn, resetCounts } = await import("../src/lib/orbit/adhkarCount");
+  const items = [{ id: "a", repeat: 1 }, { id: "b", repeat: 3 }];
+  const at = { session: "morning" as const, items, day: "2026-12-25" };
+  type State = Pick<ReturnType<typeof countDhikr>, "store" | "log">;
+  const start: State = { store: { day: "2026-12-24", counts: { "morning:a": 1, "evening:b": 2 } }, log: { morning: ["2026-12-24"], evening: [] } };
+  const say = (state: State, ...steps: Array<[string, 1 | -1]>) => steps.reduce<State>((now, [id, by]) => countDhikr(now.store, now.log, at, id, by), state);
+  const one = say(start, ["b", 1]);
+  check("adhkār: a new day starts from nothing", one.store.day === at.day && one.store.counts["morning:b"] === 1 && one.store.counts["morning:a"] === undefined);
+  check("adhkār: a tap too many can be taken back", say(one, ["b", 1], ["b", -1]).store.counts["morning:b"] === 1);
+  check("adhkār: never below none or past the number", say(start, ["a", -1]).store.counts["morning:a"] === 0 && say(start, ["a", 1], ["a", 1]).store.counts["morning:a"] === 1);
+  const all = say(start, ["a", 1], ["b", 1], ["b", 1], ["b", 1]);
+  check("adhkār: the last one completes the session", all.log.morning.join() === "2026-12-24,2026-12-25");
+  const back = say(all, ["b", -1]);
+  check("adhkār: taking back the last one means it wasn't finished", back.log.morning.join() === "2026-12-24" && back.store.counts["morning:b"] === 2);
+  check("adhkār: and finishing it again counts once", say(back, ["b", 1]).log.morning.join() === "2026-12-24,2026-12-25");
+  const evening = countDhikr(all.store, all.log, { ...at, session: "evening" }, "b", 1);
+  const reset = resetCounts(evening.store, at);
+  check("adhkār: starting again leaves the other session alone", Object.keys(reset.counts).join() === "evening:b" && countsOn(reset, "2026-12-26")["evening:b"] === undefined);
+}
+
+// ---------- Is the Qibla for where the phone is? ----------
+{
+  const { comparePlaces, qiblaPlace } = await import("../src/lib/orbit/placeCheck");
+  const amsterdam = { latitude: 52.37, longitude: 4.9 };
+  const from = (latitude: number, longitude: number) => qiblaPlace({ latitude, longitude }, amsterdam, false);
+  const off = (latitude: number, longitude: number) => Math.round(comparePlaces({ latitude, longitude }, amsterdam).degrees);
+  check("qibla place: how far off an old place is", off(41.01, 28.98) === 26 && off(40.42, -3.7) === 22 && off(59.91, 10.75) === 13, `${off(41.01, 28.98)} ${off(40.42, -3.7)} ${off(59.91, 10.75)}`);
+  check("qibla place: at home and nearby nothing is said", from(52.37, 4.9).kind === "here" && from(52.09, 5.12).kind === "here");
+  check("qibla place: elsewhere it is, with the difference", from(41.01, 28.98).kind === "away" && from(51.5, -0.12).kind === "away");
+  // 30 km is nothing in Europe, but not next to Makkah.
+  check("qibla place: close to Makkah a short way already counts", qiblaPlace({ latitude: 21.42, longitude: 40.0 }, { latitude: 21.27, longitude: 39.83 }, false).kind === "away");
+  check("qibla place: without a location it says what it can't know", qiblaPlace(null, amsterdam, false).kind === "unsure" && qiblaPlace(null, amsterdam, true).kind === "zone");
+  check("qibla place: knowing the place counts more than the time zone", qiblaPlace(amsterdam, amsterdam, true).kind === "here");
 }
 
 // ---------- Only a rounded position leaves the phone ----------

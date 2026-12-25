@@ -1,9 +1,9 @@
-# Testing 2.7.1 on a real phone
+# Testing 2.8.1 on a real phone (written for 2.7.1; 2.8.1 contains it)
 
 None of this has been tried on a phone yet. The code was tested with automatic tests, and the Android app builds, but
 a computer can't show whether a phone really rings. Write the result after each test.
 
-**Which app to install.** Test 1 needs a *signed* 2.7.1, because only that installs over 2.7.0 without removing it. The
+**Which app to install.** Test 1 needs a *signed* 2.8.1, because only that installs over 2.7.0 without removing it. The
 debug app has another signature: installing it means removing Orbit first, with its records. Save a backup before you
 start, and keep the file outside the phone.
 
@@ -19,15 +19,15 @@ write down the phone, the Android or iOS version, the time and what you saw, and
 ### 1. Updating from 2.7.0 (Must)
 
 1. With 2.7.0 on the phone, note today's marked prayers, the qaḍāʾ count and the chosen sound. Save a backup.
-2. Install the signed 2.7.1 over it, without removing 2.7.0.
+2. Install the signed 2.8.1 over it, without removing 2.7.0.
 3. Open Orbit.
 
-- **Expected:** everything you noted is still there. "New in Orbit 2.7.1" shows once. Android doesn't ask for location "all the time".
+- **Expected:** everything you noted is still there. "New in Orbit 2.8.1" shows once. Android doesn't ask for location "all the time".
 - **Failed if:** Android says the app can't be installed (wrong signature), records are missing, or onboarding starts.
 
 ### 2. An alert with the screen off (Must)
 
-1. Settings → Alerts & tracker: switch on alerts for the next prayer. Choose the adhān or another sound of Orbit.
+1. Settings → Alerts & tracker: switch on alerts for the next prayer. Choose one of the sounds of Orbit.
 2. Allow notifications, and "Alarms & reminders" if Orbit asks.
 3. Close Orbit, turn the screen off and leave the phone alone until the prayer time.
 
@@ -36,6 +36,9 @@ write down the phone, the Android or iOS version, the time and what you saw, and
 - **Failed if:** it is more than two minutes late, silent, comes twice, or has a square or an "i" as its icon.
 4. Tap "Prayed ✓" without opening Orbit, then open it. **Expected:** the prayer is marked.
 5. At the next prayer tap "Remind in 10 min". **Expected:** one alert ten minutes later.
+
+**Also:** switch Orbit's notifications off in the phone's settings and open Settings → Alerts & tracker. **Expected:** "Your alerts can't
+reach you", and not a date until which alerts are scheduled. Allow them again. **Expected:** the date is back.
 
 ### 3. Weeks without opening Orbit (Must)
 
@@ -76,6 +79,8 @@ This was the most serious fault of 2.7.0: after 21 days alerts could come hours 
 2. Hold a magnet or a magnetic case against the phone. **Expected:** within a few seconds "Metal or a magnet nearby disturbs the compass".
 3. Take it away. **Expected:** the warning goes.
 4. Compare the line with the direction in Google Maps or a known mosque. **Failed if** it is more than about 15° off without a warning.
+5. In Settings choose a faraway city, such as Istanbul, and open Qibla. **Expected:** it says the direction is for Istanbul. "Use my location"
+   corrects it, and "Undo" brings Istanbul back.
 
 ### 7. The silence during prayer
 
@@ -88,6 +93,8 @@ This was the most serious fault of 2.7.0: after 21 days alerts could come hours 
 1. Add each of the four widgets. **Expected:** the right next prayer and Hijri date, in the language of the app.
 2. After test 3, look before you open Orbit. **Expected:** the widgets still show times.
 3. Set the phone to Arabic, clear nothing, and open the list of widgets. **Expected:** their names are in Arabic.
+4. Look at the Hijri widget a few minutes after Maghrib, without opening Orbit. **Expected:** the next Hijri date, with today's weekday under
+   it. After midnight only the weekday changes.
 
 ### 9. Battery saving
 

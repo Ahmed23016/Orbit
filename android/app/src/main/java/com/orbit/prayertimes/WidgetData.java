@@ -32,6 +32,14 @@ final class WidgetData {
         final long time;
         final long jamaah;
 
+        Entry(String key, String day, long time) {
+            this.key = key;
+            this.name = key;
+            this.day = day;
+            this.time = time;
+            this.jamaah = 0;
+        }
+
         Entry(JSONObject json) throws Exception {
             key = json.getString("key");
             name = json.getString("name");
@@ -46,7 +54,7 @@ final class WidgetData {
     final TimeZone timeZone;
     final List<Entry> entries;
 
-    private WidgetData(String location, boolean hour12, TimeZone timeZone, List<Entry> entries) {
+    WidgetData(String location, boolean hour12, TimeZone timeZone, List<Entry> entries) {
         this.location = location;
         this.hour12 = hour12;
         this.timeZone = timeZone;
@@ -140,6 +148,36 @@ final class WidgetData {
         Calendar calendar = Calendar.getInstance(timeZone);
         calendar.setTimeInMillis(time);
         return calendar.get(Calendar.YEAR) + "-" + (calendar.get(Calendar.MONTH) + 1) + "-" + calendar.get(Calendar.DAY_OF_MONTH);
+    }
+
+    /**
+     * The day whose Hijri date it is: from Maghrib that is the next one, as in the app. Where the sun
+     * doesn't set the day changes at midnight.
+     */
+    String hijriKey(long now) {
+        String today = dayKey(now);
+        Entry maghrib = find(today, "maghrib");
+        if (maghrib == null || now < maghrib.time) return today;
+        Calendar calendar = Calendar.getInstance(timeZone);
+        calendar.setTimeInMillis(now);
+        // From noon, so a clock change can't skip or repeat a day.
+        calendar.set(Calendar.HOUR_OF_DAY, 12);
+        calendar.add(Calendar.DAY_OF_YEAR, 1);
+        return dayKey(calendar.getTimeInMillis());
+    }
+
+    /** When the dates change next: at Maghrib the Hijri one, at midnight of the place the other. */
+    long nextDateChange(long now) {
+        Calendar midnight = Calendar.getInstance(timeZone);
+        midnight.setTimeInMillis(now);
+        midnight.add(Calendar.DAY_OF_YEAR, 1);
+        midnight.set(Calendar.HOUR_OF_DAY, 0);
+        midnight.set(Calendar.MINUTE, 0);
+        midnight.set(Calendar.SECOND, 0);
+        midnight.set(Calendar.MILLISECOND, 0);
+        Entry maghrib = find(dayKey(now), "maghrib");
+        long at = midnight.getTimeInMillis();
+        return maghrib != null && maghrib.time > now ? Math.min(at, maghrib.time) : at;
     }
 
     Entry next(long now) {

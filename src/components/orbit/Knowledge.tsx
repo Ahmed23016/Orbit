@@ -7,14 +7,16 @@ import { useModal } from "@/hooks/orbit/useModal";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor, type Dua } from "@/lib/orbit/knowledge";
 import { guideFor } from "@/lib/orbit/prayerGuide";
-import { prayerLabel, type PrayerKey } from "@/lib/orbit/schedule";
+import { isJumuah, prayerLabel, type PrayerKey } from "@/lib/orbit/schedule";
 import { formatClock } from "@/lib/orbit/time";
+import type { PrayerQuality } from "@/lib/orbit/trackerStats";
 import { cn } from "@/lib/utils";
 import { canShareText, shareText } from "@/services/backup";
 import { useBackHandler } from "@/services/native";
 import { DUA_LATIN } from "@/lib/orbit/pronunciation";
 import { isRtl, nameMeaning, pronunciationShown, showEnglishMeanings, t, tRef } from "@/lib/i18n";
 import { gradingText } from "@/lib/orbit/gradings";
+import { searchDuas } from "@/lib/orbit/duaSearch";
 
 function Arabic({ children, className }: { children: string; className?: string }) {
   return (
@@ -26,6 +28,56 @@ function Arabic({ children, className }: { children: string; className?: string 
 
 /* ---------- Prayer detail sheet ---------- */
 
+/** What is recorded about a prayer, and how to change it. Null `value`: nothing yet. */
+export type PrayerRecord = {
+  value: PrayerQuality | "no" | null;
+  /** Its time is over: then "not prayed" is an answer, and it can have been late. */
+  over: boolean;
+  paused: boolean;
+  onSet: (value: PrayerQuality | "no") => void;
+};
+
+function RecordChoice({ record, prayer, day }: { record: PrayerRecord; prayer: PrayerKey; day: Date }) {
+  const { value, over, paused, onSet } = record;
+  const options: Array<[PrayerQuality | "no", string]> = isJumuah(prayer, day)
+    ? // Always in congregation and in its time.
+      [["ontime", t("Prayed")], ["no", over ? t("Not prayed") : t("Not marked")]]
+    : [
+        ["ontime", t("On time")],
+        ["jamaah", t("In jamāʿah")],
+        ...(over || value === "late" ? ([["late", t("Late")]] as Array<[PrayerQuality, string]>) : []),
+        ["no", over ? t("Not prayed") : t("Not marked")],
+      ];
+  return (
+    <>
+      <SectionLabel className="mt-5">{t("Your record")}</SectionLabel>
+      <div role="group" aria-label={t("Your record")} className="flex flex-wrap gap-2">
+        {options.map(([option, label]) => {
+          const chosen = value === option || (option === "no" && value === null && !over);
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={chosen}
+              onClick={() => {
+                vibrate(8);
+                onSet(option);
+              }}
+              className={cn(
+                "orbit-touch min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95",
+                chosen ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-text"
+              )}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      {paused && (value === null || value === "no") ? <p className="mt-2 text-sm text-o-muted">{t("Your prayers are paused here, so nothing is asked or owed.")}</p> : null}
+    </>
+  );
+}
+
 export function PrayerSheet({
   prayer,
   day,
@@ -33,6 +85,7 @@ export function PrayerSheet({
   end,
   timeZone,
   hour12,
+  record,
   onClose,
 }: {
   prayer: PrayerKey;
@@ -41,6 +94,8 @@ export function PrayerSheet({
   end?: Date;
   timeZone: string;
   hour12: boolean;
+  /** Leave out while its time hasn't come, or when prayers aren't tracked. */
+  record?: PrayerRecord;
   onClose: () => void;
 }) {
   useBackHandler(onClose);
@@ -97,6 +152,8 @@ export function PrayerSheet({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {record && prayer !== "sunrise" ? <RecordChoice record={record} prayer={prayer} day={day} /> : null}
 
         {guide.rakahs ? (
           <div className="mt-4 grid grid-cols-3 gap-2 text-center">
@@ -189,9 +246,6 @@ export function DailyReminderCard({ day, onOpenNames }: { day: Date; onOpenNames
 
 /* ---------- Everyday duʿāʾs ---------- */
 
-/** Arabic without its vowel marks, so a search for "رب" finds "رَبِّ". */
-const stripMarks = (text: string) => text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "");
-
 const DUA_BUTTON =
   "orbit-touch flex min-h-10 items-center gap-1.5 rounded-[0.625rem] bg-o-surface-2 px-3 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
 
@@ -265,15 +319,8 @@ export function DuaList() {
     });
   };
   const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const groups = DUA_GROUPS.map((group) => ({
-    ...group,
-    duas: q
-      ? group.duas.filter((dua) =>
-          stripMarks(`${dua.title} ${t(dua.title)} ${dua.meaning} ${DUA_LATIN[dua.id] ?? ""} ${group.title} ${t(group.title)} ${dua.arabic}`.toLowerCase()).includes(stripMarks(q))
-        )
-      : group.duas,
-  })).filter((group) => group.duas.length > 0);
+  const q = query.trim();
+  const groups = searchDuas(q, t);
 
   return (
     <div className="grid grid-cols-1 gap-7">

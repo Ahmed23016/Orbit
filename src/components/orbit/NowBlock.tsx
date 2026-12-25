@@ -82,11 +82,14 @@ export function NowBlock({
     });
   };
 
+  const until = urgent ? t("{n} min left", { n: status.minutesLeft ?? 0 }) : prayer === "isha" && done && status.late ? "" : status.text.replace(/^· /, "");
+  const untilColor = (urgent || status.late) && !done ? "text-o-danger" : "text-o-muted";
+
   const question = (title: string, actions: ReactNode, onSkip?: () => void) => (
     <div key={step} className="orbit-fade flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <div className="flex min-w-0 flex-[1_1_12rem] items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-sm text-o-muted">
+          <p className="flex items-center gap-1.5 text-sm text-o-muted group-data-tight/first:hidden">
             <Check className="h-3.5 w-3.5 shrink-0 text-o-accent" strokeWidth={2.4} />
             {t("{prayer} prayed", { prayer: prayerLabel(afterPrayer!, prayerDay) })}
           </p>
@@ -101,7 +104,7 @@ export function NowBlock({
           <X className="h-4 w-4" />
         </button>
       </div>
-      <div className="flex flex-[1_1_auto] flex-wrap gap-2 *:flex-1 sm:flex-initial">{actions}</div>
+      <div className="flex flex-[1_1_auto] flex-wrap gap-2 *:flex-1 *:whitespace-nowrap sm:flex-initial">{actions}</div>
     </div>
   );
 
@@ -149,9 +152,7 @@ export function NowBlock({
             <p className="text-sm text-o-muted">{t("Now")}</p>
             <h2 className="text-[1.1875rem] leading-snug font-medium lg:text-[1.375rem]">
               {status.name}{" "}
-              <span className={cn("inline-block text-[1.0625rem] font-normal tabular-nums", (urgent || status.late) && !done ? "text-o-danger" : "text-o-muted")}>
-                {urgent ? t("{n} min left", { n: status.minutesLeft ?? 0 }) : prayer === "isha" && done && status.late ? null : status.text.replace(/^· /, "")}
-              </span>
+              <span className={cn("inline-block text-[1.0625rem] font-normal tabular-nums group-data-tight/first:hidden", untilColor)}>{until}</span>
             </h2>
           </div>
           {tracker.enabled && prayer ? (
@@ -166,7 +167,16 @@ export function NowBlock({
             </button>
           ) : null}
         </div>
-        {advice ? <p className="mt-1 text-sm leading-snug text-o-muted">{advice}</p> : null}
+        {/* On a small screen the words next to the button would break into a tower, so they get the whole width. */}
+        <p className={cn("mt-1 text-sm leading-snug text-o-muted", !advice && "hidden", until && "group-data-tight/first:block")}>
+          {until ? (
+            <span className={cn("hidden tabular-nums group-data-tight/first:inline", untilColor)}>
+              {until}
+              {advice ? ". " : ""}
+            </span>
+          ) : null}
+          {advice}
+        </p>
       </div>
     );
 
@@ -174,7 +184,8 @@ export function NowBlock({
     <div
       role="group"
       aria-label={status.name}
-      className="flex min-h-[6.25rem] items-center py-2 group-data-tight/first:min-h-[4.75rem] group-data-tight/first:py-1"
+      // As high as the question that follows marking, so the times below stay where they are.
+      className={cn("flex min-h-[6.25rem] items-center py-2 group-data-tight/first:py-1", done && !step ? "group-data-tight/first:min-h-[4.75rem]" : "group-data-tight/first:min-h-[7rem]")}
       onClickCapture={(event) => {
         const at = Date.now();
         // Every tap in here changes what stands here.

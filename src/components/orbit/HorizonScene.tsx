@@ -112,7 +112,7 @@ export function HorizonScene({
   // Clear of the writing at the top; a star next to a word looks like a full stop.
   const stars = scattered.filter(
     (star) =>
-      (star.y > horizon - up - 34 || (rtl ? star.x < width * 0.15 : star.x > width * 0.85)) &&
+      ((discs && star.y > horizon - up - 34) || (rtl ? star.x < width * 0.15 : star.x > width * 0.85)) &&
       !labels.some(
         (label) => Math.abs(star.x - label.middle) < 34 * scale && Math.abs(star.y - label.center) < 14 * scale,
       ),
@@ -257,6 +257,8 @@ export function HorizonScene({
             const state = marks?.[key];
             const onGround = plain || y > horizon - 2 || (front !== undefined && horizon - y < landHeightAt([front], x));
             const ink = onGround ? tokens.text : LIGHT;
+            // Clears the path around a sign that would be lost on the line.
+            const behind = onGround ? ground : skyColorAt(colors, y / fade);
             const gold = onGround && !dark ? GOLD_ON_LIGHT : GOLD;
             return (
               <g key={key} data-point={key} data-state={state}>
@@ -264,6 +266,21 @@ export function HorizonScene({
                   <>
                     <circle className="orbit-lit" cx={x} cy={y} r={11 * dotScale} fill={gold} opacity="0.22" />
                     <circle cx={x} cy={y} r={4.6 * dotScale} fill={gold} />
+                  </>
+                ) : state === "missed" ? (
+                  <>
+                  <circle cx={x} cy={y} r={6 * dotScale} fill={behind} />
+                  <path
+                    d={`M${x - 3.2 * dotScale} ${y - 3.2 * dotScale}l${6.4 * dotScale} ${6.4 * dotScale}m0 ${-6.4 * dotScale}l${-6.4 * dotScale} ${6.4 * dotScale}`}
+                    stroke={ink}
+                    strokeWidth={1.8 * dotScale}
+                    strokeLinecap="round"
+                  />
+                  </>
+                ) : state === "paused" ? (
+                  <>
+                  <circle cx={x} cy={y} r={7 * dotScale} fill={behind} />
+                  <rect x={x - 4 * dotScale} y={y - 1.1 * dotScale} width={8 * dotScale} height={2.2 * dotScale} rx={1.1 * dotScale} fill={ink} />
                   </>
                 ) : state === "open" ? (
                   <circle cx={x} cy={y} r={4 * dotScale} fill={onGround ? ground : "#ffffff33"} stroke={ink} strokeWidth={1.6 * dotScale} />

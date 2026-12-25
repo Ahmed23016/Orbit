@@ -1,30 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
 
+import { PrayerMark } from "@/components/orbit/PrayerMark";
 import { t } from "@/lib/i18n";
 import { prayerLabel, type FardKey } from "@/lib/orbit/schedule";
-import type { RowCell, RowState } from "@/lib/orbit/todayState";
+import { stateText, type RowCell } from "@/lib/orbit/todayState";
+import type { PrayerQuality } from "@/lib/orbit/trackerStats";
 import { cn } from "@/lib/utils";
 
 const NAME = "text-xs leading-tight";
 const TIME = "text-base leading-tight tabular-nums";
-
-/** The ring under a prayer: marked, paused, still open or not begun yet. */
-function Mark({ state, now }: { state: RowState; now: boolean }) {
-  return (
-    <span
-      className={cn(
-        "grid h-6 w-6 shrink-0 place-items-center rounded-full",
-        state === "done" && "bg-o-accent text-o-on-accent",
-        state === "open" && (now ? "border-2 border-o-accent" : "border-[1.5px] border-o-muted"),
-      )}
-    >
-      {state === "done" ? <Check className="orbit-pop h-3.5 w-3.5" strokeWidth={3} /> : null}
-      {state === "paused" ? <span className="h-0.5 w-3 rounded-full bg-o-faint" /> : null}
-      {state === "coming" ? <span className="h-1 w-1 rounded-full bg-o-faint" /> : null}
-    </span>
-  );
-}
 
 /**
  * The five prayers of the day side by side: a tap marks one, or takes the mark away. One that hasn't
@@ -36,6 +20,7 @@ export function DayRow({
   day,
   clock,
   label,
+  getQuality,
   onToggle,
   onDetails,
 }: {
@@ -43,6 +28,8 @@ export function DayRow({
   day: Date;
   clock: (time: Date) => string;
   label: string;
+  /** How a marked one was prayed, for screen readers. */
+  getQuality?: (key: FardKey) => PrayerQuality;
   /** Leave out when prayers aren't tracked: every prayer then opens its details. */
   onToggle?: (key: FardKey) => void;
   onDetails: (key: FardKey) => void;
@@ -80,13 +67,16 @@ export function DayRow({
           const { key, time, state, now, next } = cell;
           const name = prayerLabel(key, day);
           const marks = onToggle !== undefined && state !== "coming";
+          // "Prayed" or not is told by the button itself; this is what it can't tell.
+          const quality = state === "done" ? getQuality?.(key) : undefined;
+          const said = state === "paused" || state === "missed" || (quality && quality !== "ontime") ? `${t(", ")}${stateText(state, quality)}` : "";
           return (
             <li key={key}>
               <button
                 type="button"
                 aria-current={now ? "time" : undefined}
                 aria-pressed={marks ? state === "done" : undefined}
-                aria-label={`${t(marks ? "{prayer} prayed" : "{prayer} details", { prayer: name })}${t(", ")}${clock(time)}${state === "paused" ? `${t(", ")}${t("paused")}` : ""}`}
+                aria-label={`${t(marks ? "{prayer} prayed" : "{prayer} details", { prayer: name })}${t(", ")}${clock(time)}${said}`}
                 onClick={() => (marks ? onToggle(key) : onDetails(key))}
                 className={cn(
                   "w-full rounded-xl transition-colors outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70",
@@ -102,7 +92,7 @@ export function DayRow({
                 </span>
                 {onToggle ? (
                   <span className={columns ? "mt-1" : ""}>
-                    <Mark state={state} now={now} />
+                    <PrayerMark state={state} now={now} />
                   </span>
                 ) : null}
               </button>

@@ -303,11 +303,11 @@ export default function App() {
   }, [settings.textSize]);
 
   const movedPrompt = useMovedPrompt({
-    enabled: isReady && settings.onboarded && !settings.automaticLocation,
-    latitude: coords.latitude,
-    longitude: coords.longitude,
+    enabled: isReady && settings.onboarded,
+    place: coords,
   });
-  const moved = movedPrompt.moved;
+  // With "Locate on startup" the place follows by itself.
+  const moved = settings.automaticLocation ? null : movedPrompt.moved;
 
   // Methods differ by region: after moving to another one, offer the method used there.
   const methodHint = useMethodHint({
@@ -421,7 +421,8 @@ export default function App() {
       // Only a prayer marked in its own time is recorded where you are, and followed by the tasbīḥ:
       // filling in the past doesn't mean you prayed it here or just now.
       prayedPlaces.record(coords, `${dayKey(day)}:${running}`);
-      setAfterPrayer(running);
+      // Whoever said how it was prayed isn't asked again.
+      if (!quality) setAfterPrayer(running);
     }
     void cancelPrayerAlerts(dayKey(day), record.done);
 
@@ -578,14 +579,21 @@ export default function App() {
     window.scrollTo({ top: 0 });
   }, []);
 
-  const openPrayers = useCallback((open: boolean) => {
+  const [atPause, setAtPause] = useState(false);
+  const openPrayers = useCallback((open: boolean, pause = false) => {
     setPrayersOpen(open);
+    setAtPause(pause);
     setSlide(open ? "next" : "prev");
     window.scrollTo({ top: 0 });
   }, []);
 
   const locator = useLocator({ isReady, automaticLocation: settings.automaticLocation, updateSettings });
-  const { locateMe, isLocating } = locator;
+  const { isLocating } = locator;
+  const locateMe = async () => {
+    const found = await locator.locateMe();
+    if (found) movedPrompt.found(found);
+    return found;
+  };
   const locationStatusMessage = locator.statusMessage;
   const locationErrorMessage = locator.errorMessage;
 
@@ -719,6 +727,7 @@ export default function App() {
             locationLabel={coords.label}
             hijriMethod={settings.hijriMethod}
             hijriAdjustment={settings.hijriAdjustment}
+            atPause={atPause}
             onBack={() => openPrayers(false)}
             onOpenQada={() => {
               setPracticeSection("qada");
@@ -734,10 +743,7 @@ export default function App() {
               <MovedNotice
                 km={Math.round(moved)}
                 place={coords.label}
-                onUse={() => {
-                  movedPrompt.clear();
-                  void locateMe();
-                }}
+                onUse={() => void locateMe()}
                 onDismiss={movedPrompt.dismiss}
               />
             ) : null}
@@ -882,6 +888,7 @@ export default function App() {
             locationLabel={t(coords.label)}
             getDone={settings.showTracker ? tracker.getDone : undefined}
             getPaused={getPaused}
+            saidNo={trackerActions.saidNo}
             onToggle={togglePrayer}
           />
         ) : tab === "practice" ? (
@@ -929,6 +936,23 @@ export default function App() {
             longitude={coords.longitude}
             timeZone={coords.timeZone}
             locationLabel={coords.label}
+            here={movedPrompt.here}
+            isLocating={isLocating}
+            locationError={locationErrorMessage}
+            onLocate={async () => {
+              const { selectedLocation, customCoords, lastCurrentLocationAt } = settings;
+              const found = await locateMe();
+              if (!found) return;
+              showToast({
+                text: t("Now for {place}", { place: t(found.label) }),
+                actionLabel: t("Undo"),
+                onAction: () => void updateSettings({ selectedLocation, customCoords, lastCurrentLocationAt }),
+              });
+            }}
+            onChoosePlace={() => {
+              locator.clearMessages();
+              openSettingsPage("location");
+            }}
             hour12={hour12}
             places={prayedPlaces.places}
             onRemovePlace={(place) => {
@@ -945,6 +969,16 @@ export default function App() {
             key={tabVisit}
             initialPage={settingsPage}
             onFindMosque={() => openTool("mosques")}
+            onAlertsAllowed={syncAlerts}
+            onLeaveFor={(place) => {
+              if (place === "qada") {
+                setPracticeSection("qada");
+                changeTab("practice");
+              } else {
+                changeTab("today");
+                openPrayers(true, place === "pause");
+              }
+            }}
             locationNotice={methodCard}
             look={look}
             onSkyAtTop={setSkyAtTop}
