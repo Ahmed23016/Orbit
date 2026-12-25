@@ -35,12 +35,27 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Simple mode shows the day's times as a plain list, right at the top.",
-  "Restoring a backup can be undone, and Settings shows when you last made one.",
-  "Qibla gives the direction in words first, and buttons are easier to hit.",
+  "Today shows what is coming in the sky, and what is now below it, with the day's five prayers in one row.",
+  "Tap a prayer in the row to mark it. The whole timetable, with sunrise, is under All times.",
+  "Alerts are set much further ahead, and times follow more countries' own calculation.",
+  "Qibla says for which place it is, and when you seem to be somewhere else.",
+  "Your records are no longer copied to Google. Save a backup now and then, in Settings.",
 ];
 
-/** Shown once after an update to people who used an earlier version (fresh installs get onboarding). */
+export function WhatsNewLines() {
+  return (
+    <ul className="mt-2 grid gap-1.5 text-sm leading-relaxed text-o-text">
+      {WHATS_NEW.map((line) => (
+        <li key={line} className="flex gap-2">
+          <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-o-accent" />
+          {t(line)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Simple mode's card, shown once after an update to people who used an earlier version (fresh installs get onboarding). */
 export function WhatsNew({ version, show }: { version: string; show: boolean }) {
   const [seenVersion, setSeenVersion, loaded] = useStoredState<string>("orbit:seen-version", "");
   if (!loaded || !show || seenVersion === version) return null;
@@ -60,14 +75,7 @@ export function WhatsNew({ version, show }: { version: string; show: boolean }) 
           <X className="h-4 w-4" />
         </button>
       </div>
-      <ul className="mt-2 grid gap-1.5 text-xs leading-relaxed text-o-text">
-        {WHATS_NEW.map((line) => (
-          <li key={line} className="flex gap-2">
-            <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-o-accent" />
-            {t(line)}
-          </li>
-        ))}
-      </ul>
+      <WhatsNewLines />
     </div>
   );
 }

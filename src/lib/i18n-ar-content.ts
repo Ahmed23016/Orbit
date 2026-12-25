@@ -5,6 +5,9 @@
 
 /** Book and sūrah names inside references such as "al-Bukhārī 6312" or "al-Baqarah 2:255". */
 export const AR_REFS: Record<string, string> = {
+  "al-Adab al-Mufrad": "الأدب المفرد",
+  "Ṣaḥīḥ at-Targhīb": "صحيح الترغيب",
+  "(al-Kubrā)": "(الكبرى)",
   "al-Bukhārī": "البخاري",
   "Muslim": "مسلم",
   "Abū Dāwūd": "أبو داود",
@@ -242,8 +245,8 @@ export const AR_CONTENT: Record<string, string> = {
   "The Prophet ﷺ taught his Companions to say it morning and evening.": "كان النبي ﷺ يعلّمها أصحابه في الصباح والمساء.",
   "Whoever says it with conviction and dies that day or night is among the people of Paradise.": "من قالها موقنًا بها فمات من يومه أو ليلته فهو من أهل الجنة.",
   "Whoever says it three times, nothing will harm him.": "من قالها ثلاثًا لم يضره شيء.",
-  "Allah has promised to please whoever says it three times.": "كان حقًا على الله أن يرضيه يوم القيامة.",
-  "Allah will suffice whoever says it seven times in what concerns him.": "من قالها سبعًا كفاه الله ما أهمّه.",
+  "Narrated with the promise that Allah will please whoever says it.": "رُوي أن من قالها كان حقًا على الله أن يرضيه.",
+  "A saying of the Companion Abū ad-Dardāʾ: Allah will suffice whoever says it seven times in what concerns him.": "من قول الصحابي أبي الدرداء: من قالها سبعًا كفاه الله ما أهمّه.",
   "Whoever says it in the evening, nothing will harm him that night.": "من قالها حين يمسي لم يضره شيء تلك الليلة.",
   "Said a hundred times, sins are forgiven even if they were like the foam of the sea.": "من قالها مئة مرة حُطّت خطاياه وإن كانت مثل زبد البحر.",
 };

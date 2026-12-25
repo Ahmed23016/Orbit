@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_description">الصلاة القادمة مع عدّ تنازلي</string>
+    <string name="sky_widget_description">الشمس والقمر على مسارهما، مع الصلاة القادمة</string>
+    <string name="ring_widget_description">حلقة تمتلئ حتى الصلاة القادمة</string>
+    <string name="sky_widget_label">Orbit · السماء</string>
+    <string name="ring_widget_label">Orbit · العدّ التنازلي</string>
+    <string name="hijri_widget_label">Orbit · التاريخ الهجري</string>
+    <string name="hijri_widget_description">التاريخ الهجري اليوم مع الميلادي</string>
+    <string name="hijri_widget_open">افتح Orbit مرة</string>
+    <string name="widget_open">افتح Orbit</string>
+    <string name="wallpaper_label">Orbit · السماء الحيّة</string>
+    <string name="wallpaper_description">السماء فوق مكانك، مع الصلاة القادمة</string>
+</resources>

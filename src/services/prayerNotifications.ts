@@ -3,46 +3,50 @@ import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
 
-import { ID_BASE, planAlerts, type AlertExtra, type AlertPlanInput, type PlannedAlert } from "@/lib/orbit/alertPlan";
-import { dayKey, isValidTime, shiftDay, type FardKey, type PrayerCalculator } from "@/lib/orbit/schedule";
+import {
+  KEEP_GOING_ID,
+  SNOOZE_ID,
+  SOUND_FILES,
+  alertRoom,
+  alertSoundFile,
+  fitAlerts,
+  isLeftover,
+  isOrbitAlert,
+  keepGoingAt,
+  planAlerts,
+  type AlertExtra,
+  type AlertPlanInput,
+  type PlannedAlert,
+} from "@/lib/orbit/alertPlan";
+import { dayKey, shiftDay, type FardKey } from "@/lib/orbit/schedule";
 import type { AlertSound } from "@/lib/orbit/settings";
 import { t } from "@/lib/i18n";
 import { logError } from "@/services/errorLog";
 
-const KEEP_GOING_ID = ID_BASE + 999;
-const SNOOZE_ID = ID_BASE + 990;
-const RUNNER_ID_BASE = ID_BASE + 1000;
-/** Days of alerts handed to the background runner beyond the app's own window. */
-const BACKGROUND_DAYS = 60;
 const RUNNER_LABEL = "com.orbit.prayertimes.background";
 
+type Alert = Parameters<typeof LocalNotifications.schedule>[0]["notifications"][number];
+
 /**
- * Hands the precomputed alerts to the background runner (public/runners/background.js), which
- * schedules the ones due in the next days about twice a day, even if the app is never opened.
- * `coveredUntil` is where the app's own alerts end, so the runner never schedules a duplicate.
+ * iOS only: what doesn't fit in the phone's own list of 64 goes to the background runner
+ * (public/runners/background.js), which adds the ones due in the next days whenever iOS lets it run.
+ * That is never certain, so `keepGoingAt` asks to open Orbit before the phone's own list ends.
+ * Android has room for two months of alerts and restores them itself after a restart, so it needs no
+ * helper. (Until 2.7.0 it had one, and that one read the times in the wrong time zone.)
  */
-async function saveBackgroundPlan(
-  plan: Array<{ id: number; title: string; body: string; schedule?: { at?: Date }; channelId?: string; sound?: string; actionTypeId?: string; extra?: unknown }>,
-  daysAhead: number,
-  today: Date,
-  calc: PrayerCalculator
-) {
-  if (!Capacitor.isNativePlatform()) return;
-  const coveredUntil = calc(shiftDay(today, daysAhead)).fajr.getTime();
+async function saveBackgroundPlan(plan: Alert[], coveredUntil: number) {
+  if (Capacitor.getPlatform() !== "ios") return;
   const details = {
     coveredUntil,
-    plan: plan
-      .filter((alert) => alert.schedule?.at)
-      .map((alert) => ({
-        id: alert.id,
-        title: alert.title,
-        body: alert.body,
-        at: alert.schedule!.at!.getTime(),
-        channelId: alert.channelId,
-        sound: alert.sound,
-        actionTypeId: alert.actionTypeId,
-        extra: alert.extra,
-      })),
+    plan: plan.map((alert) => ({
+      id: alert.id,
+      title: alert.title,
+      body: alert.body,
+      at: alert.schedule!.at!.getTime(),
+      sound: alert.sound,
+      actionTypeId: alert.actionTypeId,
+      extra: alert.extra,
+    })),
   };
   try {
     const { BackgroundRunner } = await import("@capacitor/background-runner");
@@ -59,24 +63,16 @@ async function saveBackgroundPlan(
 /** Action buttons on prayer alerts. */
 export const PRAYER_ACTION_TYPE = "ORBIT_PRAYER";
 
-/**
- * How far ahead alerts are scheduled. iOS keeps at most 64 pending notifications, so a week;
- * Android has room for three, which covers stretches when the app isn't opened.
- */
-export function alertDaysAhead() {
-  return Capacitor.getPlatform() === "ios" ? 7 : 21;
-}
-
 const ADHKAR_CHANNEL = "orbit_adhkar";
 const RAMADAN_CHANNEL = "orbit_ramadan";
 
 export const ALERT_SOUNDS: Record<AlertSound, { label: string; file: string | null }> = {
-  chime: { label: "Soft chime", file: "orbit_chime.wav" },
-  bowl: { label: "Singing bowl", file: "orbit_bowl.wav" },
-  bells: { label: "Bells", file: "orbit_bells.wav" },
-  dawn: { label: "Dawn", file: "orbit_dawn.wav" },
-  default: { label: "Phone default", file: null },
-  silent: { label: "Silent", file: null },
+  chime: { label: "Soft chime", file: SOUND_FILES.chime },
+  bowl: { label: "Singing bowl", file: SOUND_FILES.bowl },
+  bells: { label: "Bells", file: SOUND_FILES.bells },
+  dawn: { label: "Dawn", file: SOUND_FILES.dawn },
+  default: { label: "Phone default", file: SOUND_FILES.default },
+  silent: { label: "Silent", file: SOUND_FILES.silent },
 };
 
 /** Android 8+ ties a sound to a channel, so each sound gets its own (named) channel. */
@@ -85,8 +81,12 @@ const channelId = (sound: AlertSound) => `orbit_prayer_${sound}`;
 export type AlertStatus = { at: number; ok: boolean; count: number; until: number | null };
 const ALERT_STATUS_KEY = "orbit:alert-status";
 
+/** Told to whoever shows the status, on `window`. */
+export const ALERT_STATUS_EVENT = "orbit:alert-status";
+
 async function saveAlertStatus(status: AlertStatus) {
   await Preferences.set({ key: ALERT_STATUS_KEY, value: JSON.stringify(status) }).catch(() => {});
+  window.dispatchEvent(new Event(ALERT_STATUS_EVENT));
 }
 
 /** The result of the last alert sync, for Settings → Alerts. */
@@ -141,7 +141,7 @@ export async function snoozePrayerAlert(title: string, body: string, slot: Praye
           body,
           schedule: { at, allowWhileIdle: true },
           channelId: channelId(sound),
-          sound: ALERT_SOUNDS[sound].file ?? undefined,
+          sound: alertSoundFile({ kind: "prayer", sound }, Capacitor.getPlatform()),
           actionTypeId: PRAYER_ACTION_TYPE,
           extra: slot,
           // As for the other alerts: asking for exact without the permission opens the settings.
@@ -174,7 +174,7 @@ export function cancelPrayerAlerts(day: string, prayers: FardKey[]) {
       const ids = notifications
         .filter(({ id, extra }) => {
           const slot = extra as AlertExtra | undefined;
-          if (id < ID_BASE || id >= ID_BASE + 2000 || slot?.day !== day || !slot.prayer) return false;
+          if (!isOrbitAlert(id) || slot?.day !== day || !slot.prayer) return false;
           return [slot.prayer, ...(slot.also ? [slot.also] : [])].every((prayer) => prayers.includes(prayer));
         })
         .map(({ id }) => ({ id }));
@@ -185,13 +185,14 @@ export function cancelPrayerAlerts(day: string, prayers: FardKey[]) {
   });
 }
 
+/** Android's list of sounds and importance per kind of alert; a name follows the app's language. */
 async function ensureChannels() {
   if (Capacitor.getPlatform() !== "android") return;
   for (const [key, sound] of Object.entries(ALERT_SOUNDS) as Array<[AlertSound, (typeof ALERT_SOUNDS)[AlertSound]]>) {
     await LocalNotifications.createChannel({
       id: channelId(key),
-      name: `Prayer alerts · ${sound.label}`,
-      description: "Reminders at prayer times",
+      name: `${t("Prayer alerts")} · ${t(sound.label)}`,
+      description: t("Reminders at prayer times"),
       // Silent still shows the alert, just without sound.
       importance: key === "silent" ? 2 : 4,
       sound: sound.file ?? undefined,
@@ -201,15 +202,15 @@ async function ensureChannels() {
   }
   await LocalNotifications.createChannel({
     id: ADHKAR_CHANNEL,
-    name: "Adhkār reminders",
-    description: "Morning and evening remembrance",
+    name: t("Adhkār and other reminders"),
+    description: t("Morning and evening adhkār, fasting days and other reminders"),
     importance: 3,
     visibility: 1,
   }).catch(() => {});
   await LocalNotifications.createChannel({
     id: RAMADAN_CHANNEL,
-    name: "Ramadan · suhoor & iftar",
-    description: "Suhoor reminders and iftar alerts during Ramadan",
+    name: t("Suhoor and iftar"),
+    description: t("Suhoor reminders and iftar alerts during Ramadan"),
     importance: 4,
     sound: ALERT_SOUNDS.chime.file ?? undefined,
     vibration: true,
@@ -261,10 +262,9 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 }
 
 /** `keepSnooze`: a "Remind in 10 min" someone just asked for survives a refresh of the schedule. */
-async function cancelOurs(keepSnooze: boolean) {
+async function cancelOurs(keepSnooze: boolean, keep?: Set<number>) {
   const { notifications } = await LocalNotifications.getPending();
-  // 7000–7999: scheduled by the app; 8000–8999: topped up by the background runner.
-  const ours = notifications.filter((item) => item.id >= ID_BASE && item.id < ID_BASE + 2000 && !(keepSnooze && item.id === SNOOZE_ID));
+  const ours = notifications.filter(({ id }) => isOrbitAlert(id) && !(keepSnooze && id === SNOOZE_ID) && !keep?.has(id));
 
   if (ours.length > 0) {
     await LocalNotifications.cancel({ notifications: ours.map(({ id }) => ({ id })) });
@@ -307,7 +307,7 @@ export async function cancelTodaysAdhkarAlert(session: "morning" | "evening") {
 }
 
 /** A planned alert the way the phone wants it. */
-function toNotification(alert: PlannedAlert, exactAllowed: boolean) {
+function toNotification(alert: PlannedAlert, exactAllowed: boolean): Alert {
   const prayer = alert.sound !== undefined;
   return {
     id: alert.id,
@@ -315,16 +315,39 @@ function toNotification(alert: PlannedAlert, exactAllowed: boolean) {
     body: alert.body,
     schedule: { at: alert.at, allowWhileIdle: true },
     channelId: prayer ? channelId(alert.sound!) : alert.kind === "suhoor" || alert.kind === "iftar" ? RAMADAN_CHANNEL : ADHKAR_CHANNEL,
-    // iOS plays bundled files by name; others fall back to the default sound.
-    sound: prayer ? (ALERT_SOUNDS[alert.sound!].file ?? undefined) : undefined,
+    sound: alertSoundFile(alert, Capacitor.getPlatform()),
     actionTypeId: alert.actions ? PRAYER_ACTION_TYPE : undefined,
     extra: alert.extra,
     isExactNotification: alert.exact && exactAllowed,
   };
 }
 
+/** The alerts of the coming two weeks are always planned afresh; those after it only when they changed. */
+const NEAR_DAYS = 14;
+const FAR_PLAN_KEY = "orbit:alert-far-plan";
+
+/** What identifies a set of planned alerts: when it is the same, they don't have to be planned again. */
+function fingerprint(alerts: Alert[]) {
+  let hash = 5381;
+  for (const char of JSON.stringify(alerts.map((alert) => [alert.id, alert.schedule?.at?.getTime(), alert.title, alert.body, alert.channelId, alert.isExactNotification]))) {
+    hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
+  }
+  return `${alerts.length}:${hash}`;
+}
+
+/** Alerts from before yesterday that were never tapped away. */
+async function clearLeftovers(today: Date) {
+  try {
+    const { notifications } = await LocalNotifications.getDeliveredNotifications();
+    const old = notifications.filter(({ id }) => isLeftover(id, today));
+    if (old.length) await LocalNotifications.removeDeliveredNotifications({ notifications: old });
+  } catch {
+    // Only tidying up.
+  }
+}
+
 /**
- * Replaces all scheduled prayer alerts with the next week's worth.
+ * Plans the alerts again for as far ahead as the phone allows.
  * Called on start, on resume and whenever the location or settings change.
  */
 export function syncPrayerNotifications(input: Omit<AlertPlanInput, "now" | "adhkarDone">) {
@@ -338,69 +361,64 @@ async function renewAlerts(input: Omit<AlertPlanInput, "now" | "adhkarDone">) {
       return;
     }
 
-    await cancelOurs(settings.enabled);
-    await ensureChannels();
-    await registerActions();
-
     const ramadanAlerts = Boolean(ramadan?.enabled && (ramadan.suhoorReminder || ramadan.iftarAlert));
     if (!settings.enabled && !input.adhkarReminders && !ramadanAlerts && !input.kahfReminder && !input.dayReminders) {
+      await cancelOurs(false);
+      await saveBackgroundPlan([], 0);
+      await saveAlertStatus({ at: Date.now(), ok: true, count: 0, until: null });
       return;
     }
+
+    await ensureChannels();
+    await registerActions();
 
     // Never schedule as "exact" without the permission: the plugin would open the system
     // settings screen on every sync (every time the app comes back to the foreground).
     const exact = (await getExactAlarmState()) !== "denied";
     const adhkarDone = await adhkarSessionsDone(dayKey(today));
-    const daysAhead = alertDaysAhead();
-    const now = Date.now();
-    type Alert = Parameters<typeof LocalNotifications.schedule>[0]["notifications"][number];
-    const build = (from: number, to: number): Alert[] =>
-      planAlerts({ ...input, now: new Date(now), adhkarDone }, from, to).map((alert) => toNotification(alert, exact));
-
+    const platform = Capacitor.getPlatform();
+    const room = alertRoom(platform);
+    const now = new Date();
     // From yesterday: its Isha, or a reminder for it, can still come after midnight.
-    const built = build(-1, daysAhead);
-    // iOS keeps only 64 pending alerts: keep the soonest.
-    const notifications =
-      Capacitor.getPlatform() === "ios"
-        ? [...built].sort((a, b) => (a.schedule?.at?.getTime() ?? 0) - (b.schedule?.at?.getTime() ?? 0)).slice(0, 63)
-        : built;
+    const { planned, rest } = fitAlerts(planAlerts({ ...input, now, adhkarDone }, -1, room.days), room);
+    const last = planned.at(-1)?.at;
+    const notifications = planned.map((alert) => toNotification(alert, exact));
 
-    // Beyond the app's own window, the background runner keeps alerts coming for about two more
-    // months without the app being opened (Android and iOS; it tops up from a precomputed plan).
-    const plan = Capacitor.isNativePlatform()
-      ? build(daysAhead, daysAhead + BACKGROUND_DAYS)
-          .slice(0, 998)
-          .map((alert, index) => ({ ...alert, id: RUNNER_ID_BASE + index }))
-      : [];
-    const coverageDays = daysAhead + (plan.length ? BACKGROUND_DAYS : 0);
-
-    // Everything runs out after `coverageDays` unless the app is opened again: say so in time.
-    const keepGoing = (() => {
-      const lastDay = calc(shiftDay(today, coverageDays - 1));
-      const at = isValidTime(lastDay.dhuhr) ? new Date(lastDay.dhuhr.getTime() - 3600000) : null;
-      if (!at || at.getTime() <= now || (notifications.length === 0 && plan.length === 0)) return null;
-      return {
-        id: plan.length ? RUNNER_ID_BASE + 999 : KEEP_GOING_ID,
+    const reminder = keepGoingAt(last, today, now, calc);
+    if (reminder) {
+      notifications.push({
+        id: KEEP_GOING_ID,
         title: t("Keep your prayer alerts going"),
-        body: t("Open Orbit to schedule the next weeks of alerts."),
-        schedule: { at, allowWhileIdle: true },
+        body: t("Open Orbit once and the next alerts are planned."),
+        schedule: { at: reminder, allowWhileIdle: true },
         channelId: ADHKAR_CHANNEL,
+        sound: alertSoundFile({ kind: "personal" }, platform),
         isExactNotification: false,
-      } satisfies Alert;
-    })();
-    if (keepGoing) (plan.length ? plan : notifications).push(keepGoing);
-
-    if (notifications.length > 0) {
-      await LocalNotifications.schedule({ notifications });
+      });
     }
-    await saveBackgroundPlan(plan, daysAhead, today, calc);
 
-    // What Settings → Alerts shows: how far ahead alerts are covered.
-    const lastAt = [...notifications, ...plan].reduce((max, alert) => {
-      const at = alert.schedule?.at?.getTime() ?? 0;
-      return at > max ? at : max;
-    }, 0);
-    await saveAlertStatus({ at: Date.now(), ok: true, count: notifications.length + plan.length, until: lastAt || null });
+    // Planning hundreds of alerts takes a moment and other work has to wait for it. So the far ones
+    // stay when they are the same, which they are unless a day has passed or a setting changed.
+    const farFrom = calc(shiftDay(today, NEAR_DAYS)).fajr.getTime();
+    const far = notifications.filter((alert) => alert.id !== KEEP_GOING_ID && alert.schedule!.at!.getTime() >= farFrom);
+    const farIds = new Set(far.map(({ id }) => id));
+    const print = fingerprint(far);
+    const { value: before } = await Preferences.get({ key: FAR_PLAN_KEY });
+    const pending = new Set((await LocalNotifications.getPending()).notifications.map(({ id }) => id));
+    const keepFar = before === print && far.every(({ id }) => pending.has(id));
+
+    if (!keepFar) await Preferences.remove({ key: FAR_PLAN_KEY });
+    await cancelOurs(settings.enabled, keepFar ? farIds : undefined);
+    const fresh = keepFar ? notifications.filter(({ id }) => !farIds.has(id)) : notifications;
+    if (fresh.length > 0) {
+      await LocalNotifications.schedule({ notifications: fresh });
+    }
+    if (!keepFar) await Preferences.set({ key: FAR_PLAN_KEY, value: print });
+    await clearLeftovers(today);
+    await saveBackgroundPlan(rest.map((alert) => toNotification(alert, exact)), last?.getTime() ?? 0);
+
+    // What Settings → Alerts shows: only what the phone itself holds, not what the iOS helper may add.
+    await saveAlertStatus({ at: Date.now(), ok: true, count: planned.length, until: last?.getTime() ?? null });
   } catch (error) {
     // Notifications are best-effort; never let them break the app, but keep a record.
     logError("alert sync", error);

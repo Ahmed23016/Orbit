@@ -13,8 +13,8 @@ import org.json.JSONObject;
 
 /**
  * Small widget with today's Hijri date (day, month, year) and the Gregorian date under it.
- * The app sends three weeks of dates, already formatted in its language; this picks today's and
- * refreshes just after midnight.
+ * The app sends the coming weeks of dates, already formatted in its language; this picks today's, by
+ * the clock of the chosen place. As in the app the Hijri date changes at Maghrib, the other at midnight.
  */
 public class HijriWidgetProvider extends AppWidgetProvider {
 
@@ -41,14 +41,21 @@ public class HijriWidgetProvider extends AppWidgetProvider {
         scheduleNext(context);
     }
 
-    /** Next refresh: just after local midnight. */
+    /** Next refresh: just after Maghrib or midnight, whichever comes first. */
     private static void scheduleNext(Context context) {
-        Calendar next = Calendar.getInstance();
-        next.add(Calendar.DAY_OF_YEAR, 1);
-        next.set(Calendar.HOUR_OF_DAY, 0);
-        next.set(Calendar.MINUTE, 0);
-        next.set(Calendar.SECOND, 30);
-        WidgetData.scheduleUpdate(context, HijriWidgetProvider.class, REQUEST_CODE, next.getTimeInMillis());
+        WidgetData data = WidgetData.load(context);
+        long next;
+        if (data != null) {
+            next = data.nextDateChange(System.currentTimeMillis());
+        } else {
+            Calendar midnight = Calendar.getInstance();
+            midnight.add(Calendar.DAY_OF_YEAR, 1);
+            midnight.set(Calendar.HOUR_OF_DAY, 0);
+            midnight.set(Calendar.MINUTE, 0);
+            midnight.set(Calendar.SECOND, 0);
+            next = midnight.getTimeInMillis();
+        }
+        WidgetData.scheduleUpdate(context, HijriWidgetProvider.class, REQUEST_CODE, next + 2000);
     }
 
     private static RemoteViews buildViews(Context context) {
@@ -58,15 +65,16 @@ public class HijriWidgetProvider extends AppWidgetProvider {
         try {
             String raw = context.getSharedPreferences(PrayerWidgetProvider.PREFS, Context.MODE_PRIVATE)
                 .getString(PrayerWidgetProvider.KEY_DATA, null);
-            if (raw == null) throw new IllegalStateException("No data yet");
-            JSONObject hijri = new JSONObject(raw).getJSONObject("hijri");
-            Calendar now = Calendar.getInstance();
-            String key = now.get(Calendar.YEAR) + "-" + (now.get(Calendar.MONTH) + 1) + "-" + now.get(Calendar.DAY_OF_MONTH);
-            JSONObject today = hijri.getJSONObject(key);
+            WidgetData data = WidgetData.load(context);
+            if (raw == null || data == null) throw new IllegalStateException("No data yet");
+            JSONObject days = new JSONObject(raw).getJSONObject("hijri");
+            long now = System.currentTimeMillis();
+            String weekday = days.getJSONObject(data.dayKey(now)).getString("weekday");
+            JSONObject today = days.getJSONObject(data.hijriKey(now));
             views.setTextViewText(R.id.hijri_day, today.getString("date"));
             views.setTextViewText(R.id.hijri_month, today.getString("month"));
             views.setTextViewText(R.id.hijri_year, today.getString("year").toUpperCase(java.util.Locale.getDefault()));
-            views.setTextViewText(R.id.hijri_gregorian, today.getString("weekday"));
+            views.setTextViewText(R.id.hijri_gregorian, weekday);
         } catch (Exception error) {
             views.setTextViewText(R.id.hijri_day, "—");
             views.setTextViewText(R.id.hijri_month, context.getString(R.string.hijri_widget_open));

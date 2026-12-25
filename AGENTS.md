@@ -70,8 +70,16 @@ For anything visible also check: a small phone (335 px) and a computer, light an
   mean praying late.
 - Timetable, jamāʿah times, corrections and elevation count only near the place they were set for
   (`src/lib/orbit/localTuning.ts`). Outside Settings use the per-place settings (`local` in `App.tsx`).
+- Whether the chosen place is where the phone is: `src/lib/orbit/placeCheck.ts`. The Qibla never shows a direction for
+  another place without saying so.
+- The Hijri date changes at Maghrib, in the app and in the widget (`WidgetData.hijriKey`, tested with
+  `./gradlew testDebugUnitTest`).
 - What rings when is decided in `src/lib/orbit/alertPlan.ts` (pure, tested);
   `src/services/prayerNotifications.ts` only hands it to the phone. A website can only alert while open.
+- Today (`docs/HORIZON-2.8.md`): above the horizon what is coming, below it what is now. The action and the five times
+  never move or give way; the sky does. The rules are in `src/lib/orbit/todayState.ts`, and which reminder comes
+  first in `reminderOrder.ts` (both pure, tested). A tap on a point of the path never records. A prayer's state is drawn
+  by `PrayerMark` and put into words by `stateText`, everywhere.
 - Notices on Today use `Notice` in `TodayNotices.tsx`; only the first one shows.
 - Every change someone can make by accident gets Undo.
 - A button lower than 44 px gets the class `orbit-touch` (same look, larger area to hit); a field gets
@@ -98,10 +106,12 @@ the user, with the version at the end, like the existing ones.
 - End with a report in `docs/NIGHT-REPORT.md`: what changed for the user, what was checked and how, what
   could not be checked, questions, and the branch name.
 
-## Still open (as of 2.7.0)
+## Still open (as of 2.8.1)
 
-1. Android: no warning when the compass is inaccurate; only iOS has one.
-2. The Android app asks for background location (it comes with the background-runner plugin) and never
-   uses it.
-3. Never tried on a real phone by the builder: alerts and their buttons, silence during prayer, adding
-   widgets, sharing and restoring a backup. Say so in reports; don't call these tested.
+What to build next and why is in `docs/BACKLOG.md`. How religious texts are checked is in
+`docs/RELIGIOUS-CONTENT.md`; every new source needs a number there and a named grading in `gradings.ts`.
+
+1. Never tried on a real phone by the builder: alerts and their buttons and sounds, the compass warning, silence
+   during prayer, adding widgets, sharing and restoring a backup. The steps are in `docs/DEVICE-TEST-2.7.1.md`.
+   Say so in reports; don't call these tested.
+2. No scholar has reviewed the religious content.

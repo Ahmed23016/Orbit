@@ -223,30 +223,6 @@ export const LABEL_PLACES: Record<
   isha: { dx: 4, dy: 21, anchor: "end" },
 };
 
-/** From one line of a label to the next, in parts of the text size. */
-export const LABEL_LINE = 1.2;
-
-/**
- * Where a name goes when its time stands under it (phones): away from the dot, so the line nearest to
- * it stays where the name alone would be. `lift` is how many lines the name moves up. With land on
- * the horizon there is no even background beside Maghrib, so there it goes on the ground, on one line.
- * `dots` are where the prayers are on the line: on the shortest days and nights some are close.
- */
-export function stackedPlace(
-  key: Exclude<PrayerKey, "sunrise">,
-  dots: Record<Exclude<PrayerKey, "sunrise">, { x: number; y: number }>,
-  horizon: number,
-  hasLand: boolean,
-) {
-  const place = { ...LABEL_PLACES[key], lift: LABEL_PLACES[key].dy < 0 ? 1 : 0, oneLine: false };
-  // Makes room for Asr's name.
-  if (key === "dhuhr") place.dx = Math.min(0, Math.abs(dots.asr.x - dots.dhuhr.x) - 29);
-  if (hasLand && key === "maghrib") return { dx: -10, dy: 0, anchor: "end" as const, lift: -1, oneLine: true };
-  // Stays below Maghrib's line on the ground.
-  if (hasLand && key === "isha") place.dy = Math.max(place.dy, horizon + 36 - dots.isha.y);
-  return place;
-}
-
 /* ---------- Land ---------- */
 
 /** Repeatable random numbers, so the land and stars never change between renders. */

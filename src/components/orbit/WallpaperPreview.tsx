@@ -38,9 +38,10 @@ export function WallpaperPreview({ settings, location, className }: { settings: 
         settings.madhab,
         settings.prayerAdjustments,
         settings.highLatitude,
-        timeOffsets
+        timeOffsets,
+        { method: settings.hijriMethod, adjustment: settings.hijriAdjustment }
       ),
-    [location.latitude, location.longitude, settings.prayerMethod, settings.madhab, settings.prayerAdjustments, settings.highLatitude, timeOffsets]
+    [location.latitude, location.longitude, settings.prayerMethod, settings.madhab, settings.prayerAdjustments, settings.highLatitude, settings.hijriMethod, settings.hijriAdjustment, timeOffsets]
   );
 
   const hour12 = settings.timeFormat === "12h";

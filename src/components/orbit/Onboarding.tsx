@@ -248,6 +248,9 @@ export function Onboarding({
               ) : (
                 <p className="text-xs text-o-muted">{t("Recommended for")}{" "}{locationLabel}.</p>
               )}
+              {calculationMethods[settings.prayerMethod].note ? (
+                <p className="text-[0.9375rem] leading-relaxed text-o-muted">{t(calculationMethods[settings.prayerMethod].note!)}</p>
+              ) : null}
             </div>
             <div className="mt-6 text-xs tracking-[0.12em] text-o-faint uppercase">{t("Asr")}</div>
             <Segmented

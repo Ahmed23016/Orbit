@@ -44,6 +44,7 @@ export const NOT_BACKED_UP = [
   "orbit:damaged",
   "orbit:compass-granted",
   "orbit:alert-status",
+  "orbit:alert-far-plan",
   "orbit:errors",
   "orbit:last-backup",
   "orbit:before-restore",

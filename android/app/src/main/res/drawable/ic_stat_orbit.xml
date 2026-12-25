@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Orbit's mark for the status bar and notifications: the moon and the sun. Android uses only its shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10.38,4.62 A8.2,8.2 0 1,0 18.44,16.26 A7.1,7.1 0 0,1 10.38,4.62 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M15.2,10 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0 Z" />
+</vector>

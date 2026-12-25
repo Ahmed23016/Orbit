@@ -1,8 +1,13 @@
 import { Coordinates, HighLatitudeRule, Madhab, PolarCircleResolution, PrayerTimes } from "adhan";
 
-import { buildCalculationParameters } from "./constants";
+import { UMM_RAMADAN_ISHA, buildCalculationParameters } from "./constants";
 import type { HighLatitudeSetting, PrayerAdjustmentSettings, TimeOffsets } from "./settings";
-import type { MadhabKey, MethodKey, PrayerSet } from "./types";
+import { getHijriParts } from "./time";
+import type { HijriMethodKey, MadhabKey, MethodKey, PrayerSet } from "./types";
+
+/** How the Hijri date is told, for methods with another rule in Ramadan. */
+export type HijriRule = { method: HijriMethodKey; adjustment: number };
+const RAMADAN = 9;
 
 /**
  * The rule actually applied above ~48° latitude, where twilight can last all night in summer.
@@ -38,10 +43,15 @@ function computeAt(
   madhab: MadhabKey,
   adjustments: PrayerAdjustmentSettings | undefined,
   highLatitude: HighLatitudeSetting,
-  offsets: TimeOffsets | undefined
+  offsets: TimeOffsets | undefined,
+  hijri: HijriRule
 ): PrayerSet {
   const coordinates = new Coordinates(latitude, longitude);
   const params = buildCalculationParameters(method, adjustments);
+  // Someone's own numbers (custom angles or minutes) stand as they are.
+  if (method === "umm" && !adjustments?.enabled && getHijriParts(date, hijri.method, hijri.adjustment).month === RAMADAN) {
+    params.ishaInterval = UMM_RAMADAN_ISHA;
+  }
   params.madhab = madhab === "hanafi" ? Madhab.Hanafi : Madhab.Shafi;
   params.highLatitudeRule = resolveHighLatitudeRule(highLatitude, latitude, longitude);
   // Inside the polar circles some days have no sunrise or sunset: borrow the nearest day that does.
@@ -69,9 +79,10 @@ export function buildPrayerTimes(
   madhab: MadhabKey,
   adjustments?: PrayerAdjustmentSettings,
   highLatitude: HighLatitudeSetting = "auto",
-  offsets?: TimeOffsets
+  offsets?: TimeOffsets,
+  hijri: HijriRule = { method: "ummalqura", adjustment: 0 }
 ): PrayerSet {
-  const times = computeAt(date, latitude, longitude, method, madhab, adjustments, highLatitude, offsets);
+  const times = computeAt(date, latitude, longitude, method, madhab, adjustments, highLatitude, offsets, hijri);
   if (isUsable(times)) return times;
 
   // Keep the longitude (so noon stays right) and move toward the equator until the day works.
@@ -85,7 +96,8 @@ export function buildPrayerTimes(
       madhab,
       adjustments,
       highLatitude,
-      offsets
+      offsets,
+      hijri
     );
     if (isUsable(candidate)) return candidate;
   }

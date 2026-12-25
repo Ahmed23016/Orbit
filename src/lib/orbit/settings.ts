@@ -1,3 +1,4 @@
+import { isMethod } from "./constants";
 import type { HorizonKey } from "./horizon";
 import type { PaletteKey } from "./palettes";
 import type {
@@ -118,7 +119,8 @@ export type TextSize = "standard" | "large" | "larger";
 export type QuietHours = { enabled: boolean; start: string; end: string; keepFajr: boolean };
 
 /** Optional cards on Today (the tracker has its own `showTracker`). */
-export type TodayCards = { reminder: boolean; insights: boolean; lookUp?: boolean };
+/** `suggestions`: adhkār, al-Kahf and sunnah fasts when it is their time (on unless switched off). */
+export type TodayCards = { reminder: boolean; insights: boolean; lookUp?: boolean; suggestions?: boolean };
 
 /** A named place to switch to with one tap (Home, Work, Mosque…). */
 export type SavedPlace = { name: string; location: LocationPreset };
@@ -333,6 +335,10 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
 export function normalizeSettings(
   value: Partial<AppSettings> | null | undefined
 ): AppSettings {
+  // A method this version doesn't know (a backup from a newer one) would leave no times at all.
+  if (value?.prayerMethod !== undefined && !isMethod(value.prayerMethod)) {
+    value = { ...value, prayerMethod: DEFAULT_SETTINGS.prayerMethod };
+  }
   // Settings saved before onboarding existed belong to someone already using the app.
   return mergeSettings(
     DEFAULT_SETTINGS,

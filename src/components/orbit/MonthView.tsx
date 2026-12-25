@@ -18,6 +18,7 @@ import {
   dayKey,
   getMonthDays,
   getNightTimes,
+  FARD_KEYS,
   isSameDay,
   type PrayerCalculator,
 } from "@/lib/orbit/schedule";
@@ -50,6 +51,7 @@ type MonthViewProps = {
   /** The tracker, to show what was prayed on past days. */
   getDone?: (day: Date) => FardKey[];
   getPaused?: (day: Date) => FardKey[];
+  saidNo?: (day: Date, prayer: FardKey) => boolean;
   /** Marks or un-marks a prayer. */
   onToggle?: (day: Date, prayer: FardKey) => void;
 };
@@ -233,6 +235,9 @@ type DotKind = keyof typeof EVENT_DOT;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WEEKDAYS_AR = ["إث", "ثل", "أر", "خم", "جم", "سب", "أح"];
 
+/** Of the chosen day: its name and the five prayers. */
+const SHOWN_OF_DAY = 400;
+
 function monthStartOf(day: Date) {
   return new Date(day.getFullYear(), day.getMonth(), 1, 12, 0, 0);
 }
@@ -251,6 +256,7 @@ export function MonthView({
   locationLabel,
   getDone,
   getPaused,
+  saidNo,
   onToggle,
 }: MonthViewProps) {
   const [ref, { width }] = useSize({ width: 375, height: 300 });
@@ -304,6 +310,22 @@ export function MonthView({
   const [mode, setMode] = useState<Mode>("calendar");
   const touchStartX = useRef<number | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const dayRef = useRef<HTMLElement>(null);
+
+  // On a phone the chosen day stands below the month, behind the menu. After choosing one the page
+  // moves just far enough to show it, and never so far that the day itself leaves the screen.
+  const [chosen, setChosen] = useState(0);
+  useEffect(() => {
+    const cell = gridRef.current?.querySelector('[aria-pressed="true"]')?.getBoundingClientRect();
+    const day = dayRef.current?.getBoundingClientRect();
+    if (!chosen || !cell || !day || window.matchMedia("(min-width: 1024px)").matches) return;
+    const menu = document.querySelector("[data-tab-bar]")?.getBoundingClientRect().top ?? window.innerHeight;
+    const by = Math.min(cell.top - 12, day.top + Math.min(day.height, SHOWN_OF_DAY) - menu);
+    if (by <= 0) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
+  }, [chosen]);
 
   useEffect(() => {
     if (mode === "list") {
@@ -356,7 +378,9 @@ export function MonthView({
     setMonthStart(monthStartOf(day));
     setSelected(day);
     setMode("calendar");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    // From the top: the month and the day are both new.
+    window.scrollTo({ top: 0 });
+    setChosen((count) => count + 1);
   };
 
   const goToToday = () => goToDay(today);
@@ -432,7 +456,7 @@ export function MonthView({
           />
           <div className="flex items-start justify-between gap-3 lg:mt-7">
             <div className="min-w-0">
-              <h1 className="pt-2 text-[2.5rem] leading-none font-medium tracking-[-0.03em] lg:text-[4.25rem]">
+              <h1 className="pt-2 text-[min(2.5rem,11.5vw)] leading-none font-medium tracking-[-0.03em] lg:text-[4.25rem]">
                 {monthName}
                 {thisYear ? null : (
                   <span className="font-normal opacity-75"> {formatDay(monthStart, { year: "numeric" })}</span>
@@ -550,7 +574,7 @@ export function MonthView({
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-7">
+              <div ref={gridRef} className="grid grid-cols-7">
                 {Array.from({ length: leadingBlanks }, (_, index) => (
                   <div key={`blank-${index}`} />
                 ))}
@@ -561,7 +585,10 @@ export function MonthView({
                     <button
                       key={dayKey(date)}
                       type="button"
-                      onClick={() => setSelected(date)}
+                      onClick={() => {
+                        setSelected(date);
+                        setChosen((count) => count + 1);
+                      }}
                       aria-pressed={isSelected}
                       aria-current={isToday ? "date" : undefined}
                       aria-label={`${formatDay(date, { weekday: "long", day: "numeric", month: "long" })}, ${formatHijri(hijri)}${dot ? `, ${t(EVENT_LABELS[dot])}` : ""}`}
@@ -606,7 +633,7 @@ export function MonthView({
               </div>
             </div>
 
-            <section className="lg:row-span-2" aria-live="polite">
+            <section ref={dayRef} className="lg:row-span-2" aria-live="polite">
               <h2 className={cn(HEADING, "lg:text-[1.875rem]")}>
                 {formatDay(selectedEntry.date, { weekday: "long", day: "numeric", month: "long" })}
               </h2>
@@ -628,6 +655,7 @@ export function MonthView({
                       ? {
                           done: getDone(selectedEntry.date),
                           paused: getPaused?.(selectedEntry.date),
+                          missed: FARD_KEYS.filter((key) => saidNo?.(selectedEntry.date, key)),
                           onToggle: (prayer) => onToggle(selectedEntry.date, prayer),
                         }
                       : undefined

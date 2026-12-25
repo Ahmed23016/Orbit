@@ -344,7 +344,7 @@ public class SkyWallpaperService extends WallpaperService {
                 text(canvas, data.location.toUpperCase(Locale.getDefault()), medium, 12 * dp, 0.34f, alpha(IVORY, 0.6f), cx, height - 86 * dp, width * 0.8f);
                 String hijri = "";
                 try {
-                    JSONObject today = json.getJSONObject("hijri").getJSONObject(dayKey(data, now));
+                    JSONObject today = json.getJSONObject("hijri").getJSONObject(data.hijriKey(now));
                     hijri = today.getString("date") + " " + today.getString("month") + " " + today.getString("year");
                 } catch (Exception missing) {
                     // No Hijri line.

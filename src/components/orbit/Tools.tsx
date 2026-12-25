@@ -344,6 +344,8 @@ function EclipsesTool({ latitude, longitude, timeZone, hour12 }: ToolsContext) {
 
 /* ---------- Mosques nearby ---------- */
 
+const SEARCH_KM = 5;
+
 type Mosque = { id: string; name: string; latitude: number; longitude: number; distance: number; bearing: number };
 
 function MosquesTool({ latitude, longitude, settings, onChooseMosque, onOpenMosqueSettings }: ToolsContext) {
@@ -353,7 +355,8 @@ function MosquesTool({ latitude, longitude, settings, onChooseMosque, onOpenMosq
   const search = async () => {
     setState("loading");
     try {
-      const query = `[out:json][timeout:20];(nwr["amenity"="place_of_worship"]["religion"="muslim"](around:5000,${latitude.toFixed(4)},${longitude.toFixed(4)}););out center 40;`;
+      // Asked around a point rounded to about 1 km, so a little wider; then measured from here.
+      const query = `[out:json][timeout:20];(nwr["amenity"="place_of_worship"]["religion"="muslim"](around:${(SEARCH_KM + 1) * 1000},${latitude.toFixed(2)},${longitude.toFixed(2)}););out center 1500;`;
       const response = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`);
       if (!response.ok) throw new Error(`Overpass ${response.status}`);
       const payload = (await response.json()) as {
@@ -376,7 +379,7 @@ function MosquesTool({ latitude, longitude, settings, onChooseMosque, onOpenMosq
             bearing: (Math.atan2(y, x) / rad + 360) % 360,
           };
         })
-        .filter((item): item is Mosque => item !== null)
+        .filter((item): item is Mosque => item !== null && item.distance <= SEARCH_KM)
         .sort((a, b) => a.distance - b.distance)
         .slice(0, 25);
       setMosques(found);
@@ -396,7 +399,7 @@ function MosquesTool({ latitude, longitude, settings, onChooseMosque, onOpenMosq
     <div className="grid gap-4">
       <Panel className="grid gap-3 p-4">
         <p className="text-[0.875rem] leading-relaxed text-o-muted">
-          {t("Searches OpenStreetMap for mosques within 5 km. Your approximate position is sent only when you tap Search.")}
+          {t("Searches OpenStreetMap for mosques within 5 km. Only when you tap Search, and only your position rounded to about 1 km, is sent.")}
         </p>
         <button
           type="button"

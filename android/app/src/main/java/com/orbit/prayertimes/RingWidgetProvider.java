@@ -63,7 +63,7 @@ public class RingWidgetProvider extends AppWidgetProvider {
         WidgetData.Entry previous = data == null ? null : data.previous(now);
         if (data == null || next == null) {
             views.setTextViewText(R.id.ring_name, "Orbit");
-            views.setTextViewText(R.id.ring_time, "Open app");
+            views.setTextViewText(R.id.ring_time, context.getString(R.string.widget_open));
             views.setViewVisibility(R.id.ring_countdown, View.GONE);
             return views;
         }

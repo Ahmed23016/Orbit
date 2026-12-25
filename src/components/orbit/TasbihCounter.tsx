@@ -6,12 +6,13 @@ import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { PlaceAndDate, type Setting } from "@/components/orbit/QuietHero";
 import { useNow } from "@/hooks/orbit/useNow";
 import { useSize, useSkyAtTop, useWide } from "@/hooks/orbit/useScene";
+import { SourceLine } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
 import { worshipStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { beadsFor } from "@/lib/orbit/horizon";
 import { getDateInTimeZone } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
-import { isRtl, showEnglishMeanings, t, tRef } from "@/lib/i18n";
+import { isRtl, showEnglishMeanings, t } from "@/lib/i18n";
 import { countWithVolumeKeys } from "@/services/nativeBridge";
 
 type Phrase = {
@@ -51,7 +52,7 @@ const ANTA_SALAM: Phrase = {
   shortAr: "أنت السلام",
   meaning: "O Allah, You are Peace and from You is peace. Blessed are You, Owner of majesty and honour.",
   long: true,
-  source: "Muslim 591",
+  source: "Muslim 591, 592",
 };
 
 const TAHLIL_100: Phrase = {
@@ -75,7 +76,7 @@ const KURSI: Phrase = {
   shortAr: "آية الكرسي",
   meaning: "Whoever recites it after every prescribed prayer, nothing stands between him and Paradise but death.",
   long: true,
-  source: "al-Baqarah 2:255 · an-Nasāʾī",
+  source: "al-Baqarah 2:255 · an-Nasāʾī (al-Kubrā) 9848",
 };
 
 /**
@@ -385,8 +386,9 @@ export function TasbihCounter({
           aria-label={afterDone ? t("Start again") : t("Count {phrase}", { phrase: phraseName(phrase) })}
           className="absolute inset-0 h-full w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset"
         />
-        <div className="orbit-page pointer-events-none relative flex items-start justify-between gap-4 text-[0.9375rem]">
-          <div className="pointer-events-auto -ms-2 flex" role="radiogroup" aria-label={t("Tasbīḥ")}>
+        <h1 className="sr-only">{t("Worship")}</h1>
+        <div className="orbit-page pointer-events-none relative flex flex-wrap items-start justify-between gap-x-4 text-[0.9375rem]">
+          <div className="pointer-events-auto -ms-2 flex whitespace-nowrap" role="radiogroup" aria-label={t("Tasbīḥ")}>
             {(
               [
                 ["after", "After prayer"],
@@ -413,7 +415,7 @@ export function TasbihCounter({
           {wide ? (
             <PlaceAndDate setting={setting} now={now} className="pt-2.5" />
           ) : mode === "after" && !afterDone ? (
-            <p className="pt-2.5 tabular-nums">
+            <p className="pt-2.5 whitespace-nowrap tabular-nums">
               {t("Step {n} of {total}", { n: step + 1, total: AFTER_PRAYER.length })}
             </p>
           ) : null}
@@ -468,7 +470,7 @@ export function TasbihCounter({
             </p>
           ) : null}
           {!afterDone && phrase.source ? (
-            <p className="mt-1 text-[0.8125rem] text-o-muted">{tRef(phrase.source)}</p>
+            <SourceLine source={phrase.source} className="mt-1" />
           ) : null}
           {afterDone ? null : (
             <p className="mt-3 text-[0.9375rem] text-o-muted">

@@ -3,7 +3,7 @@ import { BookOpen, Check, ChevronRight, Luggage, SunMedium, Telescope, Moon, Moo
 import type { LucideIcon } from "lucide-react";
 
 import { Panel } from "@/components/orbit/primitives";
-import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
+import { useStoredState, vibrate, worshipStamp } from "@/hooks/orbit/useStoredState";
 import { getIslamicEvents, isRamadan, isWhiteDay } from "@/lib/orbit/events";
 import { getCombinedWindows, type TravelInfo } from "@/lib/orbit/insights";
 import { dayKey, isSameDay, shiftDay, type FardKey, type PrayerCalculator } from "@/lib/orbit/schedule";
@@ -35,6 +35,8 @@ type DayBannersProps = {
   jumuah: JumuahSettings;
   /** Congregation time for Jumuʿah, when a mosque is set. */
   jumuahTime?: Date | null;
+  /** Reading al-Kahf is asked at the top of Today, so the list leaves it out until that is answered. */
+  kahfAsked?: boolean;
   /** Set while the traveller's card should show. */
   travel?: { info: TravelInfo; homeLabel: string } | null;
   onOpenSky: () => void;
@@ -394,13 +396,21 @@ const JUMUAH_SUNNAHS = [
   { id: "dua", label: "Duʿāʾ in the last hour before Maghrib" },
 ];
 
-function JumuahCard({ today, calc, timeZone, hour12, jumuahTime }: DayBannersProps) {
+function JumuahCard({ now, today, calc, timeZone, hour12, jumuahTime, kahfAsked }: DayBannersProps) {
   const [store, setStore] = useStoredState<JumuahStore>("orbit:jumuah", { day: "", done: [] });
   const key = dayKey(today);
   const done = store.day === key ? store.done : [];
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
   const times = calc(today);
   const lastHour = new Date(times.maghrib.getTime() - 60 * 60000);
+  const [put] = useStoredState<{ day: string; hidden: string[] }>("orbit:right-now", { day: "", hidden: [] });
+  const asked =
+    kahfAsked &&
+    !done.includes("kahf") &&
+    !(put.day === worshipStamp(now) && put.hidden.includes("kahf")) &&
+    now >= times.sunrise &&
+    now < times.maghrib;
+  const items = asked ? JUMUAH_SUNNAHS.filter(({ id }) => id !== "kahf") : JUMUAH_SUNNAHS;
 
   const toggle = (id: string) => {
     const has = done.includes(id);
@@ -418,12 +428,12 @@ function JumuahCard({ today, calc, timeZone, hour12, jumuahTime }: DayBannersPro
           <div className="text-[0.9375rem] font-semibold">{t("Jumuʿah Mubarak")}</div>
           <div className="mt-0.5 text-sm text-o-muted">
             {jumuahTime ? t("Jumuʿah at {time} · ", { time: clock(jumuahTime) }) : ""}
-            {done.length}/{JUMUAH_SUNNAHS.length}{" "}{t("sunnahs")}
+            {done.length}/{items.length}{" "}{t("sunnahs")}
           </div>
         </div>
       </div>
       <ul className="border-t border-o-line">
-        {JUMUAH_SUNNAHS.map((item) => {
+        {items.map((item) => {
           const isDone = done.includes(item.id);
           return (
             <li key={item.id}>

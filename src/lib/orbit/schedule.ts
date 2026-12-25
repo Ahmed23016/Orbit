@@ -1,4 +1,4 @@
-import { buildPrayerTimes } from "./prayer";
+import { buildPrayerTimes, type HijriRule } from "./prayer";
 import type { HighLatitudeSetting, PrayerAdjustmentSettings, TimeOffsets } from "./settings";
 import type { MadhabKey, MethodKey, PrayerSet } from "./types";
 import { t } from "@/lib/i18n";
@@ -74,7 +74,8 @@ export function createPrayerCalculator(
   madhab: MadhabKey,
   adjustments?: PrayerAdjustmentSettings,
   highLatitude: HighLatitudeSetting = "auto",
-  offsets?: TimeOffsets
+  offsets?: TimeOffsets,
+  hijri?: HijriRule
 ): PrayerCalculator {
   const cache = new Map<string, PrayerSet>();
 
@@ -94,7 +95,8 @@ export function createPrayerCalculator(
       madhab,
       adjustments,
       highLatitude,
-      offsets
+      offsets,
+      hijri
     );
     cache.set(key, times);
     return times;

@@ -1,16 +1,24 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronRight, LoaderCircle, MapPin, RefreshCw } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronRight, LoaderCircle, MapPin, RefreshCw } from "lucide-react";
 
 import { CheckIn } from "@/components/orbit/CheckIn";
 import { DayBanners } from "@/components/orbit/DayBanners";
 import { DayInsights } from "@/components/orbit/DayInsights";
 import { DayPrayers } from "@/components/orbit/DayPrayers";
+import { DayRow } from "@/components/orbit/DayRow";
 import { HorizonHero, type HorizonLook } from "@/components/orbit/HorizonHero";
+import { HorizonToday } from "@/components/orbit/HorizonToday";
+import { IftarDua } from "@/components/orbit/IftarDua";
+import { NowBlock } from "@/components/orbit/NowBlock";
+import type { PrayerRecord } from "@/components/orbit/Knowledge";
 import type { TrackerActions } from "@/components/orbit/PrayersView";
 import { RightNow } from "@/components/orbit/RightNow";
+import { TodayLine, type TodayLineItem } from "@/components/orbit/TodayLine";
+import { zoneText } from "@/components/orbit/TodayNotices";
 import { WeekDots } from "@/components/orbit/WeekDots";
 import { useNextOccasion } from "@/hooks/orbit/useNextOccasion";
 import { useNow } from "@/hooks/orbit/useNow";
+import { useRightNow, type RightNowProps } from "@/hooks/orbit/useRightNow";
 import { getPrayerWindows, getTravelInfo } from "@/lib/orbit/insights";
 import { getJamaahTime } from "@/lib/orbit/jamaah";
 import {
@@ -25,14 +33,18 @@ import {
   shiftDay,
 } from "@/lib/orbit/schedule";
 import type { AdhkarSession } from "@/lib/orbit/adhkar";
+import { EMPTY_QADA, openPrayers, type QadaStore } from "@/lib/orbit/qada";
+import { orderReminders } from "@/lib/orbit/reminderOrder";
+import { isPrayerOver, prayerStart } from "@/lib/orbit/record";
 import { getSeason } from "@/lib/orbit/seasons";
 import type { JamaahSettings, JumuahSettings, RamadanSettings, TravelSettings } from "@/lib/orbit/settings";
 import { formatClock, formatDay, formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
+import { aheadOf, dayRow, isUrgent, nowStatus, stateText } from "@/lib/orbit/todayState";
 import type { HijriMethodKey, MadhabKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { t, tn } from "@/lib/i18n";
-import { vibrate } from "@/hooks/orbit/useStoredState";
-import { Tip, WhatsNew } from "@/components/orbit/Tip";
+import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
+import { Tip, WhatsNew, WhatsNewLines } from "@/components/orbit/Tip";
 
 // Knowledge content (ḥadīth, prayer guide) is a separate chunk.
 const DailyReminderCard = lazy(() =>
@@ -83,7 +95,7 @@ type TodayViewProps = {
   /** Hold the location button to switch to the next saved place (Home, Work, Mosque…). */
   onNextPlace?: () => string | null;
   /** Which optional cards to show (Settings → Appearance → Today screen). */
-  cards: { reminder: boolean; insights: boolean; lookUp?: boolean };
+  cards: { reminder: boolean; insights: boolean; lookUp?: boolean; suggestions?: boolean };
   /** Rasd al-Qibla card: its daily reminder and switch. */
   qiblaSun?: { reminder: boolean; onToggle: (on: boolean) => void };
   /** The prayer just marked as prayed: offer the after-prayer tasbīḥ. */
@@ -101,6 +113,8 @@ type TodayViewProps = {
 };
 
 const PULL_TRIGGER = 64;
+const FOOT_BUTTON =
+  "orbit-touch inline-flex min-h-11 items-center gap-1 rounded-lg font-medium text-o-text outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-o-accent active:opacity-70";
 
 const MADHAB_LABELS: Record<MadhabKey, string> = { shafi: "Standard", hanafi: "Hanafi" };
 
@@ -146,56 +160,22 @@ export function TodayView({
   const { current, next, times, day, rolledOver } = getPrayerTimeline(now, today, calc);
   const todayTimes = calc(today);
   const prayerDay = getPrayerDay(now, today, calc);
-  const [sheet, setSheet] = useState<PrayerKey | null>(null);
+  const [sheet, setSheet] = useState<{ key: PrayerKey; day: Date } | null>(null);
   // The plain list keeps the day you are in until Fajr, so tonight's Isha can still be marked in it.
   const listDay = simple ? prayerDay : day;
   const listTimes = simple ? calc(prayerDay) : times;
-  const windows = getPrayerWindows(listDay, calc);
 
   // The Islamic day begins at Maghrib: from then on, the header shows the coming Hijri date.
   const afterMaghrib = now.getTime() >= todayTimes.maghrib.getTime();
   const hijriDay = afterMaghrib ? shiftDay(today, 1) : today;
   const hijri = getHijriParts(hijriDay, hijriMethod, hijriAdjustment);
-  // Seasons and banners still follow the daytime date (they handle the evening themselves).
-  const hijriToday = getHijriParts(today, hijriMethod, hijriAdjustment);
 
+  const missedOn = (onDay: Date) => FARD_KEYS.filter((key) => tracker.saidNo(onDay, key));
   const currentIsFard = current.key !== "sunrise";
   const doneToday = tracker.getDone(prayerDay);
 
-  // How long the current prayer's time lasts, and its preferred part (Asr before the sun yellows,
-  // Isha before the middle of the night).
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
-  const currentEnd = (() => {
-    if (!currentIsFard) return null;
-    const windows = getPrayerWindows(prayerDay, calc);
-    const key = current.key as FardKey;
-    if (key === "isha") {
-      return now.getTime() < windows.isha.getTime()
-        ? {
-            until: t("until midnight, {time}", { time: clock(windows.isha) }),
-            note: t("Valid until Fajr; best before midnight."),
-          }
-        : {
-            until: t("· past midnight"),
-            note: t("Pray it before Fajr ({time}).", { time: clock(next.time) }),
-            late: true,
-          };
-    }
-    if (key === "asr") {
-      const yellowing = new Date(windows.asr.getTime() - 20 * 60000);
-      return now.getTime() < yellowing.getTime()
-        ? {
-            until: t("until {time}", { time: clock(windows.asr) }),
-            note: t("Best before the sun yellows, around {time}.", { time: clock(yellowing) }),
-          }
-        : {
-            until: t("until {time}", { time: clock(windows.asr) }),
-            note: t("The sun is yellowing: pray it now."),
-            late: true,
-          };
-    }
-    return { until: t("until {time}", { time: clock(windows[key]) }) };
-  })();
+  const status = nowStatus({ now, prayerDay, current, next, calc, clock, combining: tracker.combining });
 
   const [skyOpen, setSkyOpen] = useState(false);
   const [pull, setPull] = useState(0);
@@ -211,7 +191,7 @@ export function TodayView({
     return () => window.clearTimeout(timeoutId);
   }, [afterPrayer, onDismissAfterPrayer]);
 
-  const season = getSeason(hijriToday, afterMaghrib);
+  const season = getSeason(hijri, afterMaghrib || now.getTime() < todayTimes.fajr.getTime());
   const jamaahFor = (key: PrayerKey, onDay: Date, adhan: Date) =>
     key === "sunrise" ? null : getJamaahTime(key, onDay, adhan, jamaah, timeZone);
   const listJamaah = Object.fromEntries(FARD_KEYS.map((key) => [key, jamaahFor(key, listDay, listTimes[key])])) as Partial<
@@ -220,25 +200,6 @@ export function TodayView({
 
   const nextEvent = useNextOccasion(dayKey(today), hijriMethod, hijriAdjustment);
 
-  const clockOf = (minutes: number, from: Date) => clock(new Date(from.getTime() + minutes * 60000));
-  // What the time is for now. Sunrise isn't a prayer: say when prayer opens again instead.
-  const currentStatus: { name: string; text: string; note?: string; late?: boolean } = (() => {
-    if (current.key !== "sunrise") {
-      return {
-        name: prayerLabel(current.key, prayerDay),
-        text: currentEnd?.until ?? "",
-        note: currentEnd?.note,
-        late: currentEnd?.late,
-      };
-    }
-    if (now.getTime() < current.time.getTime() + 15 * 60000) {
-      return { name: t("Sunrise"), text: t("· no prayer until {time}", { time: clockOf(15, current.time) }) };
-    }
-    return now.getTime() < next.time.getTime() - 10 * 60000
-      ? { name: t("Ḍuḥā time"), text: t("· until {time}", { time: clockOf(-10, next.time) }) }
-      : // The few minutes at the zenith, just before Dhuhr.
-        { name: t("Zenith"), text: t("· no prayer until {time}", { time: clock(next.time) }) };
-  })();
   const currentDone = currentIsFard && doneToday.includes(current.key as FardKey);
   const week = Array.from({ length: 7 }, (_, index) => shiftDay(prayerDay, index - 6));
   const pausedInWeek = week.reduce(
@@ -269,7 +230,7 @@ export function TodayView({
       onPointerLeave={() => window.clearTimeout(holdTimer.current)}
       onContextMenu={(event) => onNextPlace && event.preventDefault()}
       title={onNextPlace ? t("Hold to switch saved place") : undefined}
-      className="orbit-touch -ms-2 flex min-h-10 min-w-0 shrink items-center gap-1.5 rounded-lg px-2 text-start text-[0.9375rem] outline-none focus-visible:ring-2 focus-visible:ring-current active:opacity-70"
+      className="orbit-touch -ms-2 flex min-h-10 max-w-[62%] min-w-0 shrink-0 items-center gap-1.5 rounded-lg px-2 text-start text-[0.9375rem] outline-none focus-visible:ring-2 focus-visible:ring-current active:opacity-70"
     >
       {isLocating ? (
         <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -280,6 +241,7 @@ export function TodayView({
     </button>
   );
 
+  // Simple mode: this stands under the prayer it is time for.
   const markButton = tracker.enabled && currentIsFard ? (
     <button
       type="button"
@@ -287,7 +249,6 @@ export function TodayView({
       aria-pressed={paused ? undefined : currentDone}
       className={cn(
         "orbit-touch flex h-10 shrink-0 items-center gap-1.5 rounded-[0.625rem] px-4 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent focus-visible:ring-offset-2 focus-visible:ring-offset-o-bg active:scale-95",
-        !simple && "lg:mt-4",
         currentDone || paused ? "bg-o-surface-2 text-o-text" : "bg-o-accent text-o-on-accent",
       )}
     >
@@ -295,7 +256,6 @@ export function TodayView({
       {currentDone ? t("Prayed") : paused ? t("I pray again") : t("Mark prayed")}
     </button>
   ) : null;
-  // In the plain list this stands under the prayer it is time for.
   const currentDetail = (
     <div className="flex min-h-10 items-center justify-between gap-4">
       <p className="min-w-0 text-sm leading-relaxed text-o-muted lg:text-[0.9375rem]">
@@ -303,9 +263,9 @@ export function TodayView({
           t("Your prayers are paused.")
         ) : (
           <>
-            {currentIsFard || currentStatus.name === t("Sunrise") ? null : `${currentStatus.name} `}
-            <span className={currentStatus.late ? "text-o-danger" : undefined}>{currentStatus.text.replace(/^· /, "")}</span>
-            {currentStatus.note ? <span className="block">{currentStatus.note}</span> : null}
+            {status.prayer || status.name === t("Sunrise") ? null : `${status.name} `}
+            <span className={status.late ? "text-o-danger" : undefined}>{status.text.replace(/^· /, "")}</span>
+            {status.note ? <span className="block">{status.note}</span> : null}
           </>
         )}
       </p>
@@ -319,28 +279,27 @@ export function TodayView({
     : rolledOver
       ? `${t("Tomorrow")}${t(", ")}${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}`
       : "";
-  const rightNow = (
-    <RightNow
-      now={now}
-      today={today}
-      prayerDay={prayerDay}
-      calc={calc}
-      timeZone={timeZone}
-      hour12={hour12}
-      hijriMethod={hijriMethod}
-      hijriAdjustment={hijriAdjustment}
-      ramadan={ramadan}
-      jumuah={jumuah.enabled}
-      weeklyFasts={weeklyFasts}
-      tracker={tracker}
-      paused={paused}
-      afterPrayer={afterPrayer}
-      onDismissAfterPrayer={onDismissAfterPrayer}
-      onStartTasbih={onStartTasbih}
-      onOpenAdhkar={onOpenAdhkar}
-      onOpenDuas={onOpenDuas}
-    />
-  );
+  const rightNowProps: RightNowProps = {
+    now,
+    today,
+    prayerDay,
+    calc,
+    timeZone,
+    hour12,
+    hijriMethod,
+    hijriAdjustment,
+    ramadan,
+    jumuah: jumuah.enabled,
+    weeklyFasts,
+    suggestions: cards.suggestions !== false,
+    tracker,
+    paused,
+    afterPrayer,
+    onDismissAfterPrayer,
+    onStartTasbih,
+    onOpenAdhkar,
+    onOpenDuas,
+  };
   const checkIn = tracker.enabled ? (
     <CheckIn
       tracker={tracker}
@@ -348,11 +307,12 @@ export function TodayView({
       today={today}
       prayerDay={prayerDay}
       calc={calc}
-      evening={!simple && current.key === "isha"}
+      evening={!simple && status.prayer === "isha"}
     />
   ) : null;
+  const elsewhere = zoneText(locationLabel, timeZone, now);
   const timesList = (
-    <section aria-labelledby="today-times">
+    <section aria-labelledby="today-times" className="scroll-mt-4" id="today-all">
       <h2
         id="today-times"
         className={
@@ -371,14 +331,15 @@ export function TodayView({
         next={simple && next.time.getTime() !== listTimes[next.key].getTime() ? undefined : next.key}
         now={rolledOver && !simple ? undefined : now}
         jamaah={listJamaah}
-        onSelect={setSheet}
+        onSelect={(key) => setSheet({ key, day: listDay })}
         under={simple ? { key: current.key, content: currentDetail, button: tracker.enabled && !paused && currentIsFard } : undefined}
         prayed={
           tracker.enabled && (simple || !rolledOver)
-            ? { done: tracker.getDone(listDay), paused: tracker.getPaused(listDay), onToggle: (key) => tracker.toggle(listDay, key) }
+            ? { done: tracker.getDone(listDay), paused: tracker.getPaused(listDay), missed: missedOn(listDay), onToggle: (key) => tracker.toggle(listDay, key) }
             : undefined
         }
       />
+      {elsewhere && !simple ? <p className="mt-2 text-sm leading-relaxed text-o-muted">{elsewhere}</p> : null}
     </section>
   );
   const yourPrayers = tracker.enabled ? (
@@ -423,6 +384,7 @@ export function TodayView({
         longitude={longitude}
         ramadan={ramadan}
         jumuah={jumuah}
+        kahfAsked={cards.suggestions !== false}
         jumuahTime={today.getDay() === 5 ? jamaahFor("dhuhr", today, todayTimes.dhuhr) : null}
         travel={travelCard}
         lookUp={cards.lookUp === true}
@@ -452,6 +414,100 @@ export function TodayView({
     </>
   );
 
+  const header = (
+    <div className="flex min-h-11 items-start justify-between gap-2 lg:justify-end lg:gap-6">
+      {placeButton}
+      <p className="min-w-0 pt-2 text-end text-[0.9375rem] leading-snug text-balance">
+        {formatHijri(hijri).replace(` ${t("AH")}`, "")}
+        <span data-extra>
+          <span data-long> {t("AH")}</span>
+        </span>
+        {afterMaghrib ? <span className="sr-only"> · {t("from Maghrib")}</span> : null}
+        <span data-extra className="block text-[0.8125rem]">
+          <span data-long>{formatDay(today, { weekday: "long", day: "numeric", month: "long" })}</span>
+          <span data-short className="hidden">{formatDay(today, { weekday: "short", day: "numeric", month: "long" })}</span>
+        </span>
+      </p>
+    </div>
+  );
+
+  // ---------- The first screen ----------
+  const settled = currentDone || paused || !tracker.enabled;
+  const urgent = isUrgent(status, settled);
+  const found = useRightNow(rightNowProps);
+  const ahead = aheadOf({ next, nextDay: day, fast: found?.fast ?? null, beforeFajr: dayKey(prayerDay) !== dayKey(today), clock });
+  const jamaahNext = jamaahFor(next.key, day, next.time);
+  const jamaahNow = jamaahFor(current.key, prayerDay, current.time);
+  const aside = [jamaahNext && ahead.kind === "prayer" ? `${t("Jamāʿah")} ${clock(jamaahNext)}` : null, ahead.aside, season?.label].filter(Boolean).join(" · ");
+  const rowOf = (onDay: Date) =>
+    dayRow({ now, prayerDay: onDay, calc, current, next, done: tracker.enabled ? tracker.getDone(onDay) : [], paused: tracker.getPaused(onDay), missed: tracker.enabled ? missedOn(onDay) : [] });
+  const row = rowOf(prayerDay);
+  // The path is always today's, also after midnight, when the row still shows yesterday.
+  const marks = tracker.enabled ? Object.fromEntries(rowOf(today).map((cell) => [cell.key, cell.state])) : undefined;
+
+  const [qada, , qadaLoaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
+  const [seenVersion, setSeenVersion, seenLoaded] = useStoredState<string>("orbit:seen-version", "");
+  const [notices, setNotices] = useState(0);
+  const [lineRoom, setLineRoom] = useState(true);
+  const countNotice = useCallback((change: number) => setNotices((count) => count + change), []);
+  const open = tracker.enabled && qadaLoaded ? openPrayers(tracker, prayerDay, now, calc, qada) : [];
+  const openBefore = open.filter((slot) => dayKey(slot.day) !== dayKey(prayerDay));
+  const goTo = (id: string) => {
+    const place = document.getElementById(id);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    place?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+    place?.focus({ preventScroll: true });
+  };
+  const lines: TodayLineItem[] = [
+    found?.fast?.kind === "dua" ? { id: "dua", title: t("Duʿāʾ on breaking the fast"), short: t("Duʿāʾ of iftar"), more: <IftarDua /> } : null,
+    found?.askFast ?? null,
+    openBefore.length > 0
+      ? {
+          id: "open",
+          title: tn("{n} earlier prayer isn't marked", "{n} earlier prayers aren't marked", openBefore.length),
+          actions: [{ label: t("Answer"), onClick: () => goTo("today-unmarked") }],
+        }
+      : null,
+    ...(found?.moments ?? []),
+    seenLoaded && showWhatsNew && seenVersion !== __APP_VERSION__
+      ? { id: "new", title: t("New in Orbit {version}", { version: __APP_VERSION__ }), short: t("What's new"), more: <WhatsNewLines />, onHide: () => setSeenVersion(__APP_VERSION__) }
+      : null,
+  ].filter((item): item is TodayLineItem => item !== null);
+  // The last minutes before iftar are for that alone; so is a prayer about to run out, and the question after one.
+  const nearIftar = ahead.kind === "iftar" && ahead.target.getTime() - now.getTime() <= 5 * 60000;
+  const busy = urgent || nearIftar || afterPrayer !== null;
+  const { order, first: fitting, passing } = orderReminders(lines, {
+    now,
+    busy,
+    beforeFajr: dayKey(prayerDay) !== dayKey(today),
+    isha: status.prayer === "isha",
+    prayed: currentDone ? (current.key as FardKey) : null,
+  });
+  // Without room it waits below; the button there says its name.
+  const shown = notices === 0 && lineRoom ? fitting : null;
+  const below = order.filter((item) => item !== shown && item.id !== "open");
+  // What waits below is named, so nobody has to guess what is behind the button.
+  const waiting = [
+    ...below.map((item) => item.short ?? item.title),
+    ...(open.length > openBefore.length || (openBefore.length > 0 && shown?.id !== "open") ? [t("Unmarked prayers")] : []),
+  ];
+
+  /** Setting it from its details. One that was marked already only changes how it was prayed. */
+  const recordOf = (day: Date, key: PrayerKey): PrayerRecord | undefined => {
+    if (!tracker.enabled || key === "sunrise" || prayerStart(day, key, calc, tracker.combining) > now) return undefined;
+    const done = tracker.getDone(day).includes(key);
+    return {
+      value: done ? tracker.getQuality(day, key) : tracker.saidNo(day, key) ? "no" : null,
+      over: isPrayerOver(day, key, now, calc, tracker.combining),
+      paused: tracker.getPaused(day).includes(key),
+      onSet: (value) => {
+        if (value === "no") tracker.notPrayed(day, [key]);
+        else if (done) tracker.setQuality(day, key, value);
+        else tracker.mark(day, [key], value);
+      },
+    };
+  };
+
   return (
     <div
       className="orbit-fade"
@@ -473,36 +529,104 @@ export function TodayView({
       }}
     >
       <div className="relative">
-        <HorizonHero
-          look={look}
-          onSkyAtTop={onSkyAtTop}
-          now={now}
-          times={todayTimes}
-          day={today}
-          next={next}
-          nextDay={day}
-          rolledOver={rolledOver}
-          latitude={latitude}
-          longitude={longitude}
-          timeZone={timeZone}
-          hour12={hour12}
-          jamaah={jamaahFor(next.key, day, next.time)}
-          season={season}
-          low={simple}
-          onOpenSky={() => setSkyOpen(true)}
-          header={
-            <div className="flex min-h-11 items-start justify-between gap-2 lg:justify-end lg:gap-6">
-              {placeButton}
-              <p className="shrink-0 pt-2 text-end text-[0.9375rem] leading-snug">
-                {formatHijri(hijri)}
-                {afterMaghrib ? <span className="sr-only"> · {t("from Maghrib")}</span> : null}
-                <span className="block text-[0.8125rem]">
-                  {formatDay(today, { weekday: "long", day: "numeric", month: "long" })}
+        {simple ? (
+          <HorizonHero
+            look={look}
+            onSkyAtTop={onSkyAtTop}
+            now={now}
+            times={todayTimes}
+            day={today}
+            next={next}
+            nextDay={day}
+            rolledOver={rolledOver}
+            latitude={latitude}
+            longitude={longitude}
+            timeZone={timeZone}
+            hour12={hour12}
+            jamaah={jamaahFor(next.key, day, next.time)}
+            season={season}
+            onOpenSky={() => setSkyOpen(true)}
+            header={header}
+          />
+        ) : (
+          <HorizonToday
+            look={look}
+            onSkyAtTop={onSkyAtTop}
+            now={now}
+            times={todayTimes}
+            day={today}
+            latitude={latitude}
+            longitude={longitude}
+            clock={clock}
+            header={header}
+            ahead={ahead}
+            tomorrow={rolledOver}
+            aside={aside}
+            marks={marks}
+            pointLabel={(key) => [prayerLabel(key, today), clock(todayTimes[key]), marks?.[key] ? stateText(marks[key], tracker.getQuality(today, key)) : null].filter(Boolean).join(t(", "))}
+            onOpenSky={() => setSkyOpen(true)}
+            onPoint={(key) => setSheet({ key, day: today })}
+            current={
+              <NowBlock
+                status={status}
+                prayerDay={prayerDay}
+                tracker={tracker}
+                urgent={urgent}
+                note={jamaahNow && jamaahNow > now ? `${t("Jamāʿah")} ${clock(jamaahNow)}` : undefined}
+                afterPrayer={afterPrayer}
+                onDismissAfterPrayer={onDismissAfterPrayer}
+                onStartTasbih={onStartTasbih}
+              />
+            }
+            notices={notice}
+            line={shown ? <TodayLine key={shown.id} item={shown} /> : null}
+            onNotice={countNotice}
+            quiet={busy || passing}
+            onLineFits={setLineRoom}
+            row={
+              <>
+                {dayKey(prayerDay) === dayKey(today) ? null : (
+                  <h2 className="pt-1.5 pb-1 text-sm text-o-muted group-data-tight/first:py-0">
+                    {t("Yesterday")}
+                    {t(", ")}
+                    {formatDay(prayerDay, { weekday: "long" })}
+                    <span className="group-data-tight/first:hidden"> {formatDay(prayerDay, { day: "numeric", month: "long" })}</span>
+                  </h2>
+                )}
+                <DayRow
+                  cells={row}
+                  day={prayerDay}
+                  clock={clock}
+                  label={t("The day's prayers")}
+                  getQuality={(key) => tracker.getQuality(prayerDay, key)}
+                  onToggle={tracker.enabled ? (key) => tracker.toggle(prayerDay, key) : undefined}
+                  onDetails={(key) => setSheet({ key, day: prayerDay })}
+                />
+              </>
+            }
+            foot={
+              // One line high: when it doesn't fit, sunrise is the one to go (it is under All times too).
+              <div className="flex h-11 flex-row-reverse flex-wrap items-center justify-between gap-x-3 overflow-hidden text-[0.9375rem] text-o-muted">
+                <span className="flex max-w-full items-center gap-x-3">
+                  {waiting.length > 0 ? (
+                    <button type="button" onClick={() => goTo("today-more")} aria-label={t("Below: {list}", { list: waiting.join(t(", ")) })} className={cn(FOOT_BUTTON, "min-w-0 gap-2")}>
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-o-accent" />
+                      <span className="truncate">{waiting.length === 1 || (passing && !shown) ? waiting[0] : tn("{n} reminder", "{n} reminders", waiting.length)}</span>
+                    </button>
+                  ) : null}
+                  <button type="button" onClick={() => goTo("today-all")} className={cn(FOOT_BUTTON, "shrink-0")}>
+                    {t("All times")}
+                    <ChevronDown className="h-4 w-4" />
+                  </button>
                 </span>
-              </p>
-            </div>
-          }
-        />
+                <span className="flex h-11 items-center tabular-nums">
+                  {t("Sunrise")} {clock(times.sunrise)}
+                  {rolledOver ? t(" · tomorrow") : ""}
+                </span>
+              </div>
+            }
+          />
+        )}
         {pull > 0 ? (
           <div
             className="pointer-events-none absolute inset-x-0 top-0 flex items-end justify-center text-white"
@@ -522,90 +646,74 @@ export function TodayView({
       </div>
 
       <div className="orbit-page grid grid-cols-1 gap-4 pt-3 lg:gap-12 lg:pt-6">
-        {notice}
         {simple ? (
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
-            {timesList}
-            <div className="grid grid-cols-1 gap-4">
-              {rightNow}
-              {checkIn}
-              <WhatsNew version={__APP_VERSION__} show={showWhatsNew} />
-              {yourPrayers}
-              {tips}
-              {cardsBelow}
-            </div>
-          </div>
-        ) : (
           <>
-            <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1.25fr_1fr_1fr] lg:gap-16">
-              <section aria-label={currentStatus.name}>
-                <div className="flex items-start justify-between gap-4 lg:block">
-                  <div className="min-w-0">
-                    <h2 className="text-[1.0625rem] font-medium lg:text-[1.375rem] lg:tracking-tight">
-                      {currentStatus.name}{" "}
-                      <span className={cn("font-normal", currentStatus.late ? "text-o-danger" : "text-o-muted")}>
-                        {currentStatus.text}
-                      </span>
-                    </h2>
-                    {paused ? (
-                      <p className="mt-0.5 text-sm leading-relaxed text-o-muted lg:mt-1.5 lg:text-[0.9375rem]">
-                        {t("Your prayers are paused.")}
-                      </p>
-                    ) : currentStatus.note ? (
-                      <p className="mt-0.5 text-sm leading-relaxed text-o-muted lg:mt-1.5 lg:text-[0.9375rem]">
-                        {currentStatus.note}
-                      </p>
-                    ) : null}
-                  </div>
-                  {markButton}
-                </div>
-              </section>
-
-              {tracker.enabled ? (
-                <section className="hidden lg:block" aria-labelledby="today-week">
-                  <h2 id="today-week" className="text-[1.375rem] font-medium tracking-tight">
-                    {t("This week")}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={tracker.onOpen}
-                    className="-mx-3 mt-1 block w-full max-w-80 rounded-xl px-3 pt-2 pb-2 text-start outline-none transition hover:bg-o-surface-2/60 focus-visible:ring-2 focus-visible:ring-o-accent"
-                  >
-                    <WeekDots week={week} getDone={tracker.getDone} getPaused={tracker.getPaused} />
-                    <span className="mt-3 flex items-center gap-1 text-[0.9375rem] text-o-muted">
-                      {t("See your prayers")}
-                      <ChevronRight className="h-4 w-4" />
-                    </span>
-                  </button>
-                </section>
-              ) : null}
-
-              {nextEvent ? (
-                <section className="hidden lg:block">
-                  <h2 className="text-[1.375rem] font-medium tracking-tight">{t("Coming up")}</h2>
-                  <p className="mt-2 text-[0.9375rem] leading-relaxed">
-                    {t(nextEvent.name)}
-                    <span className="block text-o-muted">
-                      {nextEvent.hijri.day} {nextEvent.hijri.monthName}
-                      {t(", ")}
-                      {tn("in {n} day", "in {n} days", nextEvent.daysAway + 1)}
-                    </span>
-                  </p>
-                </section>
-              ) : null}
-            </div>
-
-            {rightNow}
-            {checkIn}
-            <WhatsNew version={__APP_VERSION__} show={showWhatsNew} />
-
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_1.25fr] lg:gap-16">
+            {notice}
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
+              {timesList}
               <div className="grid grid-cols-1 gap-4">
-                {timesList}
+                <RightNow {...rightNowProps} />
+                {checkIn}
+                <WhatsNew version={__APP_VERSION__} show={showWhatsNew} />
                 {yourPrayers}
                 {tips}
+                {cardsBelow}
               </div>
-              <div className="grid grid-cols-1 gap-4">{cardsBelow}</div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div id="today-more" tabIndex={-1} className="grid scroll-mt-4 gap-4 outline-none empty:hidden md:max-w-2xl">
+              {below.length > 0 ? (
+                <div className="divide-y divide-o-line">
+                  {below.map((item) => (
+                    <TodayLine key={item.id} item={item} />
+                  ))}
+                </div>
+              ) : null}
+              {checkIn}
+            </div>
+            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 md:gap-10 lg:grid-cols-[1fr_1.25fr] lg:gap-16">
+              {timesList}
+              <div className="grid grid-cols-1 gap-4 lg:gap-10">
+                {yourPrayers}
+                <div className="grid gap-4 empty:hidden">{tips}</div>
+                <div className="hidden gap-16 lg:grid lg:grid-cols-2">
+          {tracker.enabled ? (
+            <section className="hidden lg:block" aria-labelledby="today-week">
+              <h2 id="today-week" className="text-[1.375rem] font-medium tracking-tight">
+                {t("This week")}
+              </h2>
+              <button
+                type="button"
+                onClick={tracker.onOpen}
+                className="-mx-3 mt-1 block w-full max-w-80 rounded-xl px-3 pt-2 pb-2 text-start outline-none transition hover:bg-o-surface-2/60 focus-visible:ring-2 focus-visible:ring-o-accent"
+              >
+                <WeekDots week={week} getDone={tracker.getDone} getPaused={tracker.getPaused} />
+                <span className="mt-3 flex items-center gap-1 text-[0.9375rem] text-o-muted">
+                  {t("See your prayers")}
+                  <ChevronRight className="h-4 w-4" />
+                </span>
+              </button>
+            </section>
+          ) : null}
+
+          {nextEvent ? (
+            <section className="hidden lg:block">
+              <h2 className="text-[1.375rem] font-medium tracking-tight">{t("Coming up")}</h2>
+              <p className="mt-2 text-[0.9375rem] leading-relaxed">
+                {t(nextEvent.name)}
+                <span className="block text-o-muted">
+                  {nextEvent.hijri.day} {nextEvent.hijri.monthName}
+                  {t(", ")}
+                  {tn("in {n} day", "in {n} days", nextEvent.daysAway + 1)}
+                </span>
+              </p>
+            </section>
+          ) : null}
+                </div>
+                {cardsBelow}
+              </div>
             </div>
           </>
         )}
@@ -614,12 +722,13 @@ export function TodayView({
       {sheet ? (
         <Suspense fallback={null}>
           <PrayerSheet
-            prayer={sheet}
-            day={listDay}
-            start={listTimes[sheet]}
-            end={sheet === "sunrise" ? undefined : windows[sheet]}
+            prayer={sheet.key}
+            day={sheet.day}
+            start={calc(sheet.day)[sheet.key]}
+            end={sheet.key === "sunrise" ? undefined : getPrayerWindows(sheet.day, calc)[sheet.key]}
             timeZone={timeZone}
             hour12={hour12}
+            record={recordOf(sheet.day, sheet.key)}
             onClose={() => setSheet(null)}
           />
         </Suspense>

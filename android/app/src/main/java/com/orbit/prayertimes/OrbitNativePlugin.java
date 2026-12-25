@@ -15,6 +15,10 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.net.Uri;
 import android.provider.Settings;
 import android.view.View;
@@ -102,6 +106,65 @@ public class OrbitNativePlugin extends Plugin {
         }
     }
 
+    /**
+     * How far the magnetic sensor can be trusted, while a compass is on screen: Android's own rating of
+     * it and the strength of the field in µT. Sent when either changes noticeably, not for every reading.
+     */
+    private final SensorEventListener magnetic = new SensorEventListener() {
+        private double field = 0;
+        private double sentField = 0;
+
+        @Override
+        public void onSensorChanged(SensorEvent event) {
+            double x = event.values[0], y = event.values[1], z = event.values[2];
+            double strength = Math.sqrt(x * x + y * y + z * z);
+            field = field == 0 ? strength : field + (strength - field) * 0.1;
+            if (event.accuracy == sentStatus && Math.abs(field - sentField) < 5) return;
+            sentStatus = event.accuracy;
+            sentField = field;
+            JSObject data = new JSObject();
+            data.put("status", event.accuracy);
+            data.put("field", Math.round(field));
+            notifyListeners("magneticState", data);
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) {
+            // The next reading carries it.
+        }
+    };
+    /** What was last sent; -1 sends the next reading in any case, for whoever starts to follow. */
+    private int sentStatus = -1;
+    private boolean magneticWanted = false;
+
+    @PluginMethod
+    public void watchMagneticField(PluginCall call) {
+        magneticWanted = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        followMagneticField(magneticWanted);
+        call.resolve();
+    }
+
+    private void followMagneticField(boolean on) {
+        SensorManager sensors = (SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
+        if (sensors == null) return;
+        sensors.unregisterListener(magnetic);
+        sentStatus = -1;
+        Sensor sensor = on ? sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) : null;
+        if (sensor != null) sensors.registerListener(magnetic, sensor, SensorManager.SENSOR_DELAY_UI);
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        if (magneticWanted) followMagneticField(false);
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (magneticWanted) followMagneticField(true);
+    }
+
     /** While the tasbīḥ counter is open: volume keys count (up) and undo (down). */
     @PluginMethod
     public void setVolumeKeys(PluginCall call) {
@@ -157,7 +220,7 @@ public class OrbitNativePlugin extends Plugin {
             context, COUNTDOWN_ID, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         long when = at.longValue();
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, COUNTDOWN_CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_orbit)
             .setContentTitle(title)
             .setContentText(body)
             .setWhen(when)

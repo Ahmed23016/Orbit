@@ -1,3 +1,7 @@
+import { useContext, useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
+
+import { NoticeLine } from "@/components/orbit/noticeLine";
 import { showToast } from "@/components/orbit/Toast";
 import { useAlertsBlocked } from "@/hooks/orbit/useAlertsBlocked";
 import { useCompletedHawl } from "@/hooks/orbit/useCompletedHawl";
@@ -22,6 +26,7 @@ function Notice({
   onAction,
   dismiss,
   onDismiss,
+  times = false,
 }: {
   title: string;
   text: string;
@@ -29,12 +34,23 @@ function Notice({
   onAction: () => void;
   dismiss?: string;
   onDismiss?: () => void;
+  /** It makes the times on the screen wrong, so it doesn't wait for a quiet moment. */
+  times?: boolean;
 }) {
   const button =
     "orbit-touch min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
-  return (
-    <div role="note" data-notice className="orbit-fade rounded-2xl border border-o-line bg-o-accent-soft p-4 lg:max-w-2xl [[data-notice]~&]:hidden">
-      <p className="text-[0.9375rem] font-semibold">{title}</p>
+  const onLine = useContext(NoticeLine);
+  const [open, setOpen] = useState(false);
+  const count = onLine?.count;
+  const waits = onLine !== null && onLine.quiet && !times && !open;
+  useEffect(() => {
+    if (!count || waits) return;
+    count(1);
+    return () => count(-1);
+  }, [count, waits]);
+  if (waits) return null;
+  const details = (
+    <>
       <p className="mt-0.5 text-sm leading-relaxed text-o-muted">{text}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={onAction} className={`${button} bg-o-accent text-o-on-accent`}>
@@ -46,7 +62,45 @@ function Notice({
           </button>
         ) : null}
       </div>
+    </>
+  );
+  if (onLine) {
+    return (
+      <div role="note" data-notice className="orbit-fade py-1.5 [[data-notice]~&]:hidden">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex min-h-11 w-full items-center gap-2.5 rounded-lg text-start text-[0.9375rem] leading-snug font-medium outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
+        >
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-o-accent" />
+          <span className="min-w-0 flex-1">{title}</span>
+          <ChevronDown className={`h-4 w-4 shrink-0 text-o-muted transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+        {open ? <div className="orbit-fade pb-2">{details}</div> : null}
+      </div>
+    );
+  }
+  return (
+    <div role="note" data-notice className="orbit-fade rounded-2xl border border-o-line bg-o-accent-soft p-4 lg:max-w-2xl [[data-notice]~&]:hidden">
+      <p className="text-[0.9375rem] font-semibold">{title}</p>
+      {details}
     </div>
+  );
+}
+
+/** The phone is far from the chosen place, so the times are for somewhere else. */
+export function MovedNotice({ km, place, onUse, onDismiss }: { km: number; place: string; onUse: () => void; onDismiss: () => void }) {
+  return (
+    <Notice
+      times
+      title={t("You seem to be somewhere else")}
+      text={t("About {km} km from {place}, so the times here may not be right.", { km, place: t(place) })}
+      action={t("Use my location")}
+      onAction={onUse}
+      dismiss={t("Not now")}
+      onDismiss={onDismiss}
+    />
   );
 }
 
@@ -241,21 +295,30 @@ export function AlertsBlockedCard({ enabled, onAllow, onTurnOff }: { enabled: bo
  * The chosen place keeps another time than this device: either you travelled and the times are
  * still for the old place, or you chose a faraway one. Asked once, then a line keeps saying it.
  */
+/** Whose local time the times are in, when the device is set to another. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function zoneText(place: string, timeZone: string, now: Date): string | null {
+  const ahead = getTimeZoneOffsetMinutes(now, timeZone) + now.getTimezoneOffset();
+  if (ahead === 0) return null;
+  const values = { place: t(place), time: formatDuration(ahead) };
+  return ahead > 0
+    ? t("These times are in the local time of {place}, {time} ahead of this device.", values)
+    : t("These times are in the local time of {place}, {time} behind this device.", values);
+}
+
 export function ZoneNotice({ place, timeZone, now, onChange }: { place: string; timeZone: string; now: Date; onChange: () => void }) {
   const [settled, setSettled, loaded] = useStoredState<string[]>("orbit:zone-settled", []);
-  const ahead = getTimeZoneOffsetMinutes(now, timeZone) + now.getTimezoneOffset();
-  if (!loaded || ahead === 0) return null;
+  // Where notices are one line, the timetable says it instead: see zoneText.
+  const onLine = useContext(NoticeLine);
+  const text = zoneText(place, timeZone, now);
+  if (!loaded || !text) return null;
   const name = t(place);
-  const difference = formatDuration(ahead);
-  const text =
-    ahead > 0
-      ? t("These times are in the local time of {place}, {time} ahead of this device.", { place: name, time: difference })
-      : t("These times are in the local time of {place}, {time} behind this device.", { place: name, time: difference });
   // The two places, not the difference: summer time shouldn't ask again.
   const pair = `${timeZone}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
-  if (settled.includes(pair)) return <p className="text-sm leading-relaxed text-o-muted">{text}</p>;
+  if (settled.includes(pair)) return onLine ? null : <p className="text-sm leading-relaxed text-o-muted">{text}</p>;
   return (
     <Notice
+      times
       title={t("Are you still in {place}?", { place: name })}
       text={text}
       action={t("Change place")}

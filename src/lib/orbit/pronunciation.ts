@@ -36,8 +36,8 @@ export const DUA_LATIN: Record<string, string> = {
   wake: "Al-ḥamdu lillāhil-ladhī aḥyānā baʿda mā amātanā wa ilayhin-nushūr.",
   sleep: "Bismikallāhumma amūtu wa aḥyā.",
   dress: "Al-ḥamdu lillāhil-ladhī kasānī hādhath-thawba wa razaqanīhi min ghayri ḥawlin minnī wa lā quwwah.",
-  "leave-home": "Bismillāh, tawakkaltu ʿalallāh, wa lā ḥawla wa lā quwwata illā billāh.",
-  "enter-home": "Bismillāhi walajnā, wa bismillāhi kharajnā, wa ʿalā rabbinā tawakkalnā.",
+  "leave-home": "Bismillāh, tawakkaltu ʿalallāh, lā ḥawla wa lā quwwata illā billāh.",
+  "enter-home": "Bismillāhi walajnā, wa bismillāhi kharajnā, wa ʿalallāhi rabbinā tawakkalnā.",
   "toilet-in": "Bismillāh, Allāhumma innī aʿūdhu bika minal-khubuthi wal-khabāʾith.",
   "toilet-out": "Ghufrānak.",
   "eat-before": "Bismillāh.",
@@ -56,7 +56,7 @@ export const DUA_LATIN: Record<string, string> = {
     "Allāhumma ahillahū ʿalaynā bil-yumni wal-īmān, was-salāmati wal-islām, rabbī wa rabbukallāh.",
   distress: "Lā ilāha illā anta subḥānaka innī kuntu minaẓ-ẓālimīn.",
   anxiety:
-    "Allāhumma innī aʿūdhu bika minal-hammi wal-ḥazan, wal-ʿajzi wal-kasal, wal-bukhli wal-jubn, wa ḍalaʿid-dayni wa ghalabatir-rijāl.",
+    "Allāhumma innī aʿūdhu bika minal-hammi wal-ḥazan, wal-ʿajzi wal-kasal, wal-jubni wal-bukhl, wa ḍalaʿid-dayni wa ghalabatir-rijāl.",
   anger: "Aʿūdhu billāhi minash-shayṭānir-rajīm.",
   repent: "Rabbighfir lī wa tub ʿalayya innaka antat-tawwābur-raḥīm.",
   sick: "Lā baʾs, ṭahūrun in shāʾ Allāh.",
@@ -64,8 +64,10 @@ export const DUA_LATIN: Record<string, string> = {
   thanks: "Jazākallāhu khayrā.",
 };
 
-/** Said on breaking the fast (Abū Dāwūd). */
+/** Said on breaking the fast. */
 export const IFTAR_DUA = {
+  source: "Abū Dāwūd 2357",
+  meaning: "The thirst is gone, the veins are moistened, and the reward is certain, if Allah wills.",
   arabic: "ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ",
   latin: "Dhahabaẓ-ẓamaʾu wabtallatil-ʿurūqu wa thabatal-ajru in shāʾ Allāh.",
 };

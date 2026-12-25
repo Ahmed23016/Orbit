@@ -9,17 +9,16 @@ import {
   getStars,
   inkOn,
   landHeightAt,
-  LABEL_LINE,
   LABEL_PLACES,
   mix,
   scenePaint,
   skyAt,
   skyColorAt,
-  stackedPlace,
   type HorizonKey,
 } from "@/lib/orbit/horizon";
 import type { PaletteTokens } from "@/lib/orbit/palettes";
 import { FARD_KEYS, prayerLabel, type FardKey } from "@/lib/orbit/schedule";
+import type { RowState } from "@/lib/orbit/todayState";
 import type { PrayerSet } from "@/lib/orbit/types";
 
 export type SceneMoon = { altitude: number; azimuth: number; phase: number; south: boolean };
@@ -38,13 +37,17 @@ type HorizonSceneProps = {
   horizon: number;
   up: number;
   down: number;
+  /** Where the sky's colours end, when that isn't the horizon. */
+  fade?: number;
   /** 1 on a phone, larger on a wide screen. */
   scale?: number;
   moon?: SceneMoon | null;
-  /** Writes each prayer's time after its name. */
-  clock?: (time: Date) => string;
-  /** The time under the name instead: a phone has no room beside it. */
-  stacked?: boolean;
+  /** How each prayer's point looks: marked ones are lit, open ones are a ring. */
+  marks?: Partial<Record<FardKey, RowState>>;
+  /** Writes the prayers' names beside their points; a phone has them in the row below the sky. */
+  names?: boolean;
+  /** Off where writing fills the sky: then only the light of the sun is there, not the sun or moon. */
+  discs?: boolean;
   /** A small picture for the style picker: no path, names or stars. */
   bare?: boolean;
   /** Only the view, for screens that aren't about the day's prayers: no path or names. */
@@ -63,10 +66,12 @@ export function HorizonScene({
   horizon,
   up,
   down,
+  fade = horizon,
   scale = 1,
   moon,
-  clock,
-  stacked = false,
+  marks,
+  names = true,
+  discs = true,
   bare = false,
   quiet = false,
 }: HorizonSceneProps) {
@@ -86,12 +91,10 @@ export function HorizonScene({
   const dots = curve && !quiet
     ? { fajr: dotOf("fajr"), dhuhr: dotOf("dhuhr"), asr: dotOf("asr"), maghrib: dotOf("maghrib"), isha: dotOf("isha") }
     : null;
-  const labels = dots
+  const labels = dots && names
     ? FARD_KEYS.map((key) => {
         const dot = dots[key];
-        const place = stacked
-          ? stackedPlace(key, dots, horizon, land.length > 0)
-          : { ...LABEL_PLACES[key], lift: 0, oneLine: true };
+        const place = LABEL_PLACES[key];
         const side = rtl ? -1 : 1;
         return {
           key,
@@ -101,7 +104,7 @@ export function HorizonScene({
           y: dot.y + place.dy,
           middle: dot.x + side * { start: 30, middle: 0, end: -22 }[place.anchor],
           // The middle of what is written, for the stars around it.
-          center: dot.y + place.dy - 4 + (place.oneLine ? 0 : place.lift ? -8 : 8),
+          center: dot.y + place.dy - 4,
         };
       }).filter((label) => Number.isFinite(label.x))
     : [];
@@ -109,13 +112,14 @@ export function HorizonScene({
   // Clear of the writing at the top; a star next to a word looks like a full stop.
   const stars = scattered.filter(
     (star) =>
-      (star.y > horizon - up - 34 || (rtl ? star.x < width * 0.15 : star.x > width * 0.85)) &&
+      ((discs && star.y > horizon - up - 34) || (rtl ? star.x < width * 0.15 : star.x > width * 0.85)) &&
       !labels.some(
-        (label) => Math.abs(star.x - label.middle) < 34 * scale && Math.abs(star.y - label.center) < (stacked ? 22 : 14 * scale),
+        (label) => Math.abs(star.x - label.middle) < 34 * scale && Math.abs(star.y - label.center) < 14 * scale,
       ),
   );
 
   const front = land[land.length - 1];
+  const dotScale = Math.min(1.25, scale);
 
   const time = now.getTime();
   const sun = curve?.sunUp ? { x: curve.x(time), y: curve.y(time) } : null;
@@ -127,7 +131,7 @@ export function HorizonScene({
   const sunHidden = !sun || horizon - sun.y < landHeightAt(land, sun.x);
 
   const moonAt =
-    moon && moon.altitude > 3 && night > 0.05 && !plain
+    discs && moon && moon.altitude > 3 && night > 0.05 && !plain
       ? (() => {
           // Facing the sky's highest side: east is on the left in the north, on the right in the south.
           const side = Math.sin((moon.azimuth * Math.PI) / 180) * (moon.south ? 1 : -1);
@@ -137,7 +141,7 @@ export function HorizonScene({
           };
         })()
       : null;
-  const light = sun && !sunHidden ? sun : moonAt;
+  const light = sun && !sunHidden && discs ? sun : moonAt;
 
   const skyInk = plain ? tokens.text : LIGHT;
   const passed = curve ? curve.path(curve.start, Math.min(time, curve.end)) : "";
@@ -159,7 +163,7 @@ export function HorizonScene({
       aria-hidden="true"
     >
       <defs>
-        <PaintDefs id={id} paint={paint} horizon={horizon} sunColor={sunColor} land={land} />
+        <PaintDefs id={id} paint={paint} horizon={horizon} fade={fade} sunColor={sunColor} land={land} />
         <clipPath id={`${id}below`}>
           {front ? <path d={front.path} /> : null}
           <rect y={horizon} width={width} height={depth} />
@@ -192,7 +196,8 @@ export function HorizonScene({
                 fill={`url(#${id}glow)`}
                 opacity={low * 0.6}
               />
-              <circle cx={sun.x} cy={sun.y} r={sunRadius * 13} fill={`url(#${id}glow)`} opacity="0.85" />
+              {/* Without the path the words stand here, and a light behind them makes them hard to read. */}
+              {discs ? <circle cx={sun.x} cy={sun.y} r={sunRadius * 13} fill={`url(#${id}glow)`} opacity="0.85" /> : null}
             </g>
           ) : null}
           {moonAt ? (
@@ -211,7 +216,7 @@ export function HorizonScene({
 
       {/* The path in the sky; the land covers what is behind it. */}
       {bare || quiet ? null : <g clipPath={`url(#${id}above)`}>{line(skyInk)}</g>}
-      {sun && (!plain || quiet) ? (
+      {sun && discs && (!plain || quiet) ? (
         <circle cx={sun.x} cy={sun.y} r={sunRadius} fill={plain ? tokens.accent : sunColor} clipPath={`url(#${id}above)`} />
       ) : null}
 
@@ -246,12 +251,50 @@ export function HorizonScene({
       {curve && !bare && !quiet ? (
         <>
           <g clipPath={`url(#${id}below)`}>{line(tokens.text)}</g>
-          {labels.map(({ key, place, dot, ...label }) => {
-            const onGround = plain || label.y > horizon || place.lift < 0 || (front !== undefined && horizon - label.y < 20 * scale);
-            const ink = onGround ? tokens.text : inkOn(...[4, ...(place.lift > 0 ? [20] : [])].map((above) => skyColorAt(colors, (label.y - above) / horizon)));
+          {FARD_KEYS.map((key) => {
+            const { x, y } = dots![key];
+            if (!Number.isFinite(x)) return null;
+            const state = marks?.[key];
+            const onGround = plain || y > horizon - 2 || (front !== undefined && horizon - y < landHeightAt([front], x));
+            const ink = onGround ? tokens.text : LIGHT;
+            // Clears the path around a sign that would be lost on the line.
+            const behind = onGround ? ground : skyColorAt(colors, y / fade);
+            const gold = onGround && !dark ? GOLD_ON_LIGHT : GOLD;
+            return (
+              <g key={key} data-point={key} data-state={state}>
+                {state === "done" ? (
+                  <>
+                    <circle className="orbit-lit" cx={x} cy={y} r={11 * dotScale} fill={gold} opacity="0.22" />
+                    <circle cx={x} cy={y} r={4.6 * dotScale} fill={gold} />
+                  </>
+                ) : state === "missed" ? (
+                  <>
+                  <circle cx={x} cy={y} r={6 * dotScale} fill={behind} />
+                  <path
+                    d={`M${x - 3.2 * dotScale} ${y - 3.2 * dotScale}l${6.4 * dotScale} ${6.4 * dotScale}m0 ${-6.4 * dotScale}l${-6.4 * dotScale} ${6.4 * dotScale}`}
+                    stroke={ink}
+                    strokeWidth={1.8 * dotScale}
+                    strokeLinecap="round"
+                  />
+                  </>
+                ) : state === "paused" ? (
+                  <>
+                  <circle cx={x} cy={y} r={7 * dotScale} fill={behind} />
+                  <rect x={x - 4 * dotScale} y={y - 1.1 * dotScale} width={8 * dotScale} height={2.2 * dotScale} rx={1.1 * dotScale} fill={ink} />
+                  </>
+                ) : state === "open" ? (
+                  <circle cx={x} cy={y} r={4 * dotScale} fill={onGround ? ground : "#ffffff33"} stroke={ink} strokeWidth={1.6 * dotScale} />
+                ) : (
+                  <circle cx={x} cy={y} r={3.2 * dotScale} fill={ink} />
+                )}
+              </g>
+            );
+          })}
+          {labels.map(({ key, place, ...label }) => {
+            const onGround = plain || label.y > horizon || (front !== undefined && horizon - label.y < 20 * scale);
+            const ink = onGround ? tokens.text : inkOn(skyColorAt(colors, (label.y - 4) / fade));
             return (
               <g key={key}>
-                <circle cx={dot.x} cy={dot.y} r={3.2} fill={plain || dot.y > horizon - 2 ? tokens.text : LIGHT} />
                 {/* `direction` keeps the anchor on the right side in Arabic. */}
                 <text
                   x={label.x}
@@ -261,14 +304,7 @@ export function HorizonScene({
                   fill={ink}
                   className="text-[0.8125rem] font-medium lg:text-[0.9375rem]"
                 >
-                  <tspan dy={place.lift ? `${-place.lift * LABEL_LINE}em` : undefined}>{prayerLabel(key, day)}</tspan>
-                  {!clock ? null : place.oneLine ? (
-                    <tspan fontWeight="400">{`\u2002${clock(times[key])}`}</tspan>
-                  ) : (
-                    <tspan x={label.x} dy={`${LABEL_LINE}em`} fontWeight="400">
-                      {clock(times[key])}
-                    </tspan>
-                  )}
+                  {prayerLabel(key, day)}
                 </text>
               </g>
             );
@@ -294,3 +330,5 @@ export function HorizonScene({
 }
 
 const LIGHT = "#ffffff";
+const GOLD = "#f0cd86";
+const GOLD_ON_LIGHT = "#8a5f10";

@@ -5,17 +5,19 @@ type PaintDefsProps = {
   id: string;
   paint: ScenePaint;
   horizon: number;
+  /** Where the sky's colours end; the horizon when left out. */
+  fade?: number;
   sunColor: string;
   land: LandLayer[];
 };
 
 /** The gradients every horizon drawing uses: sky, sunlight, ground, water and land. */
-export function PaintDefs({ id, paint, horizon, sunColor, land }: PaintDefsProps) {
+export function PaintDefs({ id, paint, horizon, fade = horizon, sunColor, land }: PaintDefsProps) {
   const { colors, ground, haze, dark } = paint;
   const front = land[land.length - 1];
   return (
     <>
-      <linearGradient id={`${id}sky`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2={horizon}>
+      <linearGradient id={`${id}sky`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2={fade}>
         {SKY_STOPS.map((stop, index) => (
           <stop key={stop} offset={stop} stopColor={colors[index]} />
         ))}

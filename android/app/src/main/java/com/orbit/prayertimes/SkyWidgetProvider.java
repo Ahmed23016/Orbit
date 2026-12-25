@@ -94,7 +94,7 @@ public class SkyWidgetProvider extends AppWidgetProvider {
         WidgetData.Entry next = data == null ? null : data.next(now);
         if (data == null || next == null) {
             views.setTextViewText(R.id.sky_label, "ORBIT");
-            views.setTextViewText(R.id.sky_name, "Open Orbit");
+            views.setTextViewText(R.id.sky_name, context.getString(R.string.widget_open));
             views.setTextViewText(R.id.sky_time, "");
             views.setViewVisibility(R.id.sky_countdown, View.GONE);
             return views;

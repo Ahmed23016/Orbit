@@ -79,7 +79,7 @@ export const PRAYER_GUIDE: Record<PrayerKey, PrayerGuide> = {
     window: "From sunset until the red twilight disappears, when Isha begins.",
     notes: ["Its window is short, so hasten it.", "On a fasting day, break your fast first."],
     virtue: {
-      arabic: "لَا تَزَالُ أُمَّتِي بِخَيْرٍ مَا لَمْ يُؤَخِّرُوا الْمَغْرِبَ حَتَّى تَشْتَبِكَ النُّجُومُ",
+      arabic: "لَا تَزَالُ أُمَّتِي بِخَيْرٍ مَا لَمْ يُؤَخِّرُوا الْمَغْرِبَ إِلَى أَنْ تَشْتَبِكَ النُّجُومُ",
       meaning: "My nation will remain upon good as long as they do not delay Maghrib until the stars crowd together.",
       source: "Abū Dāwūd 418",
     },

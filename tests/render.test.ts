@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import type { FardKey } from "../src/lib/orbit/schedule";
 import type { HorizonKey } from "../src/lib/orbit/horizon";
 
-(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.7.0";
+(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.8.1";
 
 const { ensureLanguage, setLanguage } = await import("../src/lib/i18n");
 const { DEFAULT_SETTINGS } = await import("../src/lib/orbit/settings");
@@ -91,6 +91,8 @@ const settingsProps = (style: HorizonKey = "mountains", dark = false) => ({
   onPresetChange: noop,
   onCoordsChange: noop,
   onLocateMe: noop,
+  onLeaveFor: noop,
+  onAlertsAllowed: noop,
   isLocating: false,
   locationStatusMessage: "",
   locationErrorMessage: "",
@@ -173,6 +175,11 @@ const qiblaProps = () => ({
   longitude: place.longitude,
   timeZone: place.timeZone,
   locationLabel: place.label,
+  here: null as { latitude: number; longitude: number } | null,
+  isLocating: false,
+  locationError: "",
+  onLocate: noop,
+  onChoosePlace: noop,
   hour12: false,
   places: [],
   onRemovePlace: noop,
@@ -205,6 +212,8 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ["Your prayers, nothing marked", h(PrayersView, { ...prayersProps(), tracker })],
   // Right by the Kaʿbah, in the far north (no sunset in summer) and just east of the date line.
   ["Qibla, in words", h(QiblaView, qiblaProps()), /<span aria-live="polite">South-east<\/span>/],
+  ["Qibla, somewhere else than the chosen place", h(QiblaView, { ...qiblaProps(), here: { latitude: 41.01, longitude: 28.98 } }), /This direction is for/],
+  ["Qibla, location refused", h(QiblaView, { ...qiblaProps(), locationError: "Location permission was denied." }), /Location permission was denied/],
   ["Qibla, Makkah", h(QiblaView, { ...qiblaProps(), latitude: 21.42, longitude: 39.83 })],
   ["Qibla, Longyearbyen", h(QiblaView, { ...qiblaProps(), latitude: 78.22, longitude: 15.65 })],
   ["Qibla, Fiji", h(QiblaView, { ...qiblaProps(), latitude: -17.7, longitude: 178.1 })],

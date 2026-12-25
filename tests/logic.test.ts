@@ -1,7 +1,7 @@
 // Logic checks for Orbit's prayer, calendar and astronomy code. Run with:
 //   npm test
 import { contrastRatio } from "../src/lib/orbit/palettes";
-import { getDayCurve, getLand, landHeightAt, LABEL_LINE, stackedPlace, getLandRing, bearingX, altitudeHeight, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
+import { getDayCurve, getLand, landHeightAt, LABEL_PLACES, getLandRing, bearingX, altitudeHeight, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
 import { FARD_KEYS as FARD, createPrayerCalculator, dayKey, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
 import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "../src/lib/orbit/time";
 import { getUpcomingEvents } from "../src/lib/orbit/events";
@@ -172,7 +172,11 @@ for (const place of places) {
   const eid = events.find((e) => e.name === "Eid al-Fitr");
   check("Eid al-Fitr 1448 on 9 Mar 2027", !!eid && eid.date.getMonth() === 2 && eid.date.getDate() === 9, eid?.date.toDateString());
   check("+1 adjustment shifts the Hijri date by a day", getHijriParts(new Date(2026, 9, 15, 12), "ummalqura", 1).day === 5);
-  check("season: Ramadan night 27 on evening of 26th", getSeason({ day: 26, month: 9, year: 1448, monthName: "Ramadan" }, true)?.kind === "qadr");
+  // The season goes by the Hijri date in the header: from Maghrib on the 26th that is the 27th.
+  const on = (day: number, month: number, night: boolean) => getSeason({ day, month, year: 1448, monthName: "" }, night)?.kind ?? null;
+  check("season: Ramadan night 27 on evening of 26th", on(27, 9, true) === "qadr");
+  check("season: night 27 is over by day, and an even night isn't one", on(27, 9, false) === null && on(28, 9, true) === null && on(19, 9, true) === null);
+  check("season: ʿArafah is a day, Eid begins at Maghrib", on(9, 12, false) === "arafah" && on(9, 12, true) === null && on(10, 12, true) === "eid" && on(1, 10, true) === "eid" && on(14, 12, false) === null);
   check("season: none in Jumada", getSeason(hijri, false) === null);
 }
 
@@ -909,7 +913,7 @@ for (const [name, lat, lng, bearing, km] of [
 
 // ---------- Alerts that stay calm ----------
 {
-  const { planAlerts, silentWindow, outsideQuiet } = await import("../src/lib/orbit/alertPlan");
+  const { planAlerts, silentWindow, outsideQuiet, isOrbitAlert } = await import("../src/lib/orbit/alertPlan");
   type Input = Parameters<typeof planAlerts>[0];
   const tz = "Europe/Amsterdam";
   const calc = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
@@ -931,7 +935,7 @@ for (const [name, lat, lng, bearing, km] of [
   const sunset = calc(fasting).maghrib.getTime();
   const atSunset = (patch: Partial<Input>) => ofDay({ ramadan, ...patch }, fasting).filter((alert) => alert.at.getTime() === sunset);
   check("alerts: iftar and Maghrib are one", atSunset({}).length === 1 && atSunset({})[0].title === "Iftar and Maghrib" && atSunset({})[0].actions === true);
-  check("alerts: the iftar text is in it", atSunset({})[0].body.includes("Allāhumma laka"));
+  check("alerts: the iftar text is in it", atSunset({})[0].body.includes("Dhahabaẓ-ẓamaʾu"));
   check("alerts: iftar alone when Maghrib's alert is off or earlier", atSunset({ settings: { ...on, maghrib: false } })[0].kind === "iftar" && atSunset({ settings: { ...on, minutesBefore: 10 } })[0].kind === "iftar" && atSunset({ settings: { ...on, enabled: false } })[0].kind === "iftar");
   check("alerts: iftar keeps a sound when prayer alerts are silent", atSunset({ settings: { ...on, sound: "silent" } })[0].sound === "chime");
   check("alerts: no iftar outside Ramadan", ofDay({ ramadan }).every((alert) => alert.kind === "prayer"));
@@ -978,12 +982,176 @@ for (const [name, lat, lng, bearing, km] of [
 
   // Every alert its own id, in Orbit's range
   const all = planAlerts(input(fasting, { ...withJamaah, settings: { ...on, jamaahMinutes: 10, lastCall: 30 }, record: nothing, ramadan, adhkarReminders: true, kahfReminder: true, dayReminders: fast, now: new Date(2027, 1, 19, 1) }), -1, 21);
-  check("alerts: ids are unique and Orbit's own", new Set(all.map((alert) => alert.id)).size === all.length && all.every((alert) => alert.id >= 7000 && alert.id < 7990), String(all.length));
+  check("alerts: ids are unique and Orbit's own", new Set(all.map((alert) => alert.id)).size === all.length && all.every((alert) => isOrbitAlert(alert.id) && alert.id >= 10000), String(all.length));
 
   // Silence
   const adhan = new Date(2026, 11, 24, 12, 45);
   const from = (jamaahAt: Date | null) => (silentWindow(adhan, jamaahAt, 20).start - adhan.getTime()) / 60000;
   check("silence: starts after the adhan alert, or with the jamāʿah", from(null) === 1 && from(adhan) === 1 && from(new Date(adhan.getTime() + 15 * 60000)) === 15 && silentWindow(adhan, null, 20).end === adhan.getTime() + 20 * 60000);
+}
+
+// ---------- Regional methods against the times the authorities publish (2.7.1) ----------
+{
+  const { calculationMethods, isMethod } = await import("../src/lib/orbit/constants");
+  const { AR } = await import("../src/lib/i18n-ar");
+  const KEYS = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as const;
+  // Place, latitude, longitude, day, and that day's official fajr, sunrise, dhuhr, asr, maghrib, isha.
+  type Row = [string, number, number, string, string];
+  const official: Array<{ method: "jakim" | "tunisia" | "morocco"; zone: string; within: number; rows: Row[] }> = [
+    // e-solat.gov.my, zones WLY01, PNG01 and SBH07
+    { method: "jakim", zone: "Asia/Kuala_Lumpur", within: 2, rows: [
+      ["KL", 3.139, 101.687, "2026-2-25", "06:17 07:24 13:29 16:45 19:29 20:39"],
+      ["KL", 3.139, 101.687, "2026-6-25", "05:53 07:06 13:19 16:44 19:28 20:43"],
+      ["KL", 3.139, 101.687, "2026-9-25", "05:55 07:01 13:08 16:15 19:10 20:19"],
+      ["KL", 3.139, 101.687, "2026-12-25", "06:03 07:14 13:16 16:39 19:13 20:28"],
+      ["Penang", 5.414, 100.329, "2026-2-25", "06:23 07:30 13:34 16:51 19:33 20:43"],
+      ["Penang", 5.414, 100.329, "2026-6-25", "05:53 07:07 13:23 16:50 19:36 20:52"],
+      ["Penang", 5.414, 100.329, "2026-9-25", "06:00 07:06 13:13 16:22 19:14 20:23"],
+      ["Penang", 5.414, 100.329, "2026-12-25", "06:10 07:22 13:21 16:43 19:14 20:29"],
+      ["KotaKinabalu", 5.98, 116.073, "2026-2-25", "05:20 06:29 12:31 15:48 18:30 19:39"],
+      ["KotaKinabalu", 5.98, 116.073, "2026-6-25", "04:50 06:05 12:20 15:47 18:33 19:49"],
+      ["KotaKinabalu", 5.98, 116.073, "2026-9-25", "04:57 06:05 12:10 15:20 18:12 19:21"],
+      ["KotaKinabalu", 5.98, 116.073, "2026-12-25", "05:08 06:22 12:18 15:39 18:10 19:25"],
+    ] },
+    // meteo.tn (National Institute of Meteorology), Bizerte
+    { method: "tunisia", zone: "Africa/Tunis", within: 2, rows: [
+      ["Bizerte", 37.276, 9.873, "2026-2-15", "05:41 - 12:42 15:35 18:03 19:28"],
+      ["Bizerte", 37.276, 9.873, "2026-3-21", "04:55 - 12:35 15:55 18:36 20:01"],
+      ["Bizerte", 37.276, 9.873, "2026-6-21", "03:05 - 12:29 16:15 19:47 21:39"],
+      ["Bizerte", 37.276, 9.873, "2026-9-22", "04:40 - 12:20 15:41 18:20 19:46"],
+      ["Bizerte", 37.276, 9.873, "2026-1-10", "06:01 - 12:35 15:02 17:25 18:55"],
+      ["Bizerte", 37.276, 9.873, "2026-3-10", "05:12 - 12:38 15:50 18:26 19:50"],
+      ["Bizerte", 37.276, 9.873, "2026-5-10", "03:34 - 12:24 16:06 19:21 21:01"],
+      ["Bizerte", 37.276, 9.873, "2026-7-10", "03:17 - 12:33 16:18 19:46 21:34"],
+      ["Bizerte", 37.276, 9.873, "2026-8-10", "03:53 - 12:33 16:13 19:22 20:58"],
+      ["Bizerte", 37.276, 9.873, "2026-10-10", "04:56 - 12:15 15:22 17:54 19:18"],
+      ["Bizerte", 37.276, 9.873, "2026-11-10", "05:24 - 12:11 14:53 17:17 18:44"],
+      ["Bizerte", 37.276, 9.873, "2026-12-25", "05:58 - 12:27 14:51 17:12 18:43"],
+    ] },
+    // habous.gov.ma, December 2026 (Morocco is on GMT since September 2026; older time zone data isn't)
+    { method: "morocco", zone: "UTC", within: 1, rows: [
+      ["Rabat", 34.02, -6.84, "2026-12-1", "05:41 07:11 12:21 15:00 17:22 18:42"],
+      ["Rabat", 34.02, -6.84, "2026-12-5", "05:44 07:15 12:23 15:00 17:22 18:42"],
+      ["Rabat", 34.02, -6.84, "2026-12-10", "05:47 07:19 12:25 15:00 17:22 18:43"],
+      ["Casablanca", 33.573, -7.59, "2026-12-1", "05:43 07:13 12:25 15:04 17:27 18:45"],
+    ] },
+  ];
+  const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+  for (const { method, zone, within, rows } of official) {
+    const off = rows.flatMap(([place, latitude, longitude, day, times]) => {
+      const [year, month, date] = day.split("-").map(Number);
+      const calc = createPrayerCalculator(latitude, longitude, method, "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto")(new Date(year, month - 1, date, 12));
+      return times.split(" ").flatMap((clock, index) => {
+        const difference = clock === "-" ? 0 : minutes(formatClock(calc[KEYS[index]], zone)) - minutes(clock);
+        return Math.abs(difference) > within ? [`${place} ${day} ${KEYS[index]} ${difference}`] : [];
+      });
+    });
+    check(`method: ${method} is within ${within} min of the official times`, off.length === 0, off.join(", "));
+  }
+
+  // Umm al-Qura: Isha two hours after Maghrib in Ramadan
+  const gap = (day: Date, adjustments = DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, method: "umm" | "qatar" = "umm", hijri?: { method: "ummalqura"; adjustment: number }) => {
+    const times = createPrayerCalculator(21.39, 39.86, method, "shafi", adjustments, "auto", undefined, hijri)(day);
+    return Math.round((times.isha.getTime() - times.maghrib.getTime()) / 60000);
+  };
+  const [before, first, last, after] = [new Date(2027, 1, 7, 12), new Date(2027, 1, 8, 12), new Date(2027, 2, 8, 12), new Date(2027, 2, 9, 12)];
+  check("method: Umm al-Qura's Isha is later in Ramadan only", [before, first, last, after].map((day) => gap(day)).join() === "90,120,120,90", [before, first, last, after].map((day) => gap(day)).join());
+  check("method: Ramadan follows the chosen Hijri date", gap(before, undefined, "umm", { method: "ummalqura", adjustment: 1 }) === 120 && gap(last, undefined, "umm", { method: "ummalqura", adjustment: 1 }) === 90);
+  check("method: own numbers and other methods have no Ramadan rule", gap(first, { ...DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, enabled: true, useIshaInterval: true, ishaInterval: 90 }) === 90 && gap(first, undefined, "qatar") === 90);
+
+  // Suggestions, and settings of an older or newer version
+  const suggested = { "Asia/Kuala_Lumpur": "jakim", "Asia/Kuching": "jakim", "Asia/Singapore": "singapore", "Asia/Jakarta": "singapore", "Africa/Casablanca": "morocco", "Africa/Tunis": "tunisia", "Africa/Algiers": "algeria", "Africa/Cairo": "egyptian", "Asia/Kuwait": "umm", "Europe/Paris": "mwl" };
+  check("method: suggested for its country", Object.entries(suggested).every(([zone, method]) => recommendMethod(zone) === method));
+  check("method: everyone keeps the one they have", ["mwl", "egyptian", "karachi", "umm", "dubai", "qatar", "singapore", "turkey", "tehran", "moonsighting"].every((method) => normalizeSettings({ prayerMethod: method } as never).prayerMethod === method));
+  check("method: an unknown one from a newer backup doesn't leave the app without times", normalizeSettings({ prayerMethod: "later" } as never).prayerMethod === "mwl" && !isMethod("toString"));
+  check("method: names and notes are in Arabic", Object.values(calculationMethods).every(({ label, note }) => (!note || note in AR) && label in AR));
+}
+
+// ---------- Alerts for months, without opening Orbit (2.7.1) ----------
+{
+  const plan = await import("../src/lib/orbit/alertPlan");
+  const { planAlerts, fitAlerts, alertRoom, keepGoingAt, isOrbitAlert, isLeftover, alertSoundFile, MAX_ALERT_DAYS } = plan;
+  type Input = Parameters<typeof planAlerts>[0];
+  const base = normalizeSettings({} as never);
+  const on = { ...base.notifications, enabled: true };
+  const places = [
+    ["Amsterdam", 52.37, 4.9, "Europe/Amsterdam"],
+    ["Jakarta", -6.2, 106.85, "Asia/Jakarta"],
+    ["New York", 40.71, -74.01, "America/New_York"],
+    ["Riyadh", 24.71, 46.68, "Asia/Riyadh"],
+  ] as const;
+  // From here day 22 to 60 crosses the clock change in Europe and in America.
+  const today = new Date(2027, 1, 20, 12);
+  const now = new Date(2027, 1, 20, 1);
+  const make = (place: (typeof places)[number], patch: Partial<Input> = {}): Input => ({
+    calc: createPrayerCalculator(place[1], place[2], "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto"),
+    today, now, settings: on, timeZone: place[3], hour12: false, locationLabel: place[0], ...patch,
+  });
+
+  for (const place of places) {
+    const input = make(place);
+    const { planned, rest } = fitAlerts(planAlerts(input, -1, MAX_ALERT_DAYS), alertRoom("android"));
+    let wrong = 0;
+    let seen = 0;
+    for (let offset = 22; offset < MAX_ALERT_DAYS; offset += 1) {
+      const day = shiftDay(today, offset);
+      for (const key of FARD) {
+        const alert = planned.find(({ extra }) => extra?.day === dayKey(day) && extra.prayer === key);
+        seen += alert ? 1 : 0;
+        const right = alert && alert.at.getTime() === input.calc(day)[key].getTime() && alert.body.includes(formatClock(input.calc(day)[key], place[3]));
+        if (!right || !alert.actions || alert.sound !== on[key === "fajr" ? "fajrSound" : "sound"]) wrong += 1;
+      }
+    }
+    check(`alerts: day 22 to 60 at the right moment, with sound and buttons (${place[0]})`, wrong === 0 && seen === 5 * (MAX_ALERT_DAYS - 22) && rest.length === 0, `${wrong} wrong of ${seen}`);
+  }
+
+  // Everything switched on, all of Ramadan in it: within the phone's limits, and no gap or double at the seam.
+  const full = make(places[0], {
+    settings: { ...on, jamaahMinutes: 10, lastCall: 30 }, jamaah: { ...base.jamaah, enabled: true }, record: () => ({ done: [], paused: [] }),
+    adhkarReminders: true, kahfReminder: true, ramadan: { ...base.ramadan, enabled: true, iftarAlert: true, suhoorReminder: true },
+  });
+  const everything = planAlerts(full, -1, MAX_ALERT_DAYS);
+  check("alerts: two months have no id twice", new Set(everything.map(({ id }) => id)).size === everything.length && everything.every(({ id }) => isOrbitAlert(id)), String(everything.length));
+  for (const platform of ["android", "ios"]) {
+    const { planned, rest } = fitAlerts(everything, alertRoom(platform));
+    const last = planned.at(-1)!.at;
+    check(`alerts: the phone's limit is respected and nothing is lost after it (${platform})`,
+      planned.length <= (platform === "ios" ? 62 : 440) && planned.length + rest.length === everything.length && rest.every(({ at }) => at > last), `${planned.length}+${rest.length}`);
+    const ask = keepGoingAt(last, today, now, full.calc);
+    check(`alerts: "open Orbit" comes before the phone's own list ends (${platform})`, ask !== null && last.getTime() - ask.getTime() >= 20 * 3600000 && last.getTime() - ask.getTime() < 45 * 3600000, String(ask));
+  }
+  const plain = fitAlerts(planAlerts(make(places[0]), -1, MAX_ALERT_DAYS), alertRoom("ios")).planned;
+  check("alerts: only the five prayers last twelve days on an iPhone", (plain.at(-1)!.at.getTime() - now.getTime()) / 86400000 > 11.5);
+  check("alerts: nothing to keep going without alerts", keepGoingAt(undefined, today, now, full.calc) === null);
+
+  // The same alert keeps its id the next day, so it can stay planned.
+  const tomorrow = planAlerts({ ...make(places[0]), today: shiftDay(today, 1) }, -1, MAX_ALERT_DAYS);
+  const ids = new Map(planAlerts(make(places[0]), -1, MAX_ALERT_DAYS).map(({ id, at }) => [at.getTime(), id]));
+  check("alerts: an alert has the same id a day later", tomorrow.filter(({ at }) => ids.has(at.getTime())).every(({ id, at }) => ids.get(at.getTime()) === id));
+  check("alerts: those of an older version are recognised, others are not", [7001, 7990, 7999, 8000, 8999].every(isOrbitAlert) && ![0, 1, 6999, 9000, 9999, 12048, 71001].some(isOrbitAlert));
+  const idOn = (offset: number) => tomorrow.find(({ extra }) => extra?.day === dayKey(shiftDay(today, offset)))!.id;
+  check("alerts: only those from before yesterday are tidied away", !isLeftover(idOn(5), shiftDay(today, 5)) && !isLeftover(idOn(5), shiftDay(today, 6)) && isLeftover(idOn(5), shiftDay(today, 7)) && !isLeftover(7990, today));
+
+  // Sounds
+  const files = (platform: string) => (["chime", "default", "silent"] as const).map((sound) => alertSoundFile({ kind: "prayer", sound }, platform) ?? "-").join();
+  check("alert sound: iOS gets a name for the phone's own sound", files("ios") === "orbit_chime.wav,default,-", files("ios"));
+  check("alert sound: on Android the channel decides", files("android") === "orbit_chime.wav,-,-", files("android"));
+  check("alert sound: reminders are heard on iOS", alertSoundFile({ kind: "adhkar" }, "ios") === "default" && alertSoundFile({ kind: "suhoor" }, "ios") === "orbit_chime.wav" && alertSoundFile({ kind: "adhkar" }, "android") === undefined);
+
+  // The phones' own projects
+  const { readFileSync, existsSync } = await import("node:fs");
+  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const xcode = read("ios/App/App.xcodeproj/project.pbxproj");
+  const sounds = Object.values(plan.SOUND_FILES).filter((file) => file !== null);
+  check("alert sound: every file is in the Android and the Xcode project", sounds.length === 4 && sounds.every((file) =>
+    existsSync(new URL(`../android/app/src/main/res/raw/${file}`, import.meta.url)) && existsSync(new URL(`../public/sounds/${file}`, import.meta.url)) &&
+    xcode.includes(`${file} in Resources */ = {isa = PBXBuildFile`) && xcode.includes(`path = ../../../public/sounds/${file};`)));
+  const config = read("capacitor.config.ts");
+  const includes = config.slice(config.indexOf("includePlugins"), config.indexOf("]", config.indexOf("includePlugins")));
+  const plugins = Object.keys(JSON.parse(read("package.json")).dependencies).filter((name) => name.startsWith("@capacitor/") && !/\/(core|android|ios)$/.test(name));
+  check("android: every plugin but the background runner", plugins.length > 5 && plugins.every((name) => includes.includes(`"${name}"`) === (name !== "@capacitor/background-runner")), plugins.join());
+  const manifest = read("android/app/src/main/AndroidManifest.xml");
+  check("android: no cloud backup, no location in the background", manifest.includes('allowBackup="false"') && manifest.includes("data_extraction_rules") && !manifest.includes("ACCESS_BACKGROUND_LOCATION"));
 }
 
 // ---------- Right times everywhere, and records that aren't lost ----------
@@ -1072,6 +1240,53 @@ for (const [name, lat, lng, bearing, km] of [
   const untranslated = content.filter((text) => !(text in AR));
   check("arabic: every adhkār, duʿāʾ and prayer-guide text is translated", untranslated.length === 0, untranslated.slice(0, 3).join(" | "));
   check("arabic: a gloss for each of the 99 Names", AR_NAME_MEANINGS.length === 99 && NAMES.length === 99);
+}
+
+// ---------- Where every text comes from ----------
+{
+  const { ADHKAR } = await import("../src/lib/orbit/adhkar");
+  const { PRAYER_GUIDE, JUMUAH_GUIDE } = await import("../src/lib/orbit/prayerGuide");
+  const { IFTAR_DUA } = await import("../src/lib/orbit/pronunciation");
+  const { GRADERS, GRADES, GRADINGS, gradingOf, gradingText } = await import("../src/lib/orbit/gradings");
+  const sources = [
+    ...ADHKAR.map((item) => item.source),
+    ...AHADITH.map((item) => item.source),
+    ...AYAT.map((item) => item.source),
+    ...DUA_GROUPS.flatMap((group) => group.duas.map((dua) => dua.source)),
+    ...[...Object.values(PRAYER_GUIDE), JUMUAH_GUIDE].map((guide) => guide.virtue.source),
+    IFTAR_DUA.source,
+  ];
+  check("sources: each has a number to look up", sources.every((source) => /\d/.test(source)), sources.filter((source) => !/\d/.test(source)).join(" | "));
+  // A narration outside al-Bukhārī and Muslim says who graded it.
+  const book = /Abū Dāwūd|at-Tirmidhī|an-Nasāʾī|Ibn Mājah|al-Ḥākim|Aḥmad|al-Adab/;
+  const ungraded = sources.filter((source) => book.test(source) && !/(al-Bukhārī|Muslim) \d/.test(source) && !gradingOf(source));
+  check("sources: every narration outside al-Bukhārī and Muslim has a named grading", ungraded.length === 0, ungraded.join(" | "));
+  check("sources: al-Bukhārī and Muslim need none", gradingOf("al-Bukhārī 6306") === null && gradingOf("al-Baqarah 2:255") === null && gradingOf("Muslim 2709, at-Tirmidhī 3604") === null);
+  const virtue = (id: string) => ADHKAR.find((item) => item.id === id)!;
+  check("sources: where scholars differ, all are named", gradingText(virtue("radina").source) === "Scholars differ. al-Albānī: ḍaʿīf (weak); Bashshār ʿAwwād Maʿrūf: ḥasan (good); Zubayr ʿAlī Zaʾī: ḥasan (good)", gradingText(virtue("radina").source) ?? "");
+  check("sources: ḥasbiyallāh is given to the Companion who said it", /Abū ad-Dardāʾ/.test(virtue("hasbiya").virtue ?? "") && gradingOf(virtue("hasbiya").source)?.verdict === "differ");
+  check("sources: one all call weak says so", gradingOf("Abū Dāwūd 5096")?.verdict === "weak");
+  check("sources: one all accept names one scholar", gradingText("Abū Dāwūd 5088, at-Tirmidhī 3388") === "al-Albānī: ṣaḥīḥ (authentic)");
+  check("sources: graders and grades are in Arabic too", [...Object.values(GRADERS), ...Object.values(GRADES)].every((text) => text in AR));
+  check("sources: no grading is left empty", Object.values(GRADINGS).every((grading) => Object.keys(grading).length > 0));
+  // Brought in line with the cited narration in 2.7.1; docs/RELIGIOUS-CONTENT.md lists what still differs.
+  const dua = (id: string) => DUA_GROUPS.flatMap((group) => group.duas).find((item) => item.id === id)?.arabic ?? "";
+  check("sources: duʿāʾs follow the cited wording", dua("enter-home").includes("وَعَلَى اللَّهِ رَبِّنَا") && dua("leave-home").includes("عَلَى اللَّهِ، لَا حَوْلَ") && dua("anxiety").includes("وَالْجُبْنِ وَالْبُخْلِ"));
+  // "Fear Allah": the object takes a fatḥah.
+  check("sources: at-Tirmidhī 1987 is vowelled correctly", AHADITH.some((item) => item.arabic.startsWith("اتَّقِ اللَّهَ حَيْثُمَا")));
+}
+
+// ---------- When the compass can't be trusted ----------
+{
+  const { compassProblem } = await import("../src/lib/orbit/compass");
+  check("compass: an iPhone's small error is fine", compassProblem(10, null) === null && compassProblem(15, null) === null);
+  check("compass: an iPhone's large error is told in degrees", JSON.stringify(compassProblem(25.4, null)) === '{"kind":"calibrate","degrees":25}');
+  // Negative means "not calibrated" on iPhones, not "very accurate".
+  check("compass: an uncalibrated iPhone is not called accurate", compassProblem(-1, null)?.kind === "calibrate");
+  check("compass: Android's unreliable and low ask for a figure-eight", [0, 1].every((status) => compassProblem(null, { status, field: 48 })?.kind === "calibrate"));
+  check("compass: Android's medium and high are fine, from the equator to the poles", [2, 3].every((status) => [23, 48, 66].every((field) => compassProblem(null, { status, field }) === null)));
+  check("compass: a magnet nearby is told apart", compassProblem(null, { status: 3, field: 180 })?.kind === "metal" && compassProblem(null, { status: 3, field: 6 })?.kind === "metal");
+  check("compass: a website on Android claims nothing", compassProblem(null, null) === null);
 }
 
 // ---------- Alert settings and reviews ----------
@@ -1228,61 +1443,215 @@ for (const [name, lat, lng, bearing, km] of [
   }
 }
 
-// The times on a phone's sky: no name or time runs into another, off the screen or onto unreadable ground.
+// The names on a computer's sky (a phone has them in the row below): apart, on the screen and readable.
 {
-  const width = 375;
-  const horizon = 420;
-  const places: Array<[string, number, number]> = [["Amsterdam", 52.37, 4.9], ["Makkah", 21.42, 39.83], ["Cape Town", -33.92, 18.42], ["Oslo", 59.91, 10.75], ["Singapore", 1.35, 103.82], ["Reykjavik", 64.15, -21.94]];
+  const { skyLayout } = await import("../src/lib/orbit/todayState");
+  const names: Array<[string, number, number]> = [["Amsterdam", 52.37, 4.9], ["Makkah", 21.42, 39.83], ["Cape Town", -33.92, 18.42], ["Oslo", 59.91, 10.75], ["Singapore", 1.35, 103.82], ["Reykjavik", 64.15, -21.94]];
   const overlaps = new Set<string>();
   const outside = new Set<string>();
   let ink = 21;
-  for (const [name, latitude, longitude] of places) {
+  for (const [name, latitude, longitude] of names) {
     for (const madhab of ["shafi", "hanafi"] as const) {
       const calc = createPrayerCalculator(latitude, longitude, "mwl", madhab);
       for (let month = 0; month < 12; month += 1) {
-        const date = new Date(2026, month, 21, 12);
-        const times = calc(date);
-        const curve = getDayCurve(times.dhuhr, times, { width, horizon, up: 142, down: 36 });
-        if (!curve) continue;
-        const dots = Object.fromEntries(FARD.map((key) => [key, { x: curve.x(times[key].getTime()), y: curve.y(times[key].getTime()) }])) as Record<FardKey, { x: number; y: number }>;
-        // [text size, letters in a time]: standard and largest text, "16:30" and "10:30 PM".
-        for (const [size, letters] of [[13, 5], [16.25, 5], [13, 8], [16.25, 8]]) {
-          for (const hasLand of [false, true]) {
+        const times = calc(new Date(2026, month, 21, 12));
+        for (const [width, height] of [[1024, 520], [1440, 700]]) {
+          const { ground, up, down } = skyLayout({ height, words: 330, rem: 16, wide: true });
+          const horizon = height - ground;
+          const curve = getDayCurve(times.dhuhr, times, { width, horizon, up, down });
+          if (!curve) continue;
+          for (const size of [15, 18.75]) {
             const boxes = FARD.map((key) => {
-              const place = stackedPlace(key, dots, horizon, hasLand);
-              const [title, time] = [key.length * size * 0.56, letters * size * 0.56];
-              const wide = place.oneLine ? title + time + size * 0.5 : Math.max(title, time);
+              const place = LABEL_PLACES[key];
+              const wide = key.length * size * 0.6;
               const x = curve.x(times[key].getTime()) + place.dx;
-              const first = curve.y(times[key].getTime()) + place.dy - place.lift * LABEL_LINE * size;
+              const y = curve.y(times[key].getTime()) + place.dy;
               const left = place.anchor === "start" ? x : place.anchor === "end" ? x - wide : x - wide / 2;
-              return { key, left, right: left + wide, top: first - size * 0.75, bottom: first + (place.oneLine ? 0 : LABEL_LINE * size) };
+              return { key, left, right: left + wide, top: y - size * 0.75, bottom: y };
             });
             for (const box of boxes) {
-              const id = `${name} ${month + 1} ${box.key} ${size}/${letters}${hasLand ? " land" : ""}`;
-              if (box.left < 0 || box.right > width || box.bottom > horizon + 82) outside.add(id);
+              const id = `${name} ${month + 1} ${box.key} ${width}/${size}`;
+              if (box.left < 0 || box.right > width || box.bottom > height) outside.add(id);
               for (const other of boxes) if (other.key > box.key && box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom) overlaps.add(`${id}+${other.key}`);
             }
           }
-        }
-        for (let minute = 0; minute < 1440; minute += 15) {
-          const { colors } = skyAt(new Date(times.dhuhr.getTime() + (minute - 720) * 60000), times);
-          for (const key of ["dhuhr", "asr", "maghrib"] as const) {
-            const y = curve.y(times[key].getTime()) + stackedPlace(key, dots, horizon, false).dy;
-            const behind = [y - 4, y - 20].map((at) => skyColorAt(colors, at / horizon));
-            ink = Math.min(ink, ...behind.map((color) => contrastRatio(inkOn(...behind), color)));
+          for (let minute = 0; minute < 1440; minute += 15) {
+            const { colors } = skyAt(new Date(times.dhuhr.getTime() + (minute - 720) * 60000), times);
+            for (const key of ["dhuhr", "asr", "maghrib"] as const) {
+              const behind = skyColorAt(colors, (curve.y(times[key].getTime()) + LABEL_PLACES[key].dy - 4) / horizon);
+              ink = Math.min(ink, contrastRatio(inkOn(behind), behind));
+            }
           }
         }
       }
     }
   }
-  check("sky times: none covers another", overlaps.size === 0, `${overlaps.size}: ${[...overlaps].slice(0, 6).join(", ")}`);
-  check("sky times: all on the screen", outside.size === 0, `${outside.size}: ${[...outside].slice(0, 6).join(", ")}`);
-  check("sky times: readable on every sky", ink >= 4, ink.toFixed(2));
+  check("sky names: none covers another", overlaps.size === 0, `${overlaps.size}: ${[...overlaps].slice(0, 6).join(", ")}`);
+  check("sky names: all on the screen", outside.size === 0, `${outside.size}: ${[...outside].slice(0, 6).join(", ")}`);
+  check("sky names: readable on every sky", ink >= 4, ink.toFixed(2));
+}
+
+// ---------- Today in 2.8: what is now, what is next, and how the sky is divided ----------
+{
+  const { nowStatus, isUrgent, fastMoment, aheadOf, dayRow, skyLayout, lineFits, pointAt, prayerState, stateText, READABLE_SKY } = await import("../src/lib/orbit/todayState");
+  const MIN = 60000;
+  const setup = (name: string, options: { ramadan?: boolean; imsak?: number } = {}) => {
+    const place = places.find((item) => item.name === name)!;
+    const calc = createPrayerCalculator(place.lat, place.lng, "mwl", "shafi");
+    const clock = (time: Date) => formatClock(time, place.tz);
+    const ramadan = { ...DEFAULT_SETTINGS.ramadan, enabled: options.ramadan ?? true, imsakMinutes: options.imsak ?? 0 };
+    const look = (now: Date, done: FardKey[] = [], extra: { combining?: boolean; paused?: (day: Date) => FardKey[] } = {}) => {
+      const today = getDateInTimeZone(now, place.tz);
+      const line = getPrayerTimeline(now, today, calc);
+      const prayerDay = getPrayerDay(now, today, calc);
+      const status = nowStatus({ now, prayerDay, ...line, calc, clock, combining: extra.combining });
+      const fast = fastMoment({ now, today, calc, ramadan, hijriMethod: "ummalqura", hijriAdjustment: 0, getPaused: extra.paused });
+      const ahead = aheadOf({ next: line.next, nextDay: line.day, fast, beforeFajr: +now < +calc(today).fajr, clock });
+      const row = dayRow({ now, prayerDay, calc, ...line, done, paused: extra.paused?.(prayerDay) ?? [] });
+      return { status, fast, ahead, row, line, prayerDay, today };
+    };
+    return { calc, clock, look };
+  };
+
+  // Every ten minutes for days in five places: one prayer is now, the next is later, the row is in time order.
+  const odd = new Set<string>();
+  for (const place of places) {
+    const { look } = setup(place.name);
+    for (const start of [new Date(Date.UTC(2026, 11, 23)), new Date(Date.UTC(2027, 1, 20)), new Date(Date.UTC(2027, 5, 20))]) {
+      for (let minute = 0; minute < 2 * 1440; minute += 10) {
+        const now = new Date(+start + minute * MIN);
+        const { status, ahead, row, line } = look(now);
+        const id = `${place.name} ${now.toISOString().slice(0, 16)}`;
+        if (row.filter((cell) => cell.now).length !== (status.prayer ? 1 : 0)) odd.add(`${id} now`);
+        if (row.filter((cell) => cell.next).length > 1 || row.some((cell) => cell.now && cell.next)) odd.add(`${id} next`);
+        if (row.some((cell, index) => index > 0 && +cell.time < +row[index - 1].time)) odd.add(`${id} order`);
+        if (+ahead.target <= +now || +ahead.target > +line.next.time) odd.add(`${id} target`);
+        if (row.some((cell) => (cell.state === "coming") !== (+cell.time > +now))) odd.add(`${id} state`);
+        if (status.minutesLeft !== null && status.minutesLeft < 0) odd.add(`${id} left`);
+      }
+    }
+  }
+  check("today: now, next and the row agree at every moment", odd.size === 0, `${odd.size}: ${[...odd].slice(0, 5).join(", ")}`);
+
+  const ams = setup("Amsterdam");
+  const day = new Date(2026, 11, 23, 12);
+  const times = ams.calc(day);
+  const windows = getPrayerWindows(day, ams.calc);
+  const after = (time: Date, minutes: number) => new Date(+time + minutes * MIN);
+
+  // Deadlines: only the real end counts down.
+  const beforeMidnight = ams.look(after(windows.isha, -5));
+  check("isha: never counts down to midnight", !isUrgent(beforeMidnight.status, false) && beforeMidnight.status.minutesLeft! > 60 && /midnight/.test(beforeMidnight.status.text) && /Valid until Fajr/.test(beforeMidnight.status.note!));
+  const pastMidnight = ams.look(after(windows.isha, 5));
+  check("isha: past midnight says until Fajr", pastMidnight.status.late === true && /before Fajr/.test(pastMidnight.status.note!) && !isUrgent(pastMidnight.status, false));
+  const nearFajr = ams.look(after(ams.calc(shiftDay(day, 1)).fajr, -10));
+  check("isha: counts down to Fajr", isUrgent(nearFajr.status, false) && nearFajr.status.minutesLeft === 10);
+  check("asr: urgent near Maghrib, not once it is marked", isUrgent(ams.look(after(times.maghrib, -12)).status, false) && !isUrgent(ams.look(after(times.maghrib, -12)).status, true));
+  check("asr: advice before the sun yellows", /yellows/.test(ams.look(after(times.asr, 5)).status.note!));
+  check("traveller: Dhuhr isn't urgent when it may be joined with Asr", isUrgent(ams.look(after(times.asr, -10)).status, false) && !isUrgent(ams.look(after(times.asr, -10), [], { combining: true }).status, false));
+  check("traveller: Asr still is, it is the later one", isUrgent(ams.look(after(times.maghrib, -10), [], { combining: true }).status, false));
+  check("after sunrise there is no prayer to mark", [5, 60].every((minutes) => ams.look(after(times.sunrise, minutes)).status.prayer === null) && ams.look(after(times.dhuhr, -5)).status.name === "Zenith");
+
+  // The row keeps the day until Fajr, so tonight's Isha can be marked late at night.
+  const late = ams.look(after(ams.calc(shiftDay(day, 1)).fajr, -60), ["fajr", "dhuhr", "asr", "maghrib"]);
+  check("row: after midnight it is still yesterday's, with Isha open", dayKey(late.prayerDay) === "2026-12-23" && late.row[4].now && late.row[4].state === "open" && late.row.slice(0, 4).every((cell) => cell.state === "done"));
+  check("row: tonight, tomorrow's Fajr isn't shown as this morning's", !ams.look(after(times.isha, 30)).row.some((cell) => cell.next) && ams.look(after(times.isha, 30)).line.rolledOver);
+  check("row: paused prayers aren't open", ams.look(after(times.asr, 5), [], { paused: () => ["fajr", "dhuhr", "asr"] }).row.slice(0, 3).every((cell) => cell.state === "paused"));
+
+  // Ramadan: iftar and Maghrib, suhoor and Fajr are named together.
+  const fasting = new Date(2027, 1, 20, 12);
+  const r = ams.calc(fasting);
+  const noon = ams.look(after(r.dhuhr, 10));
+  check("ramadan: by day the time of iftar, without taking over", noon.ahead.kind === "prayer" && noon.ahead.name === "Asr" && noon.ahead.aside === `Iftar ${ams.clock(r.maghrib)}`);
+  const soon = ams.look(after(r.maghrib, -30));
+  check("ramadan: from Asr the sky says iftar, at Maghrib", soon.ahead.name === "Iftar" && +soon.ahead.target === +r.maghrib && soon.ahead.after === `, at Maghrib, ${ams.clock(r.maghrib)}`);
+  check("ramadan: then the duʿāʾ, for an hour", ams.look(after(r.maghrib, 5)).fast?.kind === "dua" && ams.look(after(r.maghrib, 65)).fast?.kind === "suhoor" && ams.look(after(r.maghrib, 5)).ahead.name === "Isha");
+  const evening = ams.look(after(r.isha, 20));
+  const nextFajr = ams.calc(shiftDay(fasting, 1)).fajr;
+  check("ramadan: in the evening Fajr, and when suhoor ends", evening.ahead.name === "Fajr" && evening.ahead.aside === `Suhoor ends ${ams.clock(nextFajr)}`);
+  const suhoor = ams.look(after(nextFajr, -40));
+  check("ramadan: after midnight suhoor, ending at Fajr", suhoor.ahead.name === "Suhoor" && suhoor.ahead.before === "ends in" && suhoor.ahead.after === `, at Fajr, ${ams.clock(nextFajr)}`);
+  const careful = setup("Amsterdam", { imsak: 10 });
+  const imsak = careful.look(after(nextFajr, -40));
+  check("ramadan: imsak first, and still when suhoor really ends", imsak.ahead.name === "Imsak" && +imsak.ahead.target === +nextFajr - 10 * MIN && imsak.ahead.aside === `Suhoor ends at Fajr, ${ams.clock(nextFajr)}`);
+  check("ramadan: between imsak and Fajr suhoor hasn't ended", careful.look(after(nextFajr, -5)).ahead.name === "Suhoor");
+  const everything = () => ["fajr", "dhuhr", "asr", "maghrib", "isha"] as FardKey[];
+  check("ramadan: a pause doesn't assume a fast", ams.look(after(r.maghrib, -30), [], { paused: everything }).ahead.name === "Maghrib" && ams.look(after(nextFajr, -40), [], { paused: everything }).ahead.name === "Fajr");
+  check("ramadan: a pause that begins with Maghrib keeps the day's iftar", ams.look(after(r.maghrib, -30), [], { paused: (on) => (dayKey(on) === dayKey(fasting) ? ["maghrib", "isha"] : everything()) }).ahead.name === "Iftar");
+  check("ramadan: switched off, nothing about fasting", setup("Amsterdam", { ramadan: false }).look(after(r.maghrib, -30)).ahead.name === "Maghrib");
+  check("outside ramadan nothing about fasting", ams.look(after(times.maghrib, -30)).fast === null);
+
+  check("ramadan: whoever prayed Maghrib has broken the fast", fastMoment({ now: after(r.maghrib, 5), today: fasting, calc: ams.calc, ramadan: { ...DEFAULT_SETTINGS.ramadan, enabled: true, imsakMinutes: 0 }, hijriMethod: "ummalqura", hijriAdjustment: 0, maghribPrayed: true })?.kind === "suhoor");
+
+  // Every state of a prayer is told apart, and a mark counts wherever it is.
+  const state = (done: boolean, started: boolean, paused: boolean, saidNo: boolean) => prayerState({ done, started, paused, saidNo });
+  check("states: marked, coming, paused, not prayed, nothing recorded", [state(true, true, true, false), state(false, false, true, false), state(false, true, true, true), state(false, true, false, true), state(false, true, false, false)].join() === "done,coming,paused,missed,open");
+  check("states: each has its own words", new Set([stateText("done"), stateText("done", "jamaah"), stateText("done", "late"), stateText("open"), stateText("missed"), stateText("paused"), stateText("coming")]).size === 7);
+
+  // Which reminder comes first.
+  const { orderReminders } = await import("../src/lib/orbit/reminderOrder");
+  type Item = Parameters<typeof orderReminders>[0][number];
+  const calm = { now: times.asr, busy: false, beforeFajr: false, isha: false, prayed: null };
+  const records: Item[] = [{ id: "fasted" }, { id: "open" }];
+  const news: Item = { id: "new" };
+  const until = (id: Item["id"], end: Date, begun = false): Item => ({ id, until: end, begun });
+  const ids = (list: Item[], situation: Partial<typeof calm> = {}) => orderReminders(list, { ...calm, ...situation }).order.map((item) => item.id).join();
+  const top = (list: Item[], situation: Partial<typeof calm> = {}) => orderReminders(list, { ...calm, ...situation }).first?.id ?? null;
+  const evening2 = until("evening", windows.isha);
+  const lastHour = until("last-hour", times.maghrib);
+  const kahf = until("kahf", times.maghrib);
+  check("reminders: Friday's last hour before records, adhkār and news", ids([...records, evening2, lastHour, kahf, news], { now: after(times.maghrib, -50) }) === "last-hour,kahf,fasted,open,evening,new", ids([...records, evening2, lastHour, kahf, news], { now: after(times.maghrib, -50) }));
+  check("reminders: the duʿāʾ of iftar before everything", ids([news, ...records, { id: "dua" }, evening2]).startsWith("dua"));
+  check("reminders: after Asr its adhkār, before Asr is prayed the records", top([...records, evening2], { prayed: "asr" }) === "evening" && top([...records, evening2]) === "fasted" && top([...records, evening2], { prayed: "maghrib" }) === "fasted");
+  check("reminders: what was begun is finished first", top([...records, until("evening", windows.isha, true)]) === "evening");
+  check("reminders: what ends sooner comes first", ids([evening2, kahf], { now: times.asr }) === "kahf,evening");
+  check("reminders: at night the fast to prepare for", top([evening2, until("fast", after(times.isha, 600))], { now: times.isha, isha: true }) === "fast");
+  check("reminders: nothing while a prayer runs out, but it still waits below", top([lastHour, ...records], { busy: true }) === null && ids([lastHour, ...records], { busy: true }).split(",").length === 3);
+  check("reminders: before Fajr only what belongs to the night", top([...records, news], { beforeFajr: true, isha: true }) === null && top([...records, until("fast", after(times.isha, 600))], { beforeFajr: true, isha: true }) === "fast");
+  check("reminders: news waits for everything", top([news]) === "new" && top([news, evening2]) === "evening");
+
+  // The sky gives way, the writing never does.
+  const wrong: string[] = [];
+  for (const rem of [16, 18, 20, 32]) {
+    for (let height = 180; height <= 900; height += 7) {
+      for (const words of [90, 130, 190, 240]) {
+        const s = skyLayout({ height, words, rem, wide: false });
+        const top = height - s.ground - s.up;
+        if (s.path && (top < words + 4 || s.up < 58 || s.up > 215)) wrong.push(`${height}/${words}`);
+        if (s.path && !skyLayout({ height: height + 40, words, rem, wide: false }).path) wrong.push(`${height} flips`);
+      }
+    }
+  }
+  check("sky: the path never runs through the writing", wrong.length === 0, wrong.slice(0, 5).join(", "));
+  check("sky: large text gives up the large name sooner", skyLayout({ height: 380, words: 150, rem: 16, wide: false }).roomy && !skyLayout({ height: 380, words: 150, rem: 20, wide: false }).roomy);
+
+  // White words on the sky: readable at every hour of the year, wherever the writing ends.
+  let faint = 21;
+  for (const place of places) {
+    const calc = createPrayerCalculator(place.lat, place.lng, "mwl", "shafi");
+    for (let month = 0; month < 12; month += 1) {
+      const set = calc(new Date(2026, month, 21, 12));
+      for (let minute = -720; minute < 720; minute += 15) {
+        const { colors } = skyAt(new Date(+set.dhuhr + minute * MIN), set);
+        for (const depth of [0, 0.35, READABLE_SKY]) faint = Math.min(faint, contrastRatio("#ffffff", skyColorAt(colors, depth)));
+      }
+    }
+  }
+  check("sky: white words are readable at every hour", faint >= 4.5, faint.toFixed(2));
+  check("sky: the pale part begins under the words", [200, 260, 420].every((height) => [150, 215, 290].every((words) => (words - 24) / skyLayout({ height, words, rem: 20, wide: false }).fade <= READABLE_SKY + 0.001)));
+  check("sky: a suggestion waits below when it would push the times away", !lineFits({ screen: 529, words: 216, current: 165, row: 100, rem: 20 }) && lineFits({ screen: 742, words: 220, current: 100, row: 82, rem: 16 }));
+  check("sky: next to the times a suggestion takes no height from them", lineFits({ screen: 420, words: 200, current: 100, row: 100, rem: 16, beside: true }) && !lineFits({ screen: 420, words: 200, current: 100, row: 100, rem: 16 }));
+  check("sky: a tablet's arc is higher than a phone's", skyLayout({ height: 760, words: 210, rem: 16, wide: false, tablet: true }).up > skyLayout({ height: 760, words: 210, rem: 16, wide: false }).up);
+
+  // Points: the nearest within reach, nothing elsewhere.
+  const points = [{ key: "maghrib" as const, x: 250, y: 300 }, { key: "isha" as const, x: 268, y: 310 }];
+  check("points: the nearest of two close ones", pointAt(points, 256, 302) === "maghrib" && pointAt(points, 266, 309) === "isha");
+  check("points: the open sky is no prayer", pointAt(points, 100, 100) === null);
 }
 
 // ---------- Settings search: every setting is found, the way people type it ----------
 {
-  const { searchSettings, SETTINGS_GROUPS, plainLetters } = await import("../src/lib/orbit/settingsSearch");
+  const { searchSettings, SETTINGS_GROUPS, OTHER_PLACES, plainLetters } = await import("../src/lib/orbit/settingsSearch");
   const same = (text: string) => text;
   const arabic = (text: string) => (AR as Record<string, string>)[text] ?? text;
   const find = (query: string, translate = same, android = true) => searchSettings(query, translate, android).map((match) => match.entry.name);
@@ -1299,8 +1668,64 @@ for (const [name, lat, lng, bearing, km] of [
   check("search: the name comes before a related word", find("simple")[0] === "Simple mode" && find("sound")[0] === "Sound");
   check("search: nonsense and blanks find nothing", find("xyzzy").length === 0 && find("  ").length === 0 && find("ʿ").length === 0);
   check("search: what a phone doesn't have isn't offered", !find("widget", same, false).length && find("widget").length === 1);
-  const untranslated = SETTINGS_GROUPS.flatMap((group) => [group.title, ...group.entries.map((entry) => entry.name)]).filter((name) => !(name in AR));
+  const lostWords = ["period", "menstruation", "pause", "qada", "qaḍāʾ", "privacy", "delete", "battery", "permission", "fajr too early", "isha too late", "notifications not working", "history"];
+  check("search: what people look for when something is wrong", lostWords.every((word) => find(word, same, false).length > 0), lostWords.filter((word) => !find(word, same, false).length).join(", "));
+  const page = (query: string, translate = same) => searchSettings(query, translate, true)[0]?.page;
+  check("search: a pause and qaḍāʾ lead to their own screens", page("menstruation") === "pause" && page("pause") === "pause" && page("qada") === "qada" && page("fajr too early") === "prayer" && page("حيض", arabic) === "pause" && page("قضاء", arabic) === "qada");
+  const untranslated = [...SETTINGS_GROUPS.flatMap((group) => [group.title, ...group.entries.map((entry) => entry.name)]), ...OTHER_PLACES.flatMap(({ title, entry }) => [title, entry.name])].filter((name) => !(name in AR));
   check("search: every result has Arabic", untranslated.length === 0, untranslated.join(", "));
+}
+
+// ---------- Searching duʿāʾs the way people type ----------
+{
+  const { searchDuas, DUA_WORDS } = await import("../src/lib/orbit/duaSearch");
+  const arabic = (text: string) => (AR as Record<string, string>)[text] ?? text;
+  const found = (query: string, translate = (text: string) => text) => searchDuas(query, translate).flatMap((group) => group.duas.map((dua) => dua.id));
+  const has = (query: string, id: string, translate?: (text: string) => string) => found(query, translate).includes(id);
+  const cases: Array<[string, string]> = [["wudu", "wudu"], ["wuḍūʾ", "wudu"], ["Wudhu", "wudu"], ["anger", "anger"], ["angry", "anger"], ["after prayer", "after-salam"], ["sleeping", "sleep"], ["bathroom", "toilet-in"], ["debt", "anxiety"], ["masjid", "mosque-in"], ["sick", "sick"], ["rain", "rain"], ["travel", "travel"], ["نوم", "sleep"], ["النوم", "sleep"], ["سفر", "travel"], ["غضب", "anger"], ["وضوء", "wudu"], ["رب", "repent"], ["ghufranaka", "toilet-out"]];
+  const wrong = cases.filter(([query, id]) => !has(query, id) || !has(query, id, arabic));
+  check("duʿāʾs: found without accents, in other words and in Arabic", wrong.length === 0, wrong.map(([query]) => query).join(", "));
+  check("duʿāʾs: a short search doesn't bring everything", found("anger").length === 1 && found("sleep").length < 4 && found("rain").length === 1, `${found("anger")} / ${found("sleep")} / ${found("rain")}`);
+  check("duʿāʾs: nonsense finds nothing, an empty search shows all", found("xyzzy").length === 0 && found("istikhara").length === 0 && found("  ").length === DUA_GROUPS.flatMap((group) => group.duas).length);
+  const ids = DUA_GROUPS.flatMap((group) => group.duas.map((dua) => dua.id));
+  check("duʿāʾs: every one has words to be found by", ids.every((id) => id in DUA_WORDS) && Object.keys(DUA_WORDS).every((id) => ids.includes(id)));
+}
+
+// ---------- Counting adhkār, and putting a slip right ----------
+{
+  const { countDhikr, countsOn, resetCounts } = await import("../src/lib/orbit/adhkarCount");
+  const items = [{ id: "a", repeat: 1 }, { id: "b", repeat: 3 }];
+  const at = { session: "morning" as const, items, day: "2026-12-25" };
+  type State = Pick<ReturnType<typeof countDhikr>, "store" | "log">;
+  const start: State = { store: { day: "2026-12-24", counts: { "morning:a": 1, "evening:b": 2 } }, log: { morning: ["2026-12-24"], evening: [] } };
+  const say = (state: State, ...steps: Array<[string, 1 | -1]>) => steps.reduce<State>((now, [id, by]) => countDhikr(now.store, now.log, at, id, by), state);
+  const one = say(start, ["b", 1]);
+  check("adhkār: a new day starts from nothing", one.store.day === at.day && one.store.counts["morning:b"] === 1 && one.store.counts["morning:a"] === undefined);
+  check("adhkār: a tap too many can be taken back", say(one, ["b", 1], ["b", -1]).store.counts["morning:b"] === 1);
+  check("adhkār: never below none or past the number", say(start, ["a", -1]).store.counts["morning:a"] === 0 && say(start, ["a", 1], ["a", 1]).store.counts["morning:a"] === 1);
+  const all = say(start, ["a", 1], ["b", 1], ["b", 1], ["b", 1]);
+  check("adhkār: the last one completes the session", all.log.morning.join() === "2026-12-24,2026-12-25");
+  const back = say(all, ["b", -1]);
+  check("adhkār: taking back the last one means it wasn't finished", back.log.morning.join() === "2026-12-24" && back.store.counts["morning:b"] === 2);
+  check("adhkār: and finishing it again counts once", say(back, ["b", 1]).log.morning.join() === "2026-12-24,2026-12-25");
+  const evening = countDhikr(all.store, all.log, { ...at, session: "evening" }, "b", 1);
+  const reset = resetCounts(evening.store, at);
+  check("adhkār: starting again leaves the other session alone", Object.keys(reset.counts).join() === "evening:b" && countsOn(reset, "2026-12-26")["evening:b"] === undefined);
+}
+
+// ---------- Is the Qibla for where the phone is? ----------
+{
+  const { comparePlaces, qiblaPlace } = await import("../src/lib/orbit/placeCheck");
+  const amsterdam = { latitude: 52.37, longitude: 4.9 };
+  const from = (latitude: number, longitude: number) => qiblaPlace({ latitude, longitude }, amsterdam, false);
+  const off = (latitude: number, longitude: number) => Math.round(comparePlaces({ latitude, longitude }, amsterdam).degrees);
+  check("qibla place: how far off an old place is", off(41.01, 28.98) === 26 && off(40.42, -3.7) === 22 && off(59.91, 10.75) === 13, `${off(41.01, 28.98)} ${off(40.42, -3.7)} ${off(59.91, 10.75)}`);
+  check("qibla place: at home and nearby nothing is said", from(52.37, 4.9).kind === "here" && from(52.09, 5.12).kind === "here");
+  check("qibla place: elsewhere it is, with the difference", from(41.01, 28.98).kind === "away" && from(51.5, -0.12).kind === "away");
+  // 30 km is nothing in Europe, but not next to Makkah.
+  check("qibla place: close to Makkah a short way already counts", qiblaPlace({ latitude: 21.42, longitude: 40.0 }, { latitude: 21.27, longitude: 39.83 }, false).kind === "away");
+  check("qibla place: without a location it says what it can't know", qiblaPlace(null, amsterdam, false).kind === "unsure" && qiblaPlace(null, amsterdam, true).kind === "zone");
+  check("qibla place: knowing the place counts more than the time zone", qiblaPlace(amsterdam, amsterdam, true).kind === "here");
 }
 
 // ---------- Only a rounded position leaves the phone ----------

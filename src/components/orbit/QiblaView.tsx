@@ -5,9 +5,11 @@ import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { EmptyState, Fold, LinkRow } from "@/components/orbit/primitives";
 import { QiblaDial } from "@/components/orbit/QiblaDial";
 import { QiblaGuide } from "@/components/orbit/QiblaGuide";
+import { QiblaPlaceNote } from "@/components/orbit/QiblaPlaceNote";
 import { QiblaScene } from "@/components/orbit/QiblaScene";
 import { ShadowDial } from "@/components/orbit/ShadowDial";
 import { SkyWindow } from "@/components/orbit/SkyWindow";
+import { CompassWarning } from "@/components/orbit/CompassWarning";
 import { useDeviceHeading } from "@/hooks/orbit/useDeviceHeading";
 import { useNow } from "@/hooks/orbit/useNow";
 import type { PrayedPlace } from "@/hooks/orbit/usePrayedPlaces";
@@ -23,8 +25,9 @@ import {
 import { moonPhaseAngle, moonPosition, sunPosition } from "@/lib/orbit/celestial";
 import { normalizeDegrees, shortestAngleDelta } from "@/lib/orbit/math";
 import { magneticDeclination, turnFraction } from "@/lib/orbit/qiblaGuide";
+import { qiblaPlace, type Point } from "@/lib/orbit/placeCheck";
 import type { PrayerCalculator } from "@/lib/orbit/schedule";
-import { formatDay, getDateInTimeZone } from "@/lib/orbit/time";
+import { formatDay, getDateInTimeZone, getTimeZoneOffsetMinutes } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 
 const QiblaGlobe = lazy(() =>
@@ -39,6 +42,12 @@ type QiblaViewProps = {
   longitude: number;
   timeZone: string;
   locationLabel: string;
+  /** Where the phone was last found; null when that isn't known. */
+  here: Point | null;
+  isLocating: boolean;
+  locationError: string;
+  onLocate: () => void;
+  onChoosePlace: () => void;
   hour12: boolean;
   places: PrayedPlace[];
   onRemovePlace: (place: PrayedPlace) => void;
@@ -61,6 +70,11 @@ export function QiblaView({
   longitude,
   timeZone,
   locationLabel,
+  here,
+  isLocating,
+  locationError,
+  onLocate,
+  onChoosePlace,
   hour12,
   places,
   onRemovePlace,
@@ -78,7 +92,6 @@ export function QiblaView({
     permissionState,
     isSupported,
     requestPermission,
-    source,
     accuracy,
   } = useDeviceHeading(true);
 
@@ -222,6 +235,17 @@ export function QiblaView({
         <div className="h-[14.25rem] lg:h-[21.5rem]" />
       </section>
 
+      <div className="orbit-page pt-1 empty:hidden lg:pt-4">
+        <QiblaPlaceNote
+          status={qiblaPlace(here, { latitude, longitude }, getTimeZoneOffsetMinutes(now, timeZone) + now.getTimezoneOffset() !== 0)}
+          place={locationLabel}
+          isLocating={isLocating}
+          error={locationError}
+          onLocate={onLocate}
+          onChoose={onChoosePlace}
+        />
+      </div>
+
       <div className="orbit-page grid grid-cols-1 items-start gap-8 pt-2 lg:grid-cols-[17.5rem_1fr_1fr] lg:gap-14 lg:pt-8">
         <div className="flex flex-col items-center text-center">
           <QiblaDial
@@ -243,30 +267,7 @@ export function QiblaView({
               {help}
             </p>
           ) : null}
-          {source === "ios-compass" && accuracy !== null && accuracy > 15 ? (
-            <div className="mt-3 flex items-center justify-center gap-2 text-sm text-o-danger">
-              {/* Animated figure-eight: how to calibrate the compass. */}
-              <svg viewBox="0 0 48 24" className="h-6 w-12 shrink-0" aria-hidden="true">
-                <path
-                  d="M24 12 C 16 2, 4 2, 4 12 C 4 22, 16 22, 24 12 C 32 2, 44 2, 44 12 C 44 22, 32 22, 24 12 Z"
-                  className="fill-none stroke-current opacity-30"
-                  strokeWidth="2"
-                />
-                <circle r="3" className="fill-current">
-                  <animateMotion
-                    dur="2.4s"
-                    repeatCount="indefinite"
-                    path="M24 12 C 16 2, 4 2, 4 12 C 4 22, 16 22, 24 12 C 32 2, 44 2, 44 12 C 44 22, 32 22, 24 12 Z"
-                  />
-                </circle>
-              </svg>
-              <span>
-                {t("Low accuracy (±")}
-                {Math.round(accuracy)}
-                {t("°). Move your phone in a figure-eight, away from metal.")}
-              </span>
-            </div>
-          ) : null}
+          <CompassWarning active={live} degrees={accuracy} className="mt-3 empty:hidden" />
           {needsPermission ? (
             <button
               type="button"

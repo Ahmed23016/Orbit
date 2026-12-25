@@ -6,7 +6,6 @@ import { paletteFor } from "@/lib/orbit/palettes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { t } from "@/lib/i18n";
-import { distanceKm } from "@/lib/orbit/astronomy";
 import {
   getCurrentPosition,
   getDeviceTimeZone,
@@ -16,6 +15,7 @@ import {
   reverseGeocode,
 } from "@/lib/orbit/location";
 import type { PrayerRecord } from "@/lib/orbit/alertPlan";
+import { comparePlaces, FAR_KM, type Point } from "@/lib/orbit/placeCheck";
 import { shiftDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
 import { formatClock, getDateInTimeZone } from "@/lib/orbit/time";
@@ -61,8 +61,9 @@ export function useLocator({
     [updateSettings]
   );
 
-  const locateMe = useCallback(async () => {
-    if (locatingRef.current) return;
+  /** The place found, or null. */
+  const locateMe = useCallback(async (): Promise<LocationPreset | null> => {
+    if (locatingRef.current) return null;
     locatingRef.current = true;
     setErrorMessage("");
     setStatusMessage(t("Finding your location…"));
@@ -85,14 +86,17 @@ export function useLocator({
 
       // The place name needs the network; the times are already right without it.
       const label = await reverseGeocode(position.latitude, position.longitude).catch(() => null);
-      if (label) apply({ ...location, label }, recordedAt);
+      const found = label ? { ...location, label } : location;
+      if (label) apply(found, recordedAt);
 
       setStatusMessage(t("Location updated."));
       window.setTimeout(() => setStatusMessage(""), 2400);
+      return found;
     } catch (error) {
       logError("locate", error);
       setErrorMessage(getLocationErrorMessage(error));
       setStatusMessage("");
+      return null;
     } finally {
       locatingRef.current = false;
       setIsLocating(false);
@@ -265,30 +269,21 @@ export function useAlertSync({
 
 /**
  * Notices travel: when location access is already allowed and the phone is 50 km or more from the
- * place the times are for. Checked on launch and on resume, at most every 30 minutes.
+ * place the times are for. Checked on launch and on resume, at most every 30 minutes. `here` is where
+ * the phone was found, for whoever needs more than a warning (the Qibla).
  */
-export function useMovedPrompt({
-  enabled,
-  latitude,
-  longitude,
-}: {
-  enabled: boolean;
-  latitude: number;
-  longitude: number;
-}) {
-  const [moved, setMoved] = useState<number | null>(null);
-  const dismissed = useRef(false);
+export function useMovedPrompt({ enabled, place }: { enabled: boolean; place: Point }) {
+  const [here, setHere] = useState<Point | null>(null);
+  const [dismissed, setDismissed] = useState(false);
   const lastCheck = useRef(0);
 
   useEffect(() => {
     if (!enabled) return;
     const check = async () => {
-      if (dismissed.current || Date.now() - lastCheck.current < 30 * 60000) return;
+      if (Date.now() - lastCheck.current < 30 * 60000) return;
       lastCheck.current = Date.now();
       const position = await getPositionIfAllowed();
-      if (!position) return;
-      const km = distanceKm(position.latitude, position.longitude, latitude, longitude);
-      setMoved(km >= 50 ? km : null);
+      if (position) setHere({ latitude: position.latitude, longitude: position.longitude });
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
@@ -296,13 +291,10 @@ export function useMovedPrompt({
     void check();
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [enabled, latitude, longitude]);
+  }, [enabled]);
 
-  const dismiss = useCallback(() => {
-    dismissed.current = true;
-    setMoved(null);
-  }, []);
-  const clear = useCallback(() => setMoved(null), []);
-
-  return { moved, dismiss, clear };
+  // Worked out from the place chosen now, so choosing another one is noticed at once.
+  const km = here ? comparePlaces(here, place).km : 0;
+  const dismiss = useCallback(() => setDismissed(true), []);
+  return { here, moved: !dismissed && km >= FAR_KM ? km : null, dismiss, found: setHere };
 }

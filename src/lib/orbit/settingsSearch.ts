@@ -15,6 +15,9 @@ export type SettingEntry = {
   android?: boolean;
 };
 
+/** Somewhere outside Settings that people look for in it. */
+export type OtherPlace = "pause" | "prayers" | "qada";
+
 export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries: SettingEntry[] }> = [
   {
     key: "location",
@@ -33,12 +36,12 @@ export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries:
     key: "prayer",
     title: "Prayer times",
     entries: [
-      { name: "Calculation method", words: "mwl isna egyptian makkah convention wrong times" },
+      { name: "Calculation method", words: "mwl isna egyptian makkah convention wrong times fajr isha too early late" },
       { name: "Asr", words: "hanafi shafi madhab school shadow مذهب حنفي" },
       { name: "Time format", words: "12 24 hour clock am pm ساعة" },
       { name: "High latitudes", words: "north summer twilight night" },
       { name: "Elevation", words: "height altitude mountain floor metres" },
-      { name: "Fine-tune minutes", words: "adjust correct offset minutes earlier later" },
+      { name: "Fine-tune minutes", words: "adjust correct offset minutes earlier later fajr isha too wrong" },
       { name: "Custom angles", words: "degrees fajr isha maghrib angle" },
       { name: "Hijri date", words: "islamic adjustment day moon" },
       { name: "Hijri calendar", words: "islamic umm al-qura sighting" },
@@ -48,13 +51,13 @@ export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries:
     key: "alerts",
     title: "Alerts & tracker",
     entries: [
-      { name: "Prayer alerts", words: "notifications adhan azan athan reminder إشعارات أذان" },
+      { name: "Prayer alerts", words: "notifications adhan azan athan reminder not working missing blocked allow permission battery إشعارات أذان إذن بطارية" },
       { name: "Remind me", words: "minutes before early lead", needsAlerts: true },
       { name: "A different time for some prayers", words: "minutes before each per prayer", needsAlerts: true },
       { name: "If a prayer isn't marked yet", words: "forgot missed last call reminder", needsAlerts: true },
       { name: "Sound", words: "tone volume adhan silent vibrate vibration ring نغمة اهتزاز", needsAlerts: true },
       { name: "Fajr sound", words: "tone wake vibrate vibration adhan", needsAlerts: true },
-      { name: "Allow on-time alerts", words: "late exact alarm permission", android: true },
+      { name: "Allow on-time alerts", words: "late exact alarm permission battery delay بطارية", android: true },
       { name: "Prayer tracker", words: "record tick mark streak history" },
       { name: "Quiet hours", words: "do not disturb sleep night mute still alert for fajr", needsAlerts: true },
       { name: "Countdown in notifications", words: "ongoing status bar", android: true },
@@ -99,6 +102,7 @@ export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries:
       { name: "Language", words: "arabic english العربية" },
       { name: "Today screen", words: "cards home" },
       { name: "Simple mode", words: "easy calm hide less" },
+      { name: "Suggestions", words: "adhkar kahf fasting reminders today اقتراحات" },
       { name: "Daily āyah or ḥadīth", words: "verse quran name of the day" },
       { name: "Day insights", words: "duha tahajjud sun moon" },
       { name: "Live sky wallpaper", words: "background home screen", android: true },
@@ -114,13 +118,20 @@ export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries:
     title: "Backup & about",
     entries: [
       { name: "Backup", words: "export new phone transfer" },
-      { name: "Save backup", words: "export new phone transfer" },
+      { name: "Save backup", words: "export new phone transfer privacy private data خصوصية" },
       { name: "Restore", words: "import backup new phone transfer undo put go back from before a" },
-      { name: "Send feedback", words: "contact problem bug report" },
+      { name: "Send feedback", words: "contact problem bug report privacy خصوصية" },
       { name: "About", words: "version" },
-      { name: "Reset settings", words: "default clear" },
+      { name: "Reset settings", words: "default clear delete erase remove حذف مسح" },
     ],
   },
+];
+
+/** Found by the search too, though they have their own screens. */
+export const OTHER_PLACES: Array<{ key: OtherPlace; title: string; entry: SettingEntry }> = [
+  { key: "pause", title: "Your prayers", entry: { name: "Pause", words: "period menstruation menses haid hayd nifas postpartum stop break tracker حيض دورة نفاس" } },
+  { key: "prayers", title: "Today", entry: { name: "Your prayers", words: "history record past edit statistics week log سجل" } },
+  { key: "qada", title: "Worship", entry: { name: "Qaḍāʾ", words: "kaza make up missed prayers fasts owed فوائت" } },
 ];
 
 /**
@@ -138,7 +149,7 @@ export const plainLetters = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-export type SettingMatch = { page: SettingsPage; title: string; entry: SettingEntry };
+export type SettingMatch = { page: SettingsPage | OtherPlace; title: string; entry: SettingEntry };
 
 /** Every setting in which all the words are found; those with them in their name come first. */
 export function searchSettings(query: string, translate: (text: string) => string, android: boolean): SettingMatch[] {
@@ -146,15 +157,17 @@ export function searchSettings(query: string, translate: (text: string) => strin
   if (words.length === 0) return [];
   const named: SettingMatch[] = [];
   const related: SettingMatch[] = [];
-  for (const { key, title, entries } of SETTINGS_GROUPS) {
-    for (const entry of entries) {
-      if (entry.android && !android) continue;
-      const name = plainLetters(`${entry.name} ${translate(entry.name)}`);
-      const all = `${name} ${plainLetters(`${entry.words ?? ""} ${title} ${translate(title)}`)}`;
-      const match = { page: key, title, entry };
-      if (words.every((word) => name.includes(word))) named.push(match);
-      else if (words.every((word) => all.split(" ").some((part) => part.startsWith(word)))) related.push(match);
-    }
+  const everything: SettingMatch[] = [
+    ...SETTINGS_GROUPS.flatMap(({ key, title, entries }) => entries.map((entry) => ({ page: key, title, entry }))),
+    ...OTHER_PLACES.map(({ key, title, entry }) => ({ page: key, title, entry })),
+  ];
+  for (const match of everything) {
+    const { title, entry } = match;
+    if (entry.android && !android) continue;
+    const name = plainLetters(`${entry.name} ${translate(entry.name)}`);
+    const all = `${name} ${plainLetters(`${entry.words ?? ""} ${title} ${translate(title)}`)}`;
+    if (words.every((word) => name.includes(word))) named.push(match);
+    else if (words.every((word) => all.split(" ").some((part) => part.startsWith(word)))) related.push(match);
   }
   return [...named, ...related];
 }
