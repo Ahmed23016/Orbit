@@ -1388,6 +1388,26 @@ export const AR: Record<string, string> = {
   "{prayer} in {n} min": "{prayer} بعد {n} دقيقة",
   "It's time for {prayer}": "حان وقت {prayer}",
 
+  // Reading the adhkār one at a time
+  "Read one at a time": "اقرأ ذكرًا ذكرًا",
+  "How the text looks": "شكل النص",
+  "Said": "قيل",
+  "I've said it": "قلتُه",
+  "Next one": "التالي",
+  "Previous": "السابق",
+  "Later": "لاحقًا",
+  "Show everything on one page": "اعرض الكل في صفحة واحدة",
+  "Arabic size": "حجم النص العربي",
+  "Smaller": "أصغر",
+  "Larger": "أكبر",
+  "Meaning": "المعنى",
+  "The morning adhkār are complete": "اكتملت أذكار الصباح",
+  "The evening adhkār are complete": "اكتملت أذكار المساء",
+  "Now, or later: Orbit keeps your place.": "الآن أو لاحقًا: يحفظ Orbit موضعك.",
+  "The morning and evening adhkār come one at a time, with larger Arabic and the count under your thumb.": "تأتي أذكار الصباح والمساء ذكرًا ذكرًا، بخط عربي أكبر والعدّ تحت إبهامك.",
+  "Stopped halfway? Orbit opens where you were. A tap too many can always be taken back.": "توقفت في المنتصف؟ يفتح Orbit حيث كنت. ويمكنك دائمًا التراجع عن الضغطة الزائدة.",
+  "Tap “Morning” or “Evening” at the top for the list, or to see everything on one page again.": "اضغط «الصباح» أو «المساء» في الأعلى لترى القائمة، أو لتعود إلى عرض الكل في صفحة واحدة.",
+
   // Settings → Alerts
   "Alerts": "التنبيهات",
   "Test alert": "تنبيه تجريبي",
@@ -1472,9 +1492,6 @@ export const AR: Record<string, string> = {
   "In Ramadan, {n} minutes before Fajr.": "في رمضان، قبل الفجر بـ {n} دقيقة.",
   "In Ramadan at Maghrib, with the iftar duʿāʾ.": "في رمضان عند المغرب، مع دعاء الإفطار.",
   "Suhoor, iftar, al-Kahf and fasting reminders": "تذكيرات السحور والإفطار والكهف والصيام",
-  "Settings → Alerts now says whether anything on your phone holds your alerts back, and what to do about it.": "تُظهر الإعدادات ← التنبيهات الآن ما إن كان في هاتفك ما يمنع تنبيهاتك، وما العمل.",
-  "You can try an alert there. On Android you can also choose your own sound, such as an adhān, and another for Fajr.": "يمكنك أن تجرّب تنبيهًا هناك. وعلى أندرويد يمكنك أيضًا اختيار صوتك الخاص، كالأذان، وصوت آخر للفجر.",
-  "All reminders are together on that page: fasting, al-Kahf, suhoor and iftar too.": "جُمعت كل التذكيرات في تلك الصفحة، ومنها الصيام والكهف والسحور والإفطار.",
 };
 
 /**
@@ -1482,6 +1499,7 @@ export const AR: Record<string, string> = {
  * zero (0), one (1), two (2), few (3–10), many (11–99), other (100+, fractions).
  */
 export const AR_PLURALS: Record<string, Partial<Record<Intl.LDMLPluralRule, string>>> = {
+  "{n} are left": { one: "بقي ذكر واحد", two: "بقي ذكران", few: "بقيت {n} أذكار", many: "بقي {n} ذكرًا", other: "بقي {n} ذكر" },
   "After this, {n} more things need you.": { one: "بعد هذا يبقى أمر واحد يحتاج إليك.", two: "بعد هذا يبقى أمران يحتاجان إليك.", few: "بعد هذا تبقى {n} أمور تحتاج إليك.", many: "بعد هذا يبقى {n} أمرًا يحتاج إليك.", other: "بعد هذا يبقى {n} أمر يحتاج إليك." },
   "{n} need you": { one: "أمر يحتاج إليك", two: "أمران يحتاجان إليك", few: "{n} أمور تحتاج إليك", many: "{n} أمرًا يحتاج إليك", other: "{n} أمر يحتاج إليك" },
   "{n} prayers that week aren't marked": { one: "صلاة واحدة في ذلك الأسبوع غير مسجّلة", two: "صلاتان في ذلك الأسبوع غير مسجّلتين", few: "{n} صلوات في ذلك الأسبوع غير مسجّلة", many: "{n} صلاة في ذلك الأسبوع غير مسجّلة", other: "{n} صلاة في ذلك الأسبوع غير مسجّلة" },

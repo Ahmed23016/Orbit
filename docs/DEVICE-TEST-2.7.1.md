@@ -1,9 +1,9 @@
-# Testing 2.9.0 on a real phone (written for 2.7.1; 2.9.0 contains it)
+# Testing 2.10.0 on a real phone (written for 2.7.1; 2.10.0 contains it)
 
 None of this has been tried on a phone yet. The code was tested with automatic tests, and the Android app builds, but
 a computer can't show whether a phone really rings. Write the result after each test.
 
-**Which app to install.** Test 1 needs a *signed* 2.9.0, because only that installs over 2.7.0 without removing it. The
+**Which app to install.** Test 1 needs a *signed* 2.10.0, because only that installs over 2.7.0 without removing it. The
 debug app has another signature: installing it means removing Orbit first, with its records. Save a backup before you
 start, and keep the file outside the phone.
 
@@ -19,10 +19,10 @@ write down the phone, the Android or iOS version, the time and what you saw, and
 ### 1. Updating from 2.7.0 (Must)
 
 1. With 2.7.0 on the phone, note today's marked prayers, the qaḍāʾ count and the chosen sound. Save a backup.
-2. Install the signed 2.9.0 over it, without removing 2.7.0.
+2. Install the signed 2.10.0 over it, without removing 2.7.0.
 3. Open Orbit.
 
-- **Expected:** everything you noted is still there. "New in Orbit 2.9.0" shows once. Android doesn't ask for location "all the time".
+- **Expected:** everything you noted is still there. "New in Orbit 2.10.0" shows once. Android doesn't ask for location "all the time".
 - **Failed if:** Android says the app can't be installed (wrong signature), records are missing, or onboarding starts.
 
 ### 2. An alert with the screen off (Must)
@@ -116,6 +116,16 @@ both results, they decide what the alerts page must explain.
 7. Sound → Your own sound → Choose in Android. Choose an adhān file. **Expected:** its name in Orbit, and play and stop work.
    Try an alert. **Expected:** the whole adhān, or as much as your phone plays of it. Do the same for Fajr.
 8. After an update of Orbit: the own sound is still chosen.
+
+### 11. Reading the adhkār (new in 2.10.0)
+
+1. Worship → Morning and evening. Say all of them with one thumb. **Expected:** nothing important is under the camera or the
+   phone's own bar at the bottom, and the clock and battery at the top can be read, in light and dark.
+2. Count the hundred quickly. **Expected:** every tap counts once and vibrates, and the last vibration feels different.
+   **Failed if** the screen zooms, text gets selected, or taps are lost.
+3. Stop halfway through one, close Orbit completely and open it again. **Expected:** the same dhikr and the same count.
+4. Use the phone's back gesture with the list open, then again. **Expected:** first the list closes, then you are in Worship.
+5. Stop in the morning and open it after Asr. **Expected:** the evening's adhkār, from the start.
 
 ## iPhone (needs a Mac with Xcode)
 

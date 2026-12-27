@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.9.0-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.10.0-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -77,7 +77,8 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 
 - After-prayer adhkār in order: istighfār, *Allāhumma anta s-salām*, 33 × 3, the tahlīl and Āyat
   al-Kursī.
-- Morning and evening adhkār with sources and their reward. Narrations outside al-Bukhārī and Muslim
+- Morning and evening adhkār one at a time, with the count under the thumb, or all on one page. Orbit opens where you
+  stopped. The size of the Arabic can be chosen. Each has its source and reward. Narrations outside al-Bukhārī and Muslim
   show who graded them how, also where scholars differ ([how texts are checked](docs/RELIGIOUS-CONTENT.md)). Adhkār and duʿāʾs are also written in
   Latin letters (Settings → Appearance & language → Pronunciation).
 - Everyday duʿāʾs (a selection from Ḥiṣn al-Muslim), with favourites, and the 99 Names with explanations.
@@ -118,6 +119,8 @@ be switched on at the end or later in Settings.
 | Mark a prayer as prayed | "Mark prayed" on the top card, the tracker, or "Prayed ✓" on the alert |
 | See details of a prayer | Tap it in the list (swipe the sheet down to close) |
 | After-prayer adhkār | Tap "Begin" next to "The tasbīḥ after the prayer" after marking a prayer |
+| List of the adhkār, or all on one page | Tap "Morning" or "Evening" at the top while reading |
+| Larger Arabic in the adhkār | Tap "Aa" while reading |
 | Find the Qibla | Qibla tab |
 | Refresh the times | Pull down on the Today screen |
 | Switch saved places | Hold the place name at the top of Today |

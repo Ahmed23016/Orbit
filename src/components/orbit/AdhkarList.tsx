@@ -2,12 +2,9 @@ import { useState } from "react";
 import { Check, Flame, RotateCcw, Undo2 } from "lucide-react";
 
 import { Panel, Segmented, SourceLine } from "@/components/orbit/primitives";
-import { showToast } from "@/components/orbit/Toast";
-import { todayStamp, useStoredState, vibrate, worshipStamp } from "@/hooks/orbit/useStoredState";
-import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
-import { countDhikr, countsOn, resetCounts, type AdhkarLog, type AdhkarStore } from "@/lib/orbit/adhkarCount";
+import { useAdhkar } from "@/hooks/orbit/useAdhkar";
+import type { AdhkarSession } from "@/lib/orbit/adhkar";
 import { cn } from "@/lib/utils";
-import { cancelTodaysAdhkarAlert } from "@/services/prayerNotifications";
 import { pronunciationShown, showEnglishMeanings, t, tn } from "@/lib/i18n";
 import { adhkarLatin } from "@/lib/orbit/pronunciation";
 import { dayKey, shiftDay } from "@/lib/orbit/schedule";
@@ -26,43 +23,12 @@ function streakOf(days: string[]): number {
   return streak;
 }
 
+/** All of them on one page: the choice of whoever prefers a list. */
 export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }) {
   const [session, setSession] = useState<AdhkarSession>(initialSession);
-  const [store, setStore] = useStoredState<AdhkarStore>("orbit:adhkar", { day: "", counts: {} });
-  const [log, setLog] = useStoredState<AdhkarLog>("orbit:adhkar-log", { morning: [], evening: [] });
-  const streak = streakOf(log[session] ?? []);
-  const items = adhkarFor(session);
-  const counts = countsOn(store, worshipStamp());
-  const countOf = (id: string) => counts[`${session}:${id}`] ?? 0;
+  const { items, countOf, days, started, say, takeBack, restart } = useAdhkar(session);
+  const streak = streakOf(days);
   const completed = items.filter((item) => countOf(item.id) >= item.repeat).length;
-
-  const count = (id: string, by: 1 | -1) => {
-    const today = worshipStamp();
-    const after = countDhikr(store, log, { session, items, day: today }, id, by);
-    setStore(after.store);
-    if (after.log !== log) setLog(after.log);
-    return after;
-  };
-
-  const tap = (id: string, repeat: number) => {
-    const next = countOf(id) + 1;
-    if (next > repeat) return;
-    vibrate(next >= repeat ? [20, 40, 20] : 8);
-    // After midnight the alert still to come is for the next evening.
-    if (count(id, 1).completed && worshipStamp() === todayStamp()) void cancelTodaysAdhkarAlert(session);
-  };
-
-  const takeBack = (id: string) => {
-    vibrate(8);
-    count(id, -1);
-  };
-
-  const started = Object.entries(counts).some(([key, value]) => value > 0 && key.startsWith(`${session}:`));
-  const resetSession = () => {
-    const before = store;
-    setStore(resetCounts(store, { session, day: worshipStamp() }));
-    showToast({ text: t("Counting starts again"), actionLabel: t("Undo"), onAction: () => setStore(before) });
-  };
 
   return (
     <div className="grid grid-cols-1 gap-3">
@@ -90,7 +56,7 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
         </div>
         <button
           type="button"
-          onClick={resetSession}
+          onClick={() => restart()}
           disabled={!started}
           className="-me-2 flex h-11 items-center gap-1.5 rounded-lg px-2 text-[0.9375rem] text-o-muted outline-none focus-visible:ring-2 focus-visible:ring-o-accent disabled:opacity-40"
         >
@@ -113,7 +79,7 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
           <Panel key={item.id} className="relative overflow-hidden">
             <button
               type="button"
-              onClick={() => tap(item.id, item.repeat)}
+              onClick={() => say(item.id)}
               className={cn(
                 "block w-full py-4 text-start outline-none select-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70",
                 done && "opacity-60",

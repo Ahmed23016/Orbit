@@ -143,6 +143,18 @@
   animation-name: orbitSlideNext;
 }
 
+/* Reading the adhkār covers the screen. The menu is out of reach then, and nothing around it moves: inside
+   something that is sliding, "fixed" no longer means the screen. */
+.orbit-slide-next:has([data-reader]),
+.orbit-slide-prev:has([data-reader]),
+.orbit-fade:has([data-reader]) {
+  animation: none;
+}
+
+body:has([data-reader]) [data-tab-bar] {
+  display: none;
+}
+
 /* Marking a prayer: the tick pops. */
 .orbit-pop {
   animation: orbitPop 0.32s cubic-bezier(0.3, 1.6, 0.5, 1);

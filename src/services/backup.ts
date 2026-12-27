@@ -27,6 +27,7 @@ export const BACKUP_KEYS = [
   "orbit:tasbih-volume",
   "orbit:qibla-haptics",
   "orbit:adhkar-log",
+  "orbit:reading",
 ] as const;
 
 /** Stored keys that a backup deliberately skips. A test checks every key is in one list or the other. */
