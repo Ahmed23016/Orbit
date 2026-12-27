@@ -1,9 +1,9 @@
-# Testing 2.8.1 on a real phone (written for 2.7.1; 2.8.1 contains it)
+# Testing 2.9.0 on a real phone (written for 2.7.1; 2.9.0 contains it)
 
 None of this has been tried on a phone yet. The code was tested with automatic tests, and the Android app builds, but
 a computer can't show whether a phone really rings. Write the result after each test.
 
-**Which app to install.** Test 1 needs a *signed* 2.8.1, because only that installs over 2.7.0 without removing it. The
+**Which app to install.** Test 1 needs a *signed* 2.9.0, because only that installs over 2.7.0 without removing it. The
 debug app has another signature: installing it means removing Orbit first, with its records. Save a backup before you
 start, and keep the file outside the phone.
 
@@ -19,15 +19,15 @@ write down the phone, the Android or iOS version, the time and what you saw, and
 ### 1. Updating from 2.7.0 (Must)
 
 1. With 2.7.0 on the phone, note today's marked prayers, the qaḍāʾ count and the chosen sound. Save a backup.
-2. Install the signed 2.8.1 over it, without removing 2.7.0.
+2. Install the signed 2.9.0 over it, without removing 2.7.0.
 3. Open Orbit.
 
-- **Expected:** everything you noted is still there. "New in Orbit 2.8.1" shows once. Android doesn't ask for location "all the time".
+- **Expected:** everything you noted is still there. "New in Orbit 2.9.0" shows once. Android doesn't ask for location "all the time".
 - **Failed if:** Android says the app can't be installed (wrong signature), records are missing, or onboarding starts.
 
 ### 2. An alert with the screen off (Must)
 
-1. Settings → Alerts & tracker: switch on alerts for the next prayer. Choose one of the sounds of Orbit.
+1. Settings → Alerts: switch on alerts for the next prayer. Choose one of the sounds of Orbit.
 2. Allow notifications, and "Alarms & reminders" if Orbit asks.
 3. Close Orbit, turn the screen off and leave the phone alone until the prayer time.
 
@@ -37,14 +37,14 @@ write down the phone, the Android or iOS version, the time and what you saw, and
 4. Tap "Prayed ✓" without opening Orbit, then open it. **Expected:** the prayer is marked.
 5. At the next prayer tap "Remind in 10 min". **Expected:** one alert ten minutes later.
 
-**Also:** switch Orbit's notifications off in the phone's settings and open Settings → Alerts & tracker. **Expected:** "Your alerts can't
+**Also:** switch Orbit's notifications off in the phone's settings and open Settings → Alerts. **Expected:** "Your alerts can't
 reach you", and not a date until which alerts are scheduled. Allow them again. **Expected:** the date is back.
 
 ### 3. Weeks without opening Orbit (Must)
 
 This was the most serious fault of 2.7.0: after 21 days alerts could come hours off.
 
-1. Open Orbit, then Settings → Alerts & tracker. Note "Alerts are scheduled until …". **Expected:** several weeks from
+1. Open Orbit, then Settings → Alerts → Checks. Note "Alerts are scheduled until …". **Expected:** several weeks from
    now; up to two months with few alerts on, less with everything on.
 2. Close Orbit. In the phone's settings turn off automatic date and time, and set the date 25 days ahead, five
    minutes before a prayer time of that day (look it up in Orbit's Calendar first).
@@ -84,7 +84,7 @@ This was the most serious fault of 2.7.0: after 21 days alerts could come hours 
 
 ### 7. The silence during prayer
 
-1. Settings → Alerts & tracker: turn on silence during prayer and give the permission Android asks for.
+1. Settings → Alerts: turn on silence during prayer and give the permission Android asks for.
 2. **Expected:** the phone goes silent at the time shown and *comes back to how it was* afterwards, also after a restart.
 3. **Failed if** the phone stays silent.
 
@@ -100,7 +100,22 @@ This was the most serious fault of 2.7.0: after 21 days alerts could come hours 
 
 Turn on battery saving, and on Samsung, Xiaomi, Oppo or Huawei look whether Orbit is among the "sleeping" or restricted apps. Leave
 the phone alone overnight. **Expected:** Fajr rings on time. **If it doesn't,** set Orbit's battery use to "Unrestricted" and repeat; write down
-both results, they decide what the reliability page must explain.
+both results, they decide what the alerts page must explain.
+
+### 10. The alerts page (new in 2.9.0)
+
+1. Settings → Alerts → Try an alert. Lock the phone. **Expected:** after ten seconds one alert, with your sound. Tap it: Orbit asks
+   whether it reached you.
+2. Answer "Yes, I heard it", then "Try one in an hour". Leave the phone alone. **Expected:** it comes at the time shown.
+3. Turn the volume of notifications off and try again; answer "I saw it, but no sound". **Expected:** the first row says the volume is off
+   now. Open each row. **Failed if** a button opens nothing or the wrong screen: write down which one and the phone.
+4. Do the same with "Nothing came".
+5. In Android set Orbit's battery use to "Restricted" and come back. **Expected:** "Your phone may stop the alerts". Set it back:
+   the message goes by itself.
+6. In Android switch off the sound that you use, under Orbit's notifications. **Expected:** "Some alerts are switched off in Android".
+7. Sound → Your own sound → Choose in Android. Choose an adhān file. **Expected:** its name in Orbit, and play and stop work.
+   Try an alert. **Expected:** the whole adhān, or as much as your phone plays of it. Do the same for Fajr.
+8. After an update of Orbit: the own sound is still chosen.
 
 ## iPhone (needs a Mac with Xcode)
 

@@ -1649,15 +1649,74 @@ for (const [name, lat, lng, bearing, km] of [
   check("points: the open sky is no prayer", pointAt(points, 100, 100) === null);
 }
 
+// ---------- Alerts someone can check: what stands in the way, and trying one ----------
+{
+  const health = await import("../src/lib/orbit/alertHealth");
+  const { findProblems, channelsInUse, prayerChannel, testStep, otherRemindersOn, NO_TEST } = health;
+  const { nextPrayerAlert, isOrbitAlert, alertSoundFile } = await import("../src/lib/orbit/alertPlan");
+  const base = normalizeSettings({} as never);
+  const on = { ...base.notifications, enabled: true };
+  const fine = { on: true, sound: true, name: null };
+  const channels = { orbit_prayer_chime: fine, orbit_prayer_dawn: fine, orbit_prayer_own: fine, orbit_prayer_own_fajr: fine, orbit_prayer_silent: { ...fine, sound: false } };
+  const phone = { allowed: true, exact: true, restricted: false, muted: false, dnd: false, channels, failed: false };
+  type Phone = Parameters<typeof findProblems>[0];
+  const kinds = (patch: Partial<Phone>, alerts = on, others = false) => findProblems({ ...phone, ...patch }, alerts, others).map(({ kind }) => kind).join();
+  const chime = (patch: Partial<typeof fine>) => ({ channels: { ...channels, orbit_prayer_chime: { ...fine, ...patch } } });
+
+  check("checks: nothing in the way", kinds({}) === "");
+  check("checks: blocked comes alone, for the rest can't be judged", kinds({ allowed: false, restricted: true, exact: false }) === "blocked");
+  check("checks: the most serious first", kinds({ failed: true, restricted: true, exact: false, channels: { ...channels, orbit_prayer_chime: { ...fine, on: false }, orbit_prayer_dawn: { ...fine, sound: false } } }) === "failed,off,battery,mute,late");
+  check("checks: one kind of alert off or without sound in Android", kinds(chime({ on: false })) === "off" && kinds(chime({ sound: false })) === "mute");
+  check("checks: the problem leads to the right kind of alert", JSON.stringify(findProblems({ ...phone, ...chime({ sound: false }) }, on)) === '[{"kind":"mute","channel":"orbit_prayer_chime"}]');
+  check("checks: silence chosen in Orbit is no fault", kinds({}, { ...on, sound: "silent" }) === "");
+  check("checks: a sound that isn't used is no fault", kinds(chime({ on: false }), { ...on, sound: "own" }) === "" && kinds(chime({ on: false }), { ...on, dhuhr: false, asr: false, maghrib: false, isha: false }) === "");
+  check("checks: a phone on silent for now is no headline", kinds({ muted: true, dnd: true }) === "");
+  check("checks: what a phone doesn't tell isn't called a fault", kinds({ exact: null, restricted: null, muted: null, dnd: null, channels: {} }) === "");
+  check("checks: with everything off nothing is asked", kinds({ allowed: false }, { ...on, enabled: false }) === "");
+  check("checks: another reminder also has to come through", kinds({ allowed: false }, { ...on, enabled: false }, true) === "blocked" && kinds({ restricted: true, ...chime({ on: false }) }, { ...on, enabled: false }, true) === "battery");
+
+  check("own sound: Fajr has its own, the others share one", prayerChannel("own") === "orbit_prayer_own" && prayerChannel("own", true) === "orbit_prayer_own_fajr" && prayerChannel("dawn", true) === "orbit_prayer_dawn");
+  check("own sound: both are watched", channelsInUse({ ...on, sound: "own", fajrSound: "own" }).map(({ id }) => id).join() === "orbit_prayer_own,orbit_prayer_own_fajr" && channelsInUse({ ...on, sound: "dawn", fajrSound: "dawn" }).length === 1);
+  check("own sound: a backup restored on an iPhone still rings", alertSoundFile({ kind: "prayer", sound: "own" }, "ios") === "default" && alertSoundFile({ kind: "prayer", sound: "own" }, "android") === undefined);
+  check("own sound: kept in settings and backups", normalizeSettings({ notifications: { ...on, sound: "own", fajrSound: "own" } } as never).notifications.fajrSound === "own");
+
+  const at = Date.UTC(2026, 11, 27, 20);
+  const test = { at, later: false, answer: null };
+  const minute = 60000;
+  check("trying: coming, then asked, also hours later", testStep(NO_TEST, at) === "idle" && testStep(test, at - 5000) === "coming" && testStep(test, at) === "ask" && testStep(test, at + 9 * 60 * minute) === "ask");
+  check("trying: after an hour, with the phone left alone", testStep({ ...test, later: true }, at - 59 * minute) === "waiting" && testStep({ ...test, later: true }, at + minute) === "ask");
+  check("trying: an answer counts for a day", testStep({ ...test, answer: "nothing" }, at + 60 * minute) === "nothing" && testStep({ ...test, answer: "yes" }, at + 25 * 60 * minute) === "idle");
+  check("trying: a clock set back doesn't keep someone waiting", testStep(test, at - 5 * 60 * minute) === "idle");
+  const source = readFileSync("src/services/alertCheck.ts", "utf8");
+  const testId = Number(/TEST_ID = (\d+)/.exec(source)?.[1]);
+  check("trying: planning the alerts again leaves the test alone", testId > 0 && !isOrbitAlert(testId));
+
+  const calc = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const today = new Date(2026, 11, 27, 12);
+  const times = calc(today);
+  type Input = Parameters<typeof nextPrayerAlert>[0];
+  const next = (now: Date, patch: Partial<Input> = {}) =>
+    nextPrayerAlert({ calc, today, now, settings: on, timeZone: "Europe/Amsterdam", hour12: false, locationLabel: "Amsterdam", ...patch } as Input);
+  const before = (key: "asr" | "isha", minutes: number) => new Date(times[key].getTime() - minutes * minute);
+  check("next alert: the coming prayer", next(before("asr", 30))?.extra?.prayer === "asr" && next(before("asr", 30))?.at.getTime() === times.asr.getTime());
+  check("next alert: with time before, and past it the one after", next(before("asr", 30), { settings: { ...on, minutesBefore: 15 } })?.at.getTime() === before("asr", 15).getTime() && next(before("asr", 10), { settings: { ...on, minutesBefore: 15 } })?.extra?.prayer === "maghrib");
+  check("next alert: a prayer that is off is passed over", next(before("asr", 30), { settings: { ...on, asr: false } })?.extra?.prayer === "maghrib");
+  check("next alert: after Isha it is tomorrow's Fajr", next(new Date(times.isha.getTime() + minute))?.extra?.prayer === "fajr");
+  check("next alert: none when every prayer is off", next(before("asr", 30), { settings: { ...on, fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false } }) === null);
+
+  const ramadan = { ...base.ramadan, suhoorReminder: true, iftarAlert: true };
+  check("other reminders: Ramadan's count only while it is on", otherRemindersOn({ ...base, ramadan: { ...ramadan, enabled: false } }) === 0 && otherRemindersOn({ ...base, fastingReminders: true, ramadan: { ...ramadan, enabled: true } }) === 3);
+}
+
 // ---------- Settings search: every setting is found, the way people type it ----------
 {
   const { searchSettings, SETTINGS_GROUPS, OTHER_PLACES, plainLetters } = await import("../src/lib/orbit/settingsSearch");
   const same = (text: string) => text;
   const arabic = (text: string) => (AR as Record<string, string>)[text] ?? text;
   const find = (query: string, translate = same, android = true) => searchSettings(query, translate, android).map((match) => match.entry.name);
-  const labels = ["SettingsView", "ExtraSettings", "LocationSettings"].flatMap((file) => {
+  const labels = ["SettingsView", "AlertsPage", "ExtraSettings", "LocationSettings"].flatMap((file) => {
     const source = readFileSync(`src/components/orbit/${file}.tsx`, "utf8");
-    return [...source.matchAll(/(?:<Row\s+label=\{|<Disclosure\s+title=\{|<SectionLabel>\{)t\("([^"]+)"\)/g)].map((match) => match[1]);
+    return [...source.matchAll(/(?:<Row\s+label=\{|<Disclosure\s+title=\{|<SectionLabel>\{|\{\.\.\.fold\("\w+"\)\}\s+title=\{)t\("([^"]+)"\)|\{row\("([^"]+)"/g)].map((match) => match[1] ?? match[2]);
   });
   // Shown only when something is damaged; a notice on Today leads there.
   const lost = [...new Set(labels)].filter((label) => label !== "Damaged records" && find(plainLetters(label)).length === 0);
@@ -1670,6 +1729,9 @@ for (const [name, lat, lng, bearing, km] of [
   check("search: what a phone doesn't have isn't offered", !find("widget", same, false).length && find("widget").length === 1);
   const lostWords = ["period", "menstruation", "pause", "qada", "qaḍāʾ", "privacy", "delete", "battery", "permission", "fajr too early", "isha too late", "notifications not working", "history"];
   check("search: what people look for when something is wrong", lostWords.every((word) => find(word, same, false).length > 0), lostWords.filter((word) => !find(word, same, false).length).join(", "));
+  const fold = (query: string) => searchSettings(query, same, true)[0]?.entry.fold;
+  check("search: alert settings open their own row", fold("suhoor") === "other" && fold("kahf") === "other" && fold("adhan sound") === "sound" && fold("quiet hours") === "quiet" && fold("exact alarm") === "checks", [fold("suhoor"), fold("kahf"), fold("adhan sound"), fold("quiet hours"), fold("exact alarm")].join());
+  check("search: the tracker is with the look of Today", searchSettings("prayer tracker", same, true)[0]?.page === "appearance");
   const page = (query: string, translate = same) => searchSettings(query, translate, true)[0]?.page;
   check("search: a pause and qaḍāʾ lead to their own screens", page("menstruation") === "pause" && page("pause") === "pause" && page("qada") === "qada" && page("fajr too early") === "prayer" && page("حيض", arabic) === "pause" && page("قضاء", arabic) === "qada");
   const untranslated = [...SETTINGS_GROUPS.flatMap((group) => [group.title, ...group.entries.map((entry) => entry.name)]), ...OTHER_PLACES.flatMap(({ title, entry }) => [title, entry.name])].filter((name) => !(name in AR));

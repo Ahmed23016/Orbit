@@ -1,5 +1,6 @@
 package com.orbit.prayertimes;
 
+import android.app.ActivityManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -19,6 +20,9 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.media.AudioManager;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.provider.Settings;
 import android.view.View;
@@ -157,6 +161,7 @@ public class OrbitNativePlugin extends Plugin {
     protected void handleOnPause() {
         super.handleOnPause();
         if (magneticWanted) followMagneticField(false);
+        stopSound();
     }
 
     @Override
@@ -302,9 +307,19 @@ public class OrbitNativePlugin extends Plugin {
         Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             Uri.fromParts("package", context.getPackageName(), null));
         Intent intent = details;
-        if ("notifications".equals(call.getString("screen")) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+        switch (call.getString("screen", "app")) {
+            case "notifications":
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+                }
+                break;
+            case "sound": intent = new Intent(Settings.ACTION_SOUND_SETTINGS); break;
+            // Android has this page but no public name for it; without it Orbit's own page opens.
+            case "dnd": intent = new Intent("android.settings.ZEN_MODE_SETTINGS"); break;
+            // The makers keep their list of sleeping apps on the phone's battery page.
+            case "battery": intent = new Intent(Intent.ACTION_POWER_USAGE_SUMMARY); break;
+            default: break;
         }
         try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -317,6 +332,109 @@ public class OrbitNativePlugin extends Plugin {
                 call.reject("Settings unavailable", second);
             }
         }
+    }
+
+    /**
+     * What stands in the way of the alerts, as far as Android tells: its battery limit for Orbit, whether
+     * notifications can be heard right now, and each kind of alert as it is set in Android. The lists of
+     * sleeping apps that some makers keep can't be read.
+     */
+    @PluginMethod
+    public void getAlertReport(PluginCall call) {
+        Context context = getContext();
+        JSObject result = new JSObject();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            ActivityManager activity = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (activity != null) result.put("restricted", activity.isBackgroundRestricted());
+        }
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        result.put("muted", audio != null && (audio.getRingerMode() != AudioManager.RINGER_MODE_NORMAL
+            || audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION) == 0));
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        int filter = manager == null ? NotificationManager.INTERRUPTION_FILTER_UNKNOWN : manager.getCurrentInterruptionFilter();
+        result.put("dnd", filter > NotificationManager.INTERRUPTION_FILTER_ALL);
+        JSObject channels = new JSObject();
+        if (manager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            for (NotificationChannel channel : manager.getNotificationChannels()) {
+                JSObject one = new JSObject();
+                Uri sound = channel.getSound();
+                int importance = channel.getImportance();
+                one.put("on", importance != NotificationManager.IMPORTANCE_NONE);
+                one.put("sound", sound != null && importance >= NotificationManager.IMPORTANCE_DEFAULT);
+                one.put("name", soundName(context, sound));
+                channels.put(channel.getId(), one);
+            }
+        }
+        result.put("channels", channels);
+        call.resolve(result);
+    }
+
+    /** The name of a sound someone chose; null for none and for the phone's own. */
+    private static Object soundName(Context context, Uri sound) {
+        if (sound == null || Settings.System.DEFAULT_NOTIFICATION_URI.equals(sound)
+            || context.getPackageName().equals(sound.getHost())) return JSObject.NULL;
+        try {
+            Ringtone ringtone = RingtoneManager.getRingtone(context, sound);
+            String title = ringtone == null ? null : ringtone.getTitle(context);
+            return title == null ? JSObject.NULL : title;
+        } catch (Exception error) {
+            return JSObject.NULL;
+        }
+    }
+
+    /** Android's page of one kind of alert, where its sound is chosen. */
+    @PluginMethod
+    public void openChannelSettings(PluginCall call) {
+        String channel = call.getString("channel");
+        if (channel == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            call.reject("No channels");
+            return;
+        }
+        try {
+            getContext().startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName())
+                .putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Settings unavailable", error);
+        }
+    }
+
+    private Ringtone playing;
+
+    /** Plays the sound of one kind of alert as loud as it will ring, or stops it. */
+    @PluginMethod
+    public void toggleChannelSound(PluginCall call) {
+        boolean wasPlaying = playing != null && playing.isPlaying();
+        stopSound();
+        String id = call.getString("channel");
+        if (!wasPlaying && id != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager manager =
+                (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+            NotificationChannel channel = manager == null ? null : manager.getNotificationChannel(id);
+            Ringtone ringtone = channel == null || channel.getSound() == null
+                ? null : RingtoneManager.getRingtone(getContext(), channel.getSound());
+            if (ringtone == null) {
+                call.reject("No sound");
+                return;
+            }
+            if (channel.getAudioAttributes() != null) ringtone.setAudioAttributes(channel.getAudioAttributes());
+            playing = ringtone;
+            ringtone.play();
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopChannelSound(PluginCall call) {
+        stopSound();
+        call.resolve();
+    }
+
+    private void stopSound() {
+        if (playing != null) playing.stop();
+        playing = null;
     }
 
     @PluginMethod

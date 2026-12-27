@@ -360,7 +360,7 @@ export default function App() {
     []
   );
 
-  const syncAlerts = useAlertSync({
+  const { syncAlerts, nextAlert } = useAlertSync({
     isReady: isReady && tracker.isLoaded,
     calc,
     coords,
@@ -518,6 +518,13 @@ export default function App() {
         setPracticeSection("adhkar");
         setAdhkarSession(extra.session ?? null);
         setTab("practice");
+        return;
+      }
+      // The test alert leads back to its question.
+      if (extra?.open === "alerts") {
+        setSettingsPage("alerts");
+        setTabVisit((n) => n + 1);
+        setTab("settings");
         return;
       }
       if (!extra?.prayer || !extra.day) return;
@@ -970,6 +977,7 @@ export default function App() {
             initialPage={settingsPage}
             onFindMosque={() => openTool("mosques")}
             onAlertsAllowed={syncAlerts}
+            nextAlert={nextAlert}
             onLeaveFor={(place) => {
               if (place === "qada") {
                 setPracticeSection("qada");

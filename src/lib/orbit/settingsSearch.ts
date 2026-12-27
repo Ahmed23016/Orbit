@@ -13,7 +13,12 @@ export type SettingEntry = {
   needsAlerts?: boolean;
   /** Only in the Android app. */
   android?: boolean;
+  /** The row on the alerts page it is in, which then stands open. */
+  fold?: AlertFold;
 };
+
+/** The rows of the alerts page. */
+export type AlertFold = "checks" | "when" | "sound" | "jamaah" | "unmarked" | "other" | "quiet" | "silence";
 
 /** Somewhere outside Settings that people look for in it. */
 export type OtherPlace = "pause" | "prayers" | "qada";
@@ -49,20 +54,27 @@ export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries:
   },
   {
     key: "alerts",
-    title: "Alerts & tracker",
+    title: "Alerts",
     entries: [
       { name: "Prayer alerts", words: "notifications adhan azan athan reminder not working missing blocked allow permission battery إشعارات أذان إذن بطارية" },
-      { name: "Remind me", words: "minutes before early lead", needsAlerts: true },
-      { name: "A different time for some prayers", words: "minutes before each per prayer", needsAlerts: true },
-      { name: "If a prayer isn't marked yet", words: "forgot missed last call reminder", needsAlerts: true },
-      { name: "Sound", words: "tone volume adhan silent vibrate vibration ring نغمة اهتزاز", needsAlerts: true },
-      { name: "Fajr sound", words: "tone wake vibrate vibration adhan", needsAlerts: true },
-      { name: "Allow on-time alerts", words: "late exact alarm permission battery delay بطارية", android: true },
-      { name: "Prayer tracker", words: "record tick mark streak history" },
-      { name: "Quiet hours", words: "do not disturb sleep night mute still alert for fajr", needsAlerts: true },
+      { name: "Remind me", words: "minutes before early lead", needsAlerts: true, fold: "when" },
+      { name: "A different time for some prayers", words: "minutes before each per prayer", needsAlerts: true, fold: "when" },
+      { name: "If a prayer isn't marked yet", words: "forgot missed last call reminder", needsAlerts: true, fold: "unmarked" },
+      { name: "Sound", words: "tone volume adhan azan own custom mp3 silent vibrate vibration ring نغمة اهتزاز", needsAlerts: true, fold: "sound" },
+      { name: "Fajr sound", words: "tone wake vibrate vibration adhan", needsAlerts: true, fold: "sound" },
+      { name: "Try an alert", words: "test check ring works doesn't ring no sound silent missing تجربة اختبار", needsAlerts: true },
+      { name: "Checks", words: "late exact alarm on time permission battery delay blocked sleeping apps بطارية", fold: "checks", needsAlerts: true },
+      { name: "Before the jamāʿah", words: "iqamah mosque leave congregation minutes", fold: "jamaah", needsAlerts: true },
+      { name: "Quiet hours", words: "do not disturb sleep night mute still alert for fajr", needsAlerts: true, fold: "quiet" },
       { name: "Countdown in notifications", words: "ongoing status bar", android: true },
-      { name: "Adhkār reminders", words: "zikr dhikr morning evening athkar" },
-      { name: "Silence during prayer", words: "mute quiet ringer do not disturb mosque focus" },
+      { name: "Other reminders", words: "notification fast suhoor iftar friday", fold: "other" },
+      { name: "Adhkār reminders", words: "zikr dhikr morning evening athkar", fold: "other" },
+      { name: "Suhoor reminder", words: "sahur sehri wake fasting", fold: "other" },
+      { name: "Iftar alert", words: "iftaar break fast fasting", fold: "other" },
+      { name: "al-Kahf reminder", words: "surah friday jummah jumma سورة", fold: "other" },
+      { name: "Fasting reminders", words: "sunnah fasts monday thursday white days ashura arafah صيام", fold: "other" },
+      { name: "Rasd al-Qibla", words: "sun shadow qiblah remind me each day", fold: "other" },
+      { name: "Silence during prayer", words: "mute quiet ringer do not disturb mosque focus", android: true, fold: "silence" },
     ],
   },
   {
@@ -71,13 +83,8 @@ export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries:
     entries: [
       { name: "Ramadan mode", words: "fasting ramadhan صيام" },
       { name: "Imsak", words: "suhoor sahur stop eating" },
-      { name: "Suhoor reminder", words: "sahur sehri wake fasting" },
-      { name: "Iftar alert", words: "iftaar break fast fasting" },
       { name: "Friday card", words: "jumuah jummah jumma" },
       { name: "I pray Jumuʿah", words: "friday jummah jumma dhuhr" },
-      { name: "al-Kahf reminder", words: "surah friday jummah jumma سورة" },
-      { name: "Fasting reminders", words: "sunnah fasts monday thursday white days ashura arafah صيام" },
-      { name: "Rasd al-Qibla", words: "sun shadow qiblah remind me each day" },
     ],
   },
   {
@@ -101,6 +108,7 @@ export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries:
       { name: "Text size", words: "font bigger larger letters خط" },
       { name: "Language", words: "arabic english العربية" },
       { name: "Today screen", words: "cards home" },
+      { name: "Prayer tracker", words: "record tick mark streak history" },
       { name: "Simple mode", words: "easy calm hide less" },
       { name: "Suggestions", words: "adhkar kahf fasting reminders today اقتراحات" },
       { name: "Daily āyah or ḥadīth", words: "verse quran name of the day" },

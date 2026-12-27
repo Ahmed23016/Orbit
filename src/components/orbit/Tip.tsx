@@ -35,11 +35,9 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Today shows what is coming in the sky, and what is now below it, with the day's five prayers in one row.",
-  "Tap a prayer in the row to mark it. The whole timetable, with sunrise, is under All times.",
-  "Alerts are set much further ahead, and times follow more countries' own calculation.",
-  "Qibla says for which place it is, and when you seem to be somewhere else.",
-  "Your records are no longer copied to Google. Save a backup now and then, in Settings.",
+  "Settings → Alerts now says whether anything on your phone holds your alerts back, and what to do about it.",
+  "You can try an alert there. On Android you can also choose your own sound, such as an adhān, and another for Fajr.",
+  "All reminders are together on that page: fasting, al-Kahf, suhoor and iftar too.",
 ];
 
 export function WhatsNewLines() {

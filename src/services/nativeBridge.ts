@@ -18,8 +18,11 @@ import { logError } from "@/services/errorLog";
 import { formatDay, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 
-/** Orbit's page in the phone's settings, or its notifications there. */
-export type SettingsScreen = "app" | "notifications";
+/**
+ * Orbit's page in the phone's settings (its battery use is on it too), its notifications there, or the
+ * phone's own pages for sound, Do Not Disturb and battery.
+ */
+export type SettingsScreen = "app" | "notifications" | "sound" | "dnd" | "battery";
 
 /** The home-screen widgets, by their provider class. */
 export type WidgetName = "PrayerWidgetProvider" | "SkyWidgetProvider" | "RingWidgetProvider" | "HijriWidgetProvider";

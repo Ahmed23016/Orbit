@@ -4,13 +4,8 @@ import { Download, Upload } from "lucide-react";
 import { Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
 import { JAMAAH_LABELS } from "@/lib/orbit/jamaah";
 import { elevationMinutes, type AppSettings, type JamaahKey, type SettingsPatch } from "@/lib/orbit/settings";
-import { canOpenAppSettings, getSilentAccess, openSilentAccessSettings, pinWidget, supportsNativeExtras, type WidgetName } from "@/services/nativeBridge";
-import {
-  ALERT_STATUS_EVENT,
-  getAlertStatus,
-  type AlertStatus,
-  requestNotificationPermission,
-} from "@/services/prayerNotifications";
+import { getSilentAccess, openSilentAccessSettings, pinWidget, supportsNativeExtras, type WidgetName } from "@/services/nativeBridge";
+import { requestNotificationPermission } from "@/services/prayerNotifications";
 import { buildFeedbackReport, clearErrors, getErrors, logError } from "@/services/errorLog";
 import { exportBackup, KEPT_KEY, LAST_BACKUP_KEY, putBackCopy, shareTextFile } from "@/services/backup";
 import { NO_BACKUP, type BackupMemo, type KeptCopy } from "@/lib/orbit/backupRules";
@@ -23,8 +18,6 @@ import { recordName } from "@/lib/orbit/recordNames";
 import { PRAYER_KEYS, PRAYER_LABELS, dayKey, isSameDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import { removeDamaged, useStorageProblems } from "@/services/safeStorage";
 import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
-import { useAlertsBlocked } from "@/hooks/orbit/useAlertsBlocked";
-import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
 import { t, tn } from "@/lib/i18n";
 import {
   parseTimetable,
@@ -219,7 +212,8 @@ export function MosqueSettings({
   );
 }
 
-export function QuietSettings({
+/** Android: the phone goes silent at the prayer and comes back afterwards. */
+export function SilenceSettings({
   settings,
   onUpdate,
 }: {
@@ -228,7 +222,6 @@ export function QuietSettings({
 }) {
   const native = supportsNativeExtras();
   const [silentHint, setSilentHint] = useState("");
-  const [adhkarHint, setAdhkarHint] = useState("");
   const autoSilent = settings.autoSilent;
 
   // Coming back from the system's "Do Not Disturb access" screen: finish turning it on.
@@ -258,35 +251,9 @@ export function QuietSettings({
     await openSilentAccessSettings();
   };
 
-  const toggleAdhkar = async (enabled: boolean) => {
-    setAdhkarHint("");
-    if (!enabled) {
-      onUpdate({ adhkarReminders: { enabled: false } });
-      return;
-    }
-    const permission = await requestNotificationPermission();
-    if (permission === "granted") {
-      onUpdate({ adhkarReminders: { enabled: true } });
-    } else {
-      setAdhkarHint("Allow notifications for Orbit to get reminders.");
-    }
-  };
-
   return (
     <div>
-      <SectionLabel>{t("Focus")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
-        <Row
-          label={t("Adhkār reminders")}
-          hint={adhkarHint ? <Refused text={adhkarHint} /> : t("20 minutes after Fajr and after Asr.")}
-        >
-          <Switch
-            label={t("Adhkār reminders")}
-            checked={settings.adhkarReminders.enabled}
-            onChange={(enabled) => void toggleAdhkar(enabled)}
-          />
-        </Row>
-
         <Row
           label={t("Silence during prayer")}
           hint={
@@ -342,27 +309,6 @@ export function QuietSettings({
  * Android 12+ may hold alerts back by several minutes unless Orbit is allowed to set exact
  * alarms ("Alarms & reminders"). Shown only when something time-critical is on and it's off.
  */
-export function ExactAlarmNotice({ needed }: { needed: boolean }) {
-  const { mayBeLate, allow } = useExactAlarm(needed);
-  if (!mayBeLate) return null;
-
-  return (
-    <button
-      type="button"
-      onClick={allow}
-      className="flex w-full items-center gap-3 px-4 py-3.5 text-start transition active:bg-o-surface-2"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block text-base">{t("Allow on-time alerts")}</span>
-        <span className="block text-[0.8125rem] text-o-muted">
-          {t("Android may delay alerts by a few minutes. Turn on “Alarms & reminders” for Orbit.")}
-        </span>
-      </span>
-      <span className="shrink-0 text-sm font-medium text-o-accent">{t("Allow")}</span>
-    </button>
-  );
-}
-
 export function RamadanSettingsPanel({
   settings,
   onUpdate,
@@ -371,16 +317,6 @@ export function RamadanSettingsPanel({
   onUpdate: (patch: SettingsPatch) => void;
 }) {
   const ramadan = settings.ramadan;
-  const [hint, setHint] = useState("");
-
-  const toggleAlert = async (field: "suhoorReminder" | "iftarAlert", enabled: boolean) => {
-    setHint("");
-    if (enabled && (await requestNotificationPermission()) !== "granted") {
-      setHint("Allow notifications for Orbit to get suhoor and iftar alerts.");
-      return;
-    }
-    onUpdate({ ramadan: { [field]: enabled } });
-  };
 
   return (
     <div>
@@ -408,34 +344,6 @@ export function RamadanSettingsPanel({
                 ]}
               />
             </div>
-            <Row label={t("Suhoor reminder")} hint={hint ? <Refused text={hint} /> : t("{n} minutes before Fajr.", { n: ramadan.suhoorMinutes })}>
-              <Switch
-                label={t("Suhoor reminder")}
-                checked={ramadan.suhoorReminder}
-                onChange={(enabled) => void toggleAlert("suhoorReminder", enabled)}
-              />
-            </Row>
-            {ramadan.suhoorReminder ? (
-              <div className="px-4 py-3">
-                <Segmented
-                  value={String(ramadan.suhoorMinutes)}
-                  onChange={(value) => onUpdate({ ramadan: { suhoorMinutes: Number(value) } })}
-                  options={[
-                    { value: "30", label: t("30 min") },
-                    { value: "45", label: t("45 min") },
-                    { value: "60", label: "1 h" },
-                    { value: "90", label: "1½ h" },
-                  ]}
-                />
-              </div>
-            ) : null}
-            <Row label={t("Iftar alert")} hint={t("At Maghrib, with the iftar duʿāʾ.")}>
-              <Switch
-                label={t("Iftar alert")}
-                checked={ramadan.iftarAlert}
-                onChange={(enabled) => void toggleAlert("iftarAlert", enabled)}
-              />
-            </Row>
           </>
         ) : null}
       </Panel>
@@ -728,16 +636,6 @@ export function JumuahSettingsPanel({
   onUpdate: (patch: SettingsPatch) => void;
 }) {
   const jumuah = settings.jumuah;
-  const [hint, setHint] = useState("");
-
-  const toggleKahf = async (enabled: boolean) => {
-    setHint("");
-    if (enabled && (await requestNotificationPermission()) !== "granted") {
-      setHint("Allow notifications for Orbit to get the Friday reminder.");
-      return;
-    }
-    onUpdate({ jumuah: { kahfReminder: enabled } });
-  };
 
   return (
     <div>
@@ -751,9 +649,6 @@ export function JumuahSettingsPanel({
         </Row>
         <Row label={t("I pray Jumuʿah")} hint={t("When off, the midday prayer on Friday is called Dhuhr. While travelling it always is.")}>
           <Switch label={t("I pray Jumuʿah")} checked={jumuah.attends} onChange={(attends) => onUpdate({ jumuah: { attends } })} />
-        </Row>
-        <Row label={t("al-Kahf reminder")} hint={hint ? <Refused text={hint} /> : t("A notification on Friday morning, two hours after sunrise.")}>
-          <Switch label={t("al-Kahf reminder")} checked={jumuah.kahfReminder} onChange={(enabled) => void toggleKahf(enabled)} />
         </Row>
       </Panel>
     </div>
@@ -1109,71 +1004,6 @@ export function TodayScreenSettings({
 /** A website can't wake itself up. */
 export const WEB_ALERTS = "In a browser, alerts only come while Orbit is open. The Android app also alerts you when it is closed.";
 
-/**
- * Whether alerts will come: how far ahead they are scheduled, from the last sync, or that the device
- * doesn't let them through. `reminders`: something other than the prayer alerts is on.
- */
-export function AlertCoverage({ enabled, reminders = false, onAllowed }: { enabled: boolean; reminders?: boolean; onAllowed?: () => void }) {
-  const [status, setStatus] = useState<AlertStatus | null>(null);
-  const { blocked, clear } = useAlertsBlocked(enabled || reminders);
-  const [refused, setRefused] = useState(false);
-  useEffect(() => {
-    const read = () => void getAlertStatus().then(setStatus);
-    read();
-    window.addEventListener(ALERT_STATUS_EVENT, read);
-    return () => window.removeEventListener(ALERT_STATUS_EVENT, read);
-  }, [enabled]);
-  if (blocked) {
-    const allow = async () => {
-      if ((await requestNotificationPermission()) !== "granted") return setRefused(true);
-      clear();
-      onAllowed?.();
-    };
-    return (
-      <div role="note" className="rounded-2xl border border-o-line bg-o-accent-soft p-4">
-        <p className="text-[0.9375rem] font-semibold">{t("Your alerts can't reach you")}</p>
-        <p className="mt-0.5 text-sm leading-relaxed text-o-muted">
-          {t("They are on in Orbit, but this device doesn't allow its notifications.")}
-        </p>
-        <div className="mt-3 grid">
-          {refused ? (
-            canOpenAppSettings() ? (
-              <OpenSettingsButton screen="notifications" />
-            ) : (
-              <p role="alert" className="text-sm leading-relaxed text-o-danger">
-                {t("Permission was denied. Allow notifications for Orbit in your settings.")}
-              </p>
-            )
-          ) : (
-            <button
-              type="button"
-              onClick={() => void allow()}
-              className="orbit-touch h-10 justify-self-start rounded-[0.625rem] bg-o-accent px-3.5 text-sm font-medium text-o-on-accent outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95"
-            >
-              {t("Allow")}
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-  if (!enabled) return null;
-  if (!Capacitor.isNativePlatform()) {
-    return <p className="text-[0.9375rem] leading-relaxed text-o-muted">{t(WEB_ALERTS)}</p>;
-  }
-  if (!status) return null;
-  const until = status.until ? formatDay(new Date(status.until), { weekday: "short", day: "numeric", month: "long" }) : null;
-  return (
-    <p className={cn("text-[0.9375rem] leading-relaxed", status.ok ? "text-o-muted" : "text-o-danger")}>
-      {status.ok
-        ? until
-          ? t("Alerts are scheduled until {date}. Opening Orbit extends this.", { date: until })
-          : t("No alerts are due in the coming days.")
-        : t("The last alert update failed. Open Settings → Backup & about → Send feedback if this keeps happening.")}
-    </p>
-  );
-}
-
 export function QuietHoursSettings({
   settings,
   onUpdate,
@@ -1186,7 +1016,6 @@ export function QuietHoursSettings({
     "orbit-touch-field bg-o-surface-2 px-2 text-sm tabular-nums text-o-text outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
   return (
     <div>
-      <SectionLabel>{t("Quiet hours")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
         <Row label={t("Quiet hours")} hint={t("No alerts during these hours, for sleep, exams or meetings. Reminders that can wait come before or after; only suhoor still wakes you.")}>
           <Switch label={t("Quiet hours")} checked={quiet.enabled} onChange={(enabled) => onUpdate({ quietHours: { enabled } })} />
@@ -1298,65 +1127,46 @@ export function LiveCountdownSettings({
   );
 }
 
-/** The daily moment when the sun points to the Qibla, as an alert. */
-export function QiblaSunSettings({
-  settings,
-  onUpdate,
-}: {
-  settings: AppSettings;
-  onUpdate: (patch: SettingsPatch) => void;
-}) {
-  const [hint, setHint] = useState("");
-  const toggle = async (enabled: boolean) => {
-    setHint("");
-    if (enabled && (await requestNotificationPermission()) !== "granted") {
-      setHint("Allow notifications for Orbit to get this reminder.");
-      return;
-    }
-    onUpdate({ qiblaSunReminder: enabled });
+/** Every reminder besides the prayer alerts, together in one place. */
+export function OtherReminders({ settings, onUpdate }: { settings: AppSettings; onUpdate: (patch: SettingsPatch) => void }) {
+  /** The one that was refused, to say so there. */
+  const [refused, setRefused] = useState("");
+  const { ramadan } = settings;
+  const toggle = async (name: string, enabled: boolean, patch: SettingsPatch) => {
+    setRefused("");
+    if (enabled && (await requestNotificationPermission()) !== "granted") return setRefused(name);
+    onUpdate(patch);
   };
-  return (
-    <div>
-      <SectionLabel>{t("Rasd al-Qibla")}</SectionLabel>
-      <Panel>
-        <Row
-          label={t("Remind me each day")}
-          hint={hint ? <Refused text={hint} /> : t("A few minutes before the sun points to the Qibla.")}
-        >
-          <Switch label={t("Remind me each day")} checked={settings.qiblaSunReminder} onChange={(on) => void toggle(on)} />
-        </Row>
-      </Panel>
-    </div>
+  const row = (name: string, hint: string, checked: boolean, patch: (enabled: boolean) => SettingsPatch) => (
+    <Row label={t(name)} hint={refused === name ? <Refused text="Allow notifications for Orbit to get this reminder." /> : hint} className="px-0">
+      <Switch label={t(name)} checked={checked} onChange={(enabled) => void toggle(name, enabled, patch(enabled))} />
+    </Row>
   );
-}
-
-export function FastingRemindersSettings({
-  settings,
-  onUpdate,
-}: {
-  settings: AppSettings;
-  onUpdate: (patch: SettingsPatch) => void;
-}) {
-  const [hint, setHint] = useState("");
-  const toggle = async (enabled: boolean) => {
-    setHint("");
-    if (enabled && (await requestNotificationPermission()) !== "granted") {
-      setHint("Allow notifications for Orbit to get fasting reminders.");
-      return;
-    }
-    onUpdate({ fastingReminders: enabled });
-  };
   return (
-    <div>
-      <SectionLabel>{t("Sunnah fasts")}</SectionLabel>
-      <Panel>
-        <Row
-          label={t("Fasting reminders")}
-          hint={hint ? <Refused text={hint} /> : t("The evening before Mondays and Thursdays, the white days, ʿĀshūrāʾ and Arafah.")}
-        >
-          <Switch label={t("Fasting reminders")} checked={settings.fastingReminders} onChange={(on) => void toggle(on)} />
-        </Row>
-      </Panel>
-    </div>
+    <>
+      {row("Adhkār reminders", t("20 minutes after Fajr and after Asr."), settings.adhkarReminders.enabled, (enabled) => ({ adhkarReminders: { enabled } }))}
+      {row("Fasting reminders", t("The evening before Mondays and Thursdays, the white days, ʿĀshūrāʾ and Arafah."), settings.fastingReminders, (enabled) => ({ fastingReminders: enabled }))}
+      {row("al-Kahf reminder", t("A notification on Friday morning, two hours after sunrise."), settings.jumuah.kahfReminder, (enabled) => ({ jumuah: { kahfReminder: enabled } }))}
+      {ramadan.enabled ? (
+        <>
+          {row("Suhoor reminder", t("In Ramadan, {n} minutes before Fajr.", { n: ramadan.suhoorMinutes }), ramadan.suhoorReminder, (enabled) => ({ ramadan: { suhoorReminder: enabled } }))}
+          {ramadan.suhoorReminder ? (
+            <Segmented
+              value={String(ramadan.suhoorMinutes)}
+              onChange={(value) => onUpdate({ ramadan: { suhoorMinutes: Number(value) } })}
+              options={[
+                { value: "30", label: t("30 min") },
+                { value: "45", label: t("45 min") },
+                { value: "60", label: "1 h" },
+                { value: "90", label: "1½ h" },
+              ]}
+              className="mb-2"
+            />
+          ) : null}
+          {row("Iftar alert", t("In Ramadan at Maghrib, with the iftar duʿāʾ."), ramadan.iftarAlert, (enabled) => ({ ramadan: { iftarAlert: enabled } }))}
+        </>
+      ) : null}
+      {row("Rasd al-Qibla", t("A few minutes before the sun points to the Qibla."), settings.qiblaSunReminder, (enabled) => ({ qiblaSunReminder: enabled }))}
+    </>
   );
 }

@@ -78,8 +78,9 @@ export function Fold({
       <h3>
         <button type="button" onClick={onToggle} aria-expanded={open} className={LINE_ROW}>
           <span className="text-base font-medium">{title}</span>
-          <span className="flex min-w-0 items-center gap-2 text-[0.9375rem] text-o-muted">
-            <span className="truncate tabular-nums">{value}</span>
+          {/* Wraps rather than being cut: with the largest text even "Off" didn't fit beside a long title. */}
+          <span className="flex items-center gap-2 py-1.5 text-end text-[0.9375rem] text-o-muted">
+            <span className="tabular-nums">{value}</span>
             <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} />
           </span>
         </button>
