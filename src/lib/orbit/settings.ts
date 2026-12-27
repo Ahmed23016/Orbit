@@ -26,7 +26,8 @@ export type PrayerAdjustmentSettings = {
   useMaghribAngle: boolean;
 };
 
-export type AlertSound = "default" | "chime" | "bowl" | "bells" | "dawn" | "silent";
+/** "own" is a sound chosen in Android's settings; elsewhere it is the phone's default. */
+export type AlertSound = "default" | "chime" | "bowl" | "bells" | "dawn" | "silent" | "own";
 
 export type NotificationSettings = {
   enabled: boolean;

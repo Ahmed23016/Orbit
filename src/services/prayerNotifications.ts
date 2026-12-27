@@ -18,6 +18,7 @@ import {
   type AlertPlanInput,
   type PlannedAlert,
 } from "@/lib/orbit/alertPlan";
+import { prayerChannel } from "@/lib/orbit/alertHealth";
 import { dayKey, shiftDay, type FardKey } from "@/lib/orbit/schedule";
 import type { AlertSound } from "@/lib/orbit/settings";
 import { t } from "@/lib/i18n";
@@ -73,10 +74,9 @@ export const ALERT_SOUNDS: Record<AlertSound, { label: string; file: string | nu
   dawn: { label: "Dawn", file: SOUND_FILES.dawn },
   default: { label: "Phone default", file: SOUND_FILES.default },
   silent: { label: "Silent", file: SOUND_FILES.silent },
+  /** Android only: chosen in its settings, for Fajr apart. */
+  own: { label: "Your own sound", file: SOUND_FILES.own },
 };
-
-/** Android 8+ ties a sound to a channel, so each sound gets its own (named) channel. */
-const channelId = (sound: AlertSound) => `orbit_prayer_${sound}`;
 
 export type AlertStatus = { at: number; ok: boolean; count: number; until: number | null };
 const ALERT_STATUS_KEY = "orbit:alert-status";
@@ -140,7 +140,7 @@ export async function snoozePrayerAlert(title: string, body: string, slot: Praye
           title,
           body,
           schedule: { at, allowWhileIdle: true },
-          channelId: channelId(sound),
+          channelId: prayerChannel(sound, slot.prayer === "fajr"),
           sound: alertSoundFile({ kind: "prayer", sound }, Capacitor.getPlatform()),
           actionTypeId: PRAYER_ACTION_TYPE,
           extra: slot,
@@ -186,11 +186,11 @@ export function cancelPrayerAlerts(day: string, prayers: FardKey[]) {
 }
 
 /** Android's list of sounds and importance per kind of alert; a name follows the app's language. */
-async function ensureChannels() {
+export async function ensureChannels() {
   if (Capacitor.getPlatform() !== "android") return;
   for (const [key, sound] of Object.entries(ALERT_SOUNDS) as Array<[AlertSound, (typeof ALERT_SOUNDS)[AlertSound]]>) {
     await LocalNotifications.createChannel({
-      id: channelId(key),
+      id: prayerChannel(key),
       name: `${t("Prayer alerts")} · ${t(sound.label)}`,
       description: t("Reminders at prayer times"),
       // Silent still shows the alert, just without sound.
@@ -200,6 +200,14 @@ async function ensureChannels() {
       visibility: 1,
     }).catch(() => {});
   }
+  await LocalNotifications.createChannel({
+    id: prayerChannel("own", true),
+    name: `${t("Fajr sound")} · ${t(ALERT_SOUNDS.own.label)}`,
+    description: t("Reminders at prayer times"),
+    importance: 4,
+    vibration: true,
+    visibility: 1,
+  }).catch(() => {});
   await LocalNotifications.createChannel({
     id: ADHKAR_CHANNEL,
     name: t("Adhkār and other reminders"),
@@ -314,7 +322,7 @@ function toNotification(alert: PlannedAlert, exactAllowed: boolean): Alert {
     title: alert.title,
     body: alert.body,
     schedule: { at: alert.at, allowWhileIdle: true },
-    channelId: prayer ? channelId(alert.sound!) : alert.kind === "suhoor" || alert.kind === "iftar" ? RAMADAN_CHANNEL : ADHKAR_CHANNEL,
+    channelId: prayer ? prayerChannel(alert.sound!, alert.kind === "prayer" && alert.extra?.prayer === "fajr") : alert.kind === "suhoor" || alert.kind === "iftar" ? RAMADAN_CHANNEL : ADHKAR_CHANNEL,
     sound: alertSoundFile(alert, Capacitor.getPlatform()),
     actionTypeId: alert.actions ? PRAYER_ACTION_TYPE : undefined,
     extra: alert.extra,

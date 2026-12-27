@@ -1,8 +1,8 @@
 # Backlog, roadmap and decisions
 
 What could still be done for Orbit, why, and in what order. **Only what the owner agreed to is built.** The evidence is in
-[REVIEW-2.8.md](REVIEW-2.8.md) and [AUDIT-2.7.md](AUDIT-2.7.md). Last updated: 25 December 2026, with 2.8.1 (which contains 2.7.1
-and 2.8.0) built but not published.
+[REVIEW-2.8.md](REVIEW-2.8.md) and [AUDIT-2.7.md](AUDIT-2.7.md). Last updated: 27 December 2026. 2.8.1 is published; 2.9.0
+(alerts you can check) is built but not published.
 
 **How to use it.** Add nothing without evidence. When something is done, remove it here and mention it in the commit.
 
@@ -12,10 +12,9 @@ and 2.8.0) built but not published.
 
 ## The order in short
 
-1. **Test on your phone, then publish 2.8.1.**
-2. **2.9: alerts you can check.**
-3. **2.10: adhkār that read well.**
-4. After that only what a reviewer, a Mac or real users make possible.
+1. **Test on your phone, then publish 2.9.0.**
+2. **2.10: adhkār that read well.**
+3. After that only what a reviewer, a Mac or real users make possible.
 
 ## Essential
 
@@ -25,14 +24,7 @@ Orbit isn't trustworthy enough without these.
 
 | ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
 |---|---|---|---|---|---|---|---|---|---|
-| R1 | Test alerts, update and backup on a phone ([plan](DEVICE-TEST-2.7.1.md)) | Highest | Daily | Highest | S, by you | – | Your phone | – | Tests 1 to 5 pass |
-
-### 2.9: alerts you can check
-
-| ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
-|---|---|---|---|---|---|---|---|---|---|
-| R2 | One page that answers "can I rely on this?": the next alert, a test alert, what the phone blocks, battery saving. Also the way to choose your own sound, such as an adhān, through Android | High | Rare, but daily effect | Highest | M | Low | R1, decision 1, phone | Low: Android changes | Every cause the phone can tell has one button; the rest is said honestly |
-| U5 | All alert settings on that one page | Medium | Rare | Medium | M | Low | R2 | None | Search and old links lead there |
+| R1 | Test alerts, update and backup on a phone ([plan](DEVICE-TEST-2.7.1.md)) | Highest | Daily | Highest | S, by you | – | Your phone | – | Tests 1 to 5 and 10 pass |
 
 ### 2.10: adhkār that read well
 
@@ -77,7 +69,7 @@ Not planned. Each needs something Orbit doesn't have, or proof that people want 
 | N3 | al-Kahf and al-Mulk to read | A mistake in the Qurʾān is unacceptable. Needs E1 and a letter-by-letter check |
 | N4, R3 | iPhone: test it, then widgets | Needs a Mac and an iPhone |
 | N6 | More languages | Needs a translator for each, for good |
-| X1 | A Fajr alarm that rings until stopped | Extra permission, wakes others, high upkeep. First see whether R2 and an own sound are enough |
+| X1 | A Fajr alarm that rings until stopped | Extra permission, wakes others, high upkeep. First see whether the alerts page and an own sound are enough |
 | X3 | Times straight from your own mosque | Depends on others and on their terms |
 | X4 | Putting two devices' records together | Easy to get wrong; nobody asked |
 

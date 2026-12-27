@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import type { FardKey } from "../src/lib/orbit/schedule";
 import type { HorizonKey } from "../src/lib/orbit/horizon";
 
-(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.8.1";
+(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.9.0";
 
 const { ensureLanguage, setLanguage } = await import("../src/lib/i18n");
 const { DEFAULT_SETTINGS } = await import("../src/lib/orbit/settings");
@@ -15,6 +15,7 @@ const { locationPresets, calculationMethods, getMethodDetails } = await import("
 const { paletteFor } = await import("../src/lib/orbit/palettes");
 const { HORIZONS } = await import("../src/lib/orbit/horizon");
 const { TodayView } = await import("../src/components/orbit/TodayView");
+const { AlertsPage } = await import("../src/components/orbit/AlertsPage");
 const { PrayersView } = await import("../src/components/orbit/PrayersView");
 const { QiblaView } = await import("../src/components/orbit/QiblaView");
 const { MonthView } = await import("../src/components/orbit/MonthView");
@@ -93,6 +94,7 @@ const settingsProps = (style: HorizonKey = "mountains", dark = false) => ({
   onLocateMe: noop,
   onLeaveFor: noop,
   onAlertsAllowed: noop,
+  nextAlert: () => null,
   isLocating: false,
   locationStatusMessage: "",
   locationErrorMessage: "",
@@ -236,6 +238,19 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ["Calendar", h(MonthView, monthProps()), /Islamic midnight/],
   ["Worship", h(PracticeView, worshipProps("tasbih")), /of 3</],
   ["Settings", h(SettingsView, settingsProps()), /Search settings/],
+  ["Alerts, off", h(AlertsPage, { settings, location: place, onUpdate: noop, onAllowed: noop, nextAlert: () => null }), /Prayer alerts are off/],
+  [
+    "Alerts, on",
+    h(AlertsPage, {
+      settings: { ...settings, notifications: { ...settings.notifications, enabled: true } },
+      location: place,
+      onUpdate: noop,
+      onAllowed: noop,
+      nextAlert: () => null,
+      initialFold: "sound" as const,
+    }),
+    /Fajr sound/,
+  ],
   ...HORIZONS.flatMap(({ key }) =>
     [false, true].flatMap((dark): Array<[string, ReactElement]> => [
       [`Calendar, ${key}${dark ? " dark" : ""}`, h(MonthView, monthProps(key, dark))],

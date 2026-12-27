@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronRight, Play, Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 
+import { AlertsPage } from "@/components/orbit/AlertsPage";
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { HorizonPicker } from "@/components/orbit/HorizonPicker";
 import { PalettePicker } from "@/components/orbit/PalettePicker";
@@ -10,50 +11,31 @@ import { HORIZONS, horizonFor } from "@/lib/orbit/horizon";
 import { paletteFor } from "@/lib/orbit/palettes";
 import { LocationSettings } from "@/components/orbit/LocationSettings";
 import {
-  AlertCoverage,
   BackupSettings,
   ElevationSettings,
-  FastingRemindersSettings,
-  ExactAlarmNotice,
   FeedbackSettings,
-  QiblaSunSettings,
   JumuahSettingsPanel,
-  LiveCountdownSettings,
   MosqueSettings,
   ElsewhereCard,
   WidgetSettings,
-  QuietHoursSettings,
-  QuietSettings,
   RamadanSettingsPanel,
   TimetableSettings,
   TodayScreenSettings,
   TravelSettingsPanel,
 } from "@/components/orbit/ExtraSettings";
-import { Disclosure, NativeSelect, Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
+import { Disclosure, LinkRow, NativeSelect, Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
 import { calculationMethods, getMethodDefaults } from "@/lib/orbit/constants";
 import { resolveHighLatitudeRule } from "@/lib/orbit/prayer";
-import { FARD_KEYS, PRAYER_LABELS, type PrayerCalculator } from "@/lib/orbit/schedule";
-import { ALERT_SOUNDS, requestNotificationPermission } from "@/services/prayerNotifications";
-import type { AlertSound, AppSettings, SettingsPatch } from "@/lib/orbit/settings";
+import type { PlannedAlert } from "@/lib/orbit/alertPlan";
+import { PRAYER_LABELS, type PrayerCalculator } from "@/lib/orbit/schedule";
+import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
 import type { HijriMethodKey, LocationPreset, MethodKey, PresetKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
-import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { t } from "@/lib/i18n";
 import { supportsNativeExtras } from "@/services/nativeBridge";
-import { Capacitor } from "@capacitor/core";
-import { searchSettings, SETTINGS_GROUPS, type OtherPlace, type SettingsPage } from "@/lib/orbit/settingsSearch";
+import { searchSettings, SETTINGS_GROUPS, type AlertFold, type OtherPlace, type SettingsPage } from "@/lib/orbit/settingsSearch";
 import { isElsewhere, isTuned, settingsHere } from "@/lib/orbit/localTuning";
 import { useBackHandler } from "@/services/native";
-
-let previewAudio: HTMLAudioElement | null = null;
-
-/** Plays a sound preview, stopping any that is already playing. */
-function playPreview(file: string | null) {
-  if (!file) return;
-  previewAudio?.pause();
-  previewAudio = new Audio(`/sounds/${file}`);
-  void previewAudio.play().catch(() => {});
-}
 
 type SettingsViewProps = {
   /** Something about the chosen place that needs an answer (another calculation method). */
@@ -73,6 +55,8 @@ type SettingsViewProps = {
   onLeaveFor: (place: OtherPlace) => void;
   /** Notifications were just allowed, so the alerts have to be planned. */
   onAlertsAllowed: () => void;
+  /** The prayer alert that comes first. */
+  nextAlert: () => PlannedAlert | null;
   /** The times calculated for a place, without corrections. */
   calcFor: (place: LocationPreset) => PrayerCalculator;
   onPresetChange: (key: PresetKey) => void;
@@ -152,7 +136,7 @@ function SettingsNav({
 }: {
   /** The open page, marked in the list on a wide screen. */
   page: SettingsPage | null;
-  onOpen: (page: SettingsPage) => void;
+  onOpen: (page: SettingsPage, fold?: AlertFold | null) => void;
   onLeaveFor: (place: OtherPlace) => void;
   settings: AppSettings;
   location: LocationPreset;
@@ -187,9 +171,9 @@ function SettingsNav({
                   type="button"
                   onClick={() => {
                     setQuery("");
-                    if (found !== "pause" && found !== "prayers" && found !== "qada") onOpen(found);
+                    if (found !== "pause" && found !== "prayers" && found !== "qada") onOpen(found, entry.fold);
                     // Without the tracker there is nothing to see there, but it can be switched on.
-                    else if (found !== "qada" && !settings.showTracker) onOpen("alerts");
+                    else if (found !== "qada" && !settings.showTracker) onOpen("appearance");
                     else onLeaveFor(found);
                   }}
                   className={cn(NAV_ROW, "min-h-14 py-2.5")}
@@ -225,8 +209,6 @@ function SettingsNav({
   );
 }
 
-const DENIED = "Permission was denied. Allow notifications for Orbit in your settings.";
-
 export function SettingsView({
   locationNotice,
   look,
@@ -246,6 +228,7 @@ export function SettingsView({
   onFindMosque,
   onLeaveFor,
   onAlertsAllowed,
+  nextAlert,
   calcFor,
 }: SettingsViewProps) {
   const [confirmReset, setConfirmReset] = useState(false);
@@ -253,41 +236,14 @@ export function SettingsView({
   const [picked, setPageState] = useState<SettingsPage | null>(initialPage);
   // A wide screen always shows a page beside the list; a phone starts with the list.
   const page = picked ?? (wide ? "location" : null);
-  const setPage = (next: SettingsPage | null) => {
+  /** The row on the alerts page that was looked for. */
+  const [alertFold, setAlertFold] = useState<AlertFold | null>(null);
+  const setPage = (next: SettingsPage | null, fold: AlertFold | null = null) => {
+    setAlertFold(fold);
     setPageState(next);
     window.scrollTo({ top: 0 });
   };
   useBackHandler(picked && !wide ? () => setPage(null) : null);
-  const [notificationError, setNotificationError] = useState("");
-  const notifications = settings.notifications;
-  const jamaah = settingsHere(settings, location).jamaah;
-  const otherReminders =
-    settings.adhkarReminders.enabled ||
-    settings.fastingReminders ||
-    settings.qiblaSunReminder ||
-    settings.jumuah.kahfReminder ||
-    settings.zakatHawl !== null;
-  const ramadanReminders = settings.ramadan.enabled && (settings.ramadan.suhoorReminder || settings.ramadan.iftarAlert);
-  // Quiet hours count for every reminder, so they are offered as soon as one is on.
-  const hasReminders = notifications.enabled || otherReminders || settings.quietHours.enabled;
-
-  const toggleNotifications = async (enabled: boolean) => {
-    setNotificationError("");
-
-    if (!enabled) {
-      onUpdate({ notifications: { enabled: false } });
-      return;
-    }
-
-    const permission = await requestNotificationPermission();
-    if (permission === "granted") {
-      onUpdate({ notifications: { enabled: true } });
-    } else if (permission === "unsupported") {
-      setNotificationError("Notifications aren't supported here.");
-    } else {
-      setNotificationError(DENIED);
-    }
-  };
   const adjustments = settings.prayerAdjustments;
   const methodDefaults = useMemo(() => getMethodDefaults(settings.prayerMethod), [settings.prayerMethod]);
 
@@ -638,201 +594,7 @@ export function SettingsView({
             ) : null}
 
             {page === "alerts" ? (
-              <>
-                <AlertCoverage enabled={notifications.enabled} reminders={otherReminders || ramadanReminders} onAllowed={onAlertsAllowed} />
-                <div>
-                  <SectionLabel>{t("Reminders & tracker")}</SectionLabel>
-                  <Panel className="divide-y divide-o-line">
-                    <Row
-                      label={t("Prayer alerts")}
-                      hint={
-                        notificationError ? (
-                          <>
-                            <span className="block text-o-danger">{t(notificationError)}</span>
-                            {notificationError === DENIED ? (
-                              <OpenSettingsButton screen="notifications" className="mt-2" />
-                            ) : null}
-                          </>
-                        ) : (
-                          Capacitor.isNativePlatform()
-                            ? t("Scheduled weeks ahead, even when the app is closed.")
-                            : t("At each prayer, while Orbit is open.")
-                        )
-                      }
-                    >
-                      <Switch
-                        label={t("Prayer alerts")}
-                        checked={notifications.enabled}
-                        onChange={(enabled) => void toggleNotifications(enabled)}
-                      />
-                    </Row>
-
-                    {notifications.enabled ? (
-                      <div className="grid gap-4 px-4 py-4">
-                        <div className="grid grid-cols-5 gap-1.5">
-                          {FARD_KEYS.map((key) => (
-                            <button
-                              key={key}
-                              type="button"
-                              aria-pressed={notifications[key]}
-                              onClick={() => onUpdate({ notifications: { [key]: !notifications[key] } })}
-                              className={cn(
-                                "orbit-touch h-9 rounded-xl text-[0.8125rem] font-medium transition",
-                                notifications[key]
-                                  ? "bg-o-accent-soft text-o-accent ring-1 ring-o-accent/40 ring-inset"
-                                  : "bg-o-surface-2 text-o-faint line-through",
-                              )}
-                            >
-                              {t(PRAYER_LABELS[key])}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="grid gap-2">
-                          <span className="text-[0.875rem] text-o-muted">{t("Remind me")}</span>
-                          <Segmented
-                            value={String(notifications.minutesBefore)}
-                            onChange={(value) => onUpdate({ notifications: { minutesBefore: Number(value) } })}
-                            options={[
-                              { value: "0", label: t("At adhan") },
-                              { value: "10", label: t("10 min") },
-                              { value: "15", label: t("15 min") },
-                              { value: "30", label: t("30 min") },
-                            ]}
-                          />
-                        </div>
-                        <Disclosure title={t("A different time for some prayers")}>
-                          <div className="grid gap-2 pt-1">
-                            {FARD_KEYS.filter((key) => notifications[key]).map((key) => (
-                              <div key={key} className="flex items-center justify-between gap-3">
-                                <span className="text-sm">{t(PRAYER_LABELS[key])}</span>
-                                <NativeSelect
-                                  label={t(PRAYER_LABELS[key])}
-                                  className="w-40 max-w-none"
-                                  value={
-                                    notifications.perPrayer[key] === null
-                                      ? "same"
-                                      : String(notifications.perPrayer[key])
-                                  }
-                                  onChange={(value) =>
-                                    onUpdate({
-                                      notifications: {
-                                        perPrayer: {
-                                          ...notifications.perPrayer,
-                                          [key]: value === "same" ? null : Number(value),
-                                        },
-                                      },
-                                    })
-                                  }
-                                  options={[
-                                    { value: "same", label: t("Same as above") },
-                                    { value: "0", label: t("At adhan") },
-                                    ...[5, 10, 15, 20, 30, 45, 60].map((minutes) => ({
-                                      value: String(minutes),
-                                      label: t("{n} min before", { n: minutes }),
-                                    })),
-                                  ]}
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        </Disclosure>
-                        {jamaah.enabled ? (
-                          <div className="grid gap-2">
-                            <span className="text-xs text-o-faint">
-                              {t("Before the jamāʿah at {mosque}", {
-                                mosque: jamaah.mosqueName || t("your mosque"),
-                              })}
-                            </span>
-                            <Segmented
-                              value={String(notifications.jamaahMinutes)}
-                              onChange={(value) => onUpdate({ notifications: { jamaahMinutes: Number(value) } })}
-                              options={[
-                                { value: "0", label: t("Off") },
-                                { value: "10", label: t("10 min") },
-                                { value: "15", label: t("15 min") },
-                                { value: "20", label: t("20 min") },
-                                { value: "30", label: t("30 min") },
-                              ]}
-                            />
-                            <span className="text-[0.8125rem] leading-relaxed text-o-muted">
-                              {t("An extra alert so you can leave in time for the congregation.")}
-                            </span>
-                          </div>
-                        ) : null}
-                        {settings.showTracker ? (
-                          <div className="grid gap-2">
-                            <span className="text-[0.875rem] text-o-muted">{t("If a prayer isn't marked yet")}</span>
-                            <Segmented
-                              value={String(notifications.lastCall)}
-                              onChange={(value) => onUpdate({ notifications: { lastCall: Number(value) } })}
-                              options={[
-                                { value: "0", label: t("Off") },
-                                { value: "15", label: t("15 min") },
-                                { value: "30", label: t("30 min") },
-                                { value: "45", label: t("45 min") },
-                              ]}
-                            />
-                            <span className="text-[0.8125rem] leading-relaxed text-o-muted">
-                              {t("One reminder this long before its time ends. For Isha, before the middle of the night.")}
-                            </span>
-                          </div>
-                        ) : null}
-                        {(
-                          [
-                            ["sound", "Sound"],
-                            ["fajrSound", "Fajr sound"],
-                          ] as const
-                        ).map(([field, label]) => (
-                          <div key={field} className="flex items-center justify-between gap-3">
-                            <span className="text-sm">{t(label)}</span>
-                            <div className="flex items-center gap-2">
-                              <NativeSelect
-                                label={t(label)}
-                                className="w-36 max-w-none"
-                                value={notifications[field]}
-                                onChange={(value) => onUpdate({ notifications: { [field]: value } })}
-                                options={(Object.keys(ALERT_SOUNDS) as AlertSound[]).map((key) => ({
-                                  value: key,
-                                  label: t(ALERT_SOUNDS[key].label),
-                                }))}
-                              />
-                              <button
-                                type="button"
-                                aria-label={t("Play {sound}", { sound: t(ALERT_SOUNDS[notifications[field]].label) })}
-                                disabled={!ALERT_SOUNDS[notifications[field]].file}
-                                onClick={() => playPreview(ALERT_SOUNDS[notifications[field]].file)}
-                                className="orbit-touch grid h-9 w-9 shrink-0 place-items-center rounded-full bg-o-accent-soft text-o-accent transition active:scale-90 disabled:opacity-30"
-                              >
-                                <Play className="h-4 w-4" fill="currentColor" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    <ExactAlarmNotice
-                      needed={
-                        notifications.enabled ||
-                        settings.autoSilent.enabled ||
-                        (settings.ramadan.enabled && (settings.ramadan.suhoorReminder || settings.ramadan.iftarAlert))
-                      }
-                    />
-
-                    <Row label={t("Prayer tracker")} hint={t("Tick off prayers and see your week.")}>
-                      <Switch
-                        label={t("Prayer tracker")}
-                        checked={settings.showTracker}
-                        onChange={(showTracker) => onUpdate({ showTracker })}
-                      />
-                    </Row>
-                  </Panel>
-                </div>
-
-                {hasReminders ? <QuietHoursSettings settings={settings} onUpdate={onUpdate} /> : null}
-                <LiveCountdownSettings settings={settings} onUpdate={onUpdate} />
-                <QuietSettings settings={settings} onUpdate={onUpdate} />
-              </>
+              <AlertsPage key={alertFold} settings={settings} location={location} onUpdate={onUpdate} onAllowed={onAlertsAllowed} nextAlert={nextAlert} initialFold={alertFold} />
             ) : null}
 
             {page === "seasons" ? (
@@ -841,9 +603,7 @@ export function SettingsView({
 
                 <JumuahSettingsPanel settings={settings} onUpdate={onUpdate} />
 
-                <FastingRemindersSettings settings={settings} onUpdate={onUpdate} />
-
-                <QiblaSunSettings settings={settings} onUpdate={onUpdate} />
+                <LinkRow title={t("Suhoor, iftar, al-Kahf and fasting reminders")} onClick={() => setPage("alerts", "other")} />
               </>
             ) : null}
 

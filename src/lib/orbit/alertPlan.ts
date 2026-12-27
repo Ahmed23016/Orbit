@@ -367,7 +367,14 @@ export const SOUND_FILES: Record<AlertSound, string | null> = {
   dawn: "orbit_dawn.wav",
   default: null,
   silent: null,
+  own: null,
 };
+
+/** The prayer alert that comes first; null when none does in the coming days. */
+export function nextPrayerAlert(input: AlertPlanInput): PlannedAlert | null {
+  const prayers = planAlerts(input, -1, 3).filter((alert) => alert.kind === "prayer");
+  return prayers.sort((a, b) => a.at.getTime() - b.at.getTime())[0] ?? null;
+}
 
 /**
  * The sound to hand to the phone. On Android the channel decides. On iOS an alert without a sound is

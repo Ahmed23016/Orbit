@@ -14,7 +14,7 @@ import {
   resolveTimeZone,
   reverseGeocode,
 } from "@/lib/orbit/location";
-import type { PrayerRecord } from "@/lib/orbit/alertPlan";
+import { nextPrayerAlert, type AlertPlanInput, type PrayerRecord } from "@/lib/orbit/alertPlan";
 import { comparePlaces, FAR_KM, type Point } from "@/lib/orbit/placeCheck";
 import { shiftDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
@@ -181,9 +181,10 @@ export function useAlertSync({
     latestRecord.current = record;
   });
 
-  const syncAlerts = useCallback(
+  /** Everything the alerts are planned from; also asked by the alerts page, for the next one. */
+  const planInput = useCallback(
     () =>
-      void syncPrayerNotifications({
+      ({
         calc,
         today: getDateInTimeZone(new Date(), timeZone),
         settings: notifications,
@@ -213,11 +214,13 @@ export function useAlertSync({
                   : undefined,
               })
             : undefined,
-      }),
+      }) satisfies Omit<AlertPlanInput, "now">,
     // `language` and `jumuah.attends` change the alert texts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [calc, timeZone, label, hour12, notifications, jamaah, adhkarReminders.enabled, ramadan, hijriMethod, hijriAdjustment, jumuah.kahfReminder, jumuah.attends, language, quietHours, combining, fastingReminders, zakatHawl, eclipseDays, qiblaSunReminder]
   );
+  const syncAlerts = useCallback(() => void syncPrayerNotifications(planInput()), [planInput]);
+  const nextAlert = useCallback(() => nextPrayerAlert({ ...planInput(), now: new Date() }), [planInput]);
   useForegroundSync(isReady, syncAlerts);
 
   // A mark, an undo or a pause changes what is still needed today. A marked prayer's alerts are
@@ -264,7 +267,7 @@ export function useAlertSync({
   }, [calc, timeZone, hour12, label, jamaah, autoSilent, hijriMethod, hijriAdjustment, language, palette, wallpaperDim]);
   useForegroundSync(isReady, syncAndroid);
 
-  return syncAlerts;
+  return { syncAlerts, nextAlert };
 }
 
 /**

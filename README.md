@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.8.1-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.9.0-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -126,7 +126,9 @@ be switched on at the end or later in Settings.
 
 - Simple mode, cards and the live wallpaper: Settings → Appearance & language → Today screen.
 - Colour palette: Settings → Appearance & language → Colours.
-- Alerts, jamāʿah alerts and quiet hours: Settings → Alerts & tracker.
+- Everything that rings, whether something on the phone holds it back, trying an alert, your own sound
+  (Android) and quiet hours: Settings → Alerts.
+- The prayer tracker on or off: Settings → Appearance & language → Today screen.
 - Backup and restore: Settings → Backup & about. The backup is a single file containing the settings,
   tracker, qaḍāʾ and other saved data. The page shows when the last one was made; after two months of
   records without one, Today mentions it once (and again after half a year at the earliest). Restoring
@@ -236,7 +238,8 @@ and `versionCode` increased by one) and in Xcode (`MARKETING_VERSION`, `CURRENT_
 
 - The phone app shows old code: run `npm run cap:sync` again.
 - A native project is missing: `npx cap add android` or `npx cap add ios`.
-- Alerts arrive late on Android: allow "Alarms & reminders" for Orbit.
+- Alerts arrive late, silent or not at all: Settings → Alerts says what Orbit can see and lets you try one.
+  On Android, allow "Alarms & reminders" for Orbit.
 - A signed release fails: check that the four `ORBIT_UPLOAD_*` variables are set.
 
 ### Release plans
