@@ -2,7 +2,7 @@
 
 What could still be done for Orbit, why, and in what order. **Only what the owner agreed to is built.** The evidence is in
 [REVIEW-2.8.md](REVIEW-2.8.md) and [AUDIT-2.7.md](AUDIT-2.7.md). Last updated: 27 December 2026. 2.9.0 (alerts you can check)
-is published; 2.10.0 (adhkār one at a time) is built but not published.
+and 2.10.0 (adhkār one at a time) are published.
 
 **How to use it.** Add nothing without evidence. When something is done, remove it here and mention it in the commit.
 
@@ -29,7 +29,7 @@ Orbit isn't trustworthy enough without these.
 
 | ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
 |---|---|---|---|---|---|---|---|---|---|
-| E1 | A scholar or qualified reader checks texts and rulings | High | Daily effect | Highest | S for me | – | Decision 3 | Low | Their corrections are in the [register](RELIGIOUS-CONTENT.md) |
+| E1 | A scholar or qualified reader checks texts and rulings | High | Daily effect | Highest | S for me | – | Decision 2 | Low | Their corrections are in the [register](RELIGIOUS-CONTENT.md) |
 | D2 | "Bismillāh" before entering the toilet: its own source, or gone | Low | Daily | Medium | S | Religious | E1 | None | One of the two |
 | R4 | Times for Morocco, Algeria and Kuwait against official tables | Medium | Daily there | High | S | Low | Tables | Yearly | Twelve days, at most 2 minutes apart |
 | R5 | Update the building tools with known advisories; none is in the app | Low | – | Medium | S | Low | – | Each version | Clean |
@@ -88,8 +88,7 @@ Android and Capacitor, and reported mistakes. That is a good end, not a failure.
 
 1. **How Worship opens.** Alerts and adhkār are built as approved. Should Worship open with what fits now (concept A in
    [concepts-2.8](concepts-2.8/README.md))? *Advice: first use 2.10 for a while. I show real previews before building.*
-2. **Publish 2.10.0?** *Advice: after test 11 on your phone.*
-3. **Who reviews the religious texts?** Without someone, no new content. That person can also decide on "Bismillāh" at the toilet,
+2. **Who reviews the religious texts?** Without someone, no new content. That person can also decide on "Bismillāh" at the toilet,
    the duʿāʾ on entering home (Abū Dāwūd 5096, called weak), and how long "Eid Mubarak" shows.
-4. **Gradings.** Orbit names the scholars and says where they differ. *Advice: keep it so until a reviewer says otherwise.*
-5. **Umm al-Qura in Ramadan.** Isha is two hours after Maghrib by itself. *Advice: leave it on; it is the published rule.*
+3. **Gradings.** Orbit names the scholars and says where they differ. *Advice: keep it so until a reviewer says otherwise.*
+4. **Umm al-Qura in Ramadan.** Isha is two hours after Maghrib by itself. *Advice: leave it on; it is the published rule.*

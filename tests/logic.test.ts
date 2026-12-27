@@ -1962,7 +1962,8 @@ for (const [name, lat, lng, bearing, km] of [
 {
   const small: string[] = [];
   for (const file of readdirSync("src/components/orbit").filter((name) => name.endsWith(".tsx"))) {
-    const source = readFileSync(`src/components/orbit/${file}`, "utf8");
+    // Git on Windows writes \r\n, and the end of the opening tag is found by its line end.
+    const source = readFileSync(`src/components/orbit/${file}`, "utf8").replace(/\r\n/g, "\n");
     for (const match of source.matchAll(/<button\b[\s\S]*?<\/button>/g)) {
       // The button's own classes: up to the end of its opening tag.
       const own = match[0].slice(0, match[0].search(/\n\s*>|[^=]>(?=[\n{<])/) + 1 || undefined);
