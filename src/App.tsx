@@ -921,13 +921,12 @@ export default function App() {
             }}
             section={practiceSection}
             onSectionChange={setPracticeSection}
-            adhkarSession={
-              adhkarSession ??
-              (() => {
-                const today = calc(getDateInTimeZone(new Date(), coords.timeZone));
-                return defaultAdhkarSession(new Date(), today.fajr, today.asr);
-              })()
-            }
+            onUpdate={updateSettings}
+            adhkarSession={adhkarSession}
+            adhkarNow={() => {
+              const today = calc(getDateInTimeZone(new Date(), coords.timeZone));
+              return defaultAdhkarSession(new Date(), today.fajr, today.asr);
+            }}
           />
         ) : tab === "qibla" ? (
           <QiblaView

@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import type { FardKey } from "../src/lib/orbit/schedule";
 import type { HorizonKey } from "../src/lib/orbit/horizon";
 
-(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.9.0";
+(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.10.0";
 
 const { ensureLanguage, setLanguage } = await import("../src/lib/i18n");
 const { DEFAULT_SETTINGS } = await import("../src/lib/orbit/settings");
@@ -15,6 +15,7 @@ const { locationPresets, calculationMethods, getMethodDetails } = await import("
 const { paletteFor } = await import("../src/lib/orbit/palettes");
 const { HORIZONS } = await import("../src/lib/orbit/horizon");
 const { TodayView } = await import("../src/components/orbit/TodayView");
+const { AdhkarList } = await import("../src/components/orbit/AdhkarList");
 const { AlertsPage } = await import("../src/components/orbit/AlertsPage");
 const { PrayersView } = await import("../src/components/orbit/PrayersView");
 const { QiblaView } = await import("../src/components/orbit/QiblaView");
@@ -80,6 +81,8 @@ const worshipProps = (section: Section, style: HorizonKey = "mountains", dark = 
   section,
   onSectionChange: noop,
   adhkarSession: "morning" as const,
+  adhkarNow: () => "morning" as const,
+  onUpdate: noop,
 });
 const settingsProps = (style: HorizonKey = "mountains", dark = false) => ({
   look: lookOf(style, dark),
@@ -238,6 +241,8 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ["Calendar", h(MonthView, monthProps()), /Islamic midnight/],
   ["Worship", h(PracticeView, worshipProps("tasbih")), /of 3</],
   ["Settings", h(SettingsView, settingsProps()), /Search settings/],
+  ["Adhkār, one at a time", h(PracticeView, worshipProps("adhkar")), /1 of 9[\s\S]*Āyat al-Kursī[\s\S]*I('|&#x27;)ve said it/],
+  ["Adhkār, all on one page", h(AdhkarList, { initialSession: "evening" as const }), /Glory and praise/],
   ["Alerts, off", h(AlertsPage, { settings, location: place, onUpdate: noop, onAllowed: noop, nextAlert: () => null }), /Prayer alerts are off/],
   [
     "Alerts, on",
@@ -307,6 +312,7 @@ for (const [name, element] of screens()) renders(`${name} (Arabic)`, element);
     ["Calendar", h(MonthView, monthProps())],
     ["Settings", h(SettingsView, settingsProps())],
     ["Adhkār", h(PracticeView, worshipProps("adhkar"))],
+    ["Adhkār, all on one page", h(AdhkarList, { initialSession: "morning" as const })],
     ["Tasbīḥ", h(PracticeView, worshipProps("tasbih"))],
     ["Qaḍāʾ", h(PracticeView, worshipProps("qada"))],
     ["Qibla guide", h(QiblaGuide, { now: new Date(), qibla: 120, latitude: place.latitude, longitude: place.longitude, timeZone: place.timeZone, hour12: false })],

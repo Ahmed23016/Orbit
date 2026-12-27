@@ -1,0 +1,451 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronLeft, Minus, Plus, X } from "lucide-react";
+
+import { Segmented, SourceLine, Switch } from "@/components/orbit/primitives";
+import { useAdhkar } from "@/hooks/orbit/useAdhkar";
+import { worshipStamp } from "@/hooks/orbit/useStoredState";
+import type { AdhkarSession } from "@/lib/orbit/adhkar";
+import { ARABIC_SIZES, arabicSize, isNewVisit, leftOf, placeAfter, placeToOpen, saidOf, type Reading } from "@/lib/orbit/adhkarPlace";
+import { adhkarLatin } from "@/lib/orbit/pronunciation";
+import { isRtl, pronunciationShown, showEnglishMeanings, t, tn } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { useBackHandler } from "@/services/native";
+
+/** How long "Said" shows before the next one comes. */
+const PAUSE = 650;
+const clock = () => Date.now();
+const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
+const WORD = `orbit-touch min-h-11 rounded-lg px-2 text-[0.9375rem] font-medium disabled:opacity-35 ${FOCUS}`;
+export const TEXT_LINK = `orbit-touch min-h-11 text-start text-[0.9375rem] font-medium text-o-accent underline decoration-o-accent/40 underline-offset-4 ${FOCUS}`;
+const STEP = `grid h-11 w-11 place-items-center rounded-xl bg-o-surface-2 disabled:opacity-35 ${FOCUS}`;
+
+/** The text, which scrolls when it doesn't fit, with a fade as long as there is more. */
+function Page({ label, children }: { label: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const look = () => setMore(element.scrollHeight - element.scrollTop - element.clientHeight > 12);
+    const sizes = new ResizeObserver(look);
+    sizes.observe(element);
+    if (element.firstElementChild) sizes.observe(element.firstElementChild);
+    element.addEventListener("scroll", look, { passive: true });
+    return () => {
+      sizes.disconnect();
+      element.removeEventListener("scroll", look);
+    };
+  }, []);
+  return (
+    <div className="relative min-h-0 flex-1">
+      {/* Can have the focus, so the arrow keys scroll a long text. */}
+      <div ref={box} tabIndex={0} role="group" aria-label={label} className={cn("h-full overflow-y-auto overscroll-contain px-5", FOCUS)}>
+        {children}
+      </div>
+      {more ? <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-o-bg to-transparent" /> : null}
+    </div>
+  );
+}
+
+/**
+ * The morning and evening adhkār one at a time: the text, and the count under the thumb. It opens where
+ * someone stopped. On a phone it covers the menu; on a wide screen it stands beside the list of Worship.
+ */
+export function AdhkarReader({
+  initialSession,
+  sessionNow,
+  reading,
+  onReading,
+  onPronunciation,
+  onMeanings,
+  onLeave,
+  wide,
+  ready,
+}: {
+  initialSession: AdhkarSession;
+  /** What fits the time of day, for whoever comes back later. Asked at that moment: the last render can be hours old. */
+  sessionNow: () => AdhkarSession;
+  reading: Reading;
+  onReading: (next: Reading) => void;
+  onPronunciation: (show: boolean) => void;
+  /** English meanings while the app is in Arabic. */
+  onMeanings: (show: boolean) => void;
+  onLeave: () => void;
+  wide: boolean;
+  /** `reading` has been loaded. */
+  ready: boolean;
+}) {
+  const [session, setSession] = useState(initialSession);
+  const [day, setDay] = useState(() => worshipStamp());
+  const { items, countOf, counts, loaded, started, say, takeBack, restart } = useAdhkar(session, day);
+  const said = saidOf(counts, session, items);
+  const left = leftOf(items, said);
+  /** Null until someone does something: then it follows from what was counted. */
+  const [place, setPlace] = useState<number | null>(null);
+  const at = place ?? placeToOpen(items, said);
+  /** What was counted here, for Undo: also over the border between two. */
+  const [trail, setTrail] = useState<Array<{ id: string; index: number }>>([]);
+  const [sheet, setSheet] = useState<"list" | "text" | null>(null);
+  useBackHandler(sheet ? () => setSheet(null) : null);
+
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stillUntil = useRef(0);
+  const lastTouch = useRef(0);
+  useEffect(() => {
+    lastTouch.current = clock();
+    return () => clearTimeout(timer.current);
+  }, []);
+
+  const open = useCallback((next: AdhkarSession) => {
+    clearTimeout(timer.current);
+    stillUntil.current = 0;
+    setSession(next);
+    setDay(worshipStamp());
+    setPlace(null);
+    setTrail([]);
+  }, []);
+  // Coming back hours later is a new visit: this evening's adhkār, not the rest of this morning's.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const next = sessionNow();
+      if (isNewVisit(lastTouch.current, clock()) && (session !== next || day !== worshipStamp())) {
+        open(next);
+        setSheet(null);
+      }
+      lastTouch.current = clock();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [session, sessionNow, day, open]);
+
+  const item = items[at];
+  const count = item ? countOf(item.id) : 0;
+  const done = item ? count >= item.repeat : false;
+  const go = (to: number) => {
+    clearTimeout(timer.current);
+    stillUntil.current = 0;
+    lastTouch.current = clock();
+    setPlace(Math.min(items.length, Math.max(0, to)));
+  };
+  const tap = () => {
+    // Whoever is counting fast taps once or twice too often: that isn't the next dhikr.
+    if (!item || clock() < stillUntil.current) return;
+    if (done) return go(at + 1);
+    lastTouch.current = clock();
+    setPlace(at);
+    say(item.id);
+    setTrail([...trail.slice(-200), { id: item.id, index: at }]);
+    if (count + 1 < item.repeat) return;
+    const next = placeAfter(items, said, at);
+    stillUntil.current = clock() + 2 * PAUSE;
+    timer.current = setTimeout(() => setPlace(next), PAUSE);
+  };
+  const undo = () => {
+    const last = trail.at(-1) ?? (item && count > 0 ? { id: item.id, index: at } : null);
+    if (!last) return;
+    go(last.index);
+    takeBack(last.id);
+    setTrail(trail.slice(0, -1));
+  };
+
+  // The space bar counts, unless a button has the focus and uses it itself.
+  const tapRef = useRef(tap);
+  useEffect(() => {
+    tapRef.current = tap;
+  });
+  useEffect(() => {
+    if (sheet) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || event.repeat) return;
+      if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, summary")) return;
+      event.preventDefault();
+      tapRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheet]);
+
+  // "Undo" after starting again comes over the text, not over the place that is tapped.
+  useEffect(() => {
+    if (wide) return;
+    const root = document.documentElement.style;
+    root.setProperty("--orbit-toast", "auto");
+    root.setProperty("--orbit-toast-top", "calc(env(safe-area-inset-top) + 4.5rem)");
+    return () => {
+      root.removeProperty("--orbit-toast");
+      root.removeProperty("--orbit-toast-top");
+    };
+  }, [wide]);
+
+  const long = (item?.arabic.length ?? 0) > 190;
+  const centred = !long && "text-center text-balance";
+  const meaning = isRtl() ? showEnglishMeanings() : reading.meaning;
+  const sheetButton = (which: "list" | "text") => ({
+    onClick: () => setSheet(sheet === which ? null : which),
+    "aria-expanded": sheet === which,
+  });
+
+  const list = (
+    <>
+      <Segmented
+        value={session}
+        onChange={open}
+        options={[
+          { value: "morning", label: t("Morning") },
+          { value: "evening", label: t("Evening") },
+        ]}
+      />
+      <ul className="mt-3">
+        {items.map((entry, index) => (
+          <li key={entry.id} className="border-b border-o-line">
+            <button
+              type="button"
+              aria-current={index === at ? "step" : undefined}
+              onClick={() => {
+                go(index);
+                setSheet(null);
+              }}
+              className={cn("flex min-h-13 w-full items-center justify-between gap-4 py-2 text-start", FOCUS)}
+            >
+              <span className={cn("text-base", index === at && "font-semibold text-o-accent")}>{t(entry.title)}</span>
+              <span className="flex shrink-0 items-center text-[0.9375rem] text-o-muted tabular-nums">
+                {said[index] >= entry.repeat ? (
+                  <Check className="h-4 w-4 text-o-accent" strokeWidth={2.5} role="img" aria-label={t("Said")} />
+                ) : entry.repeat > 1 ? (
+                  t("{n} of {total}", { n: said[index], total: entry.repeat })
+                ) : null}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6">
+        <button type="button" onClick={() => onReading({ ...reading, list: true })} className={TEXT_LINK}>
+          {t("Show everything on one page")}
+        </button>
+        {started ? (
+          <button
+            type="button"
+            onClick={() => {
+              const back = { place: at, trail };
+              restart(() => {
+                setPlace(back.place);
+                setTrail(back.trail);
+              });
+              setTrail([]);
+              go(0);
+              setSheet(null);
+            }}
+            className={cn(WORD, "px-0 text-o-muted")}
+          >
+            {t("Start again")}
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+
+  const text = (
+    <>
+      <div className="flex min-h-14 items-center justify-between gap-4 border-b border-o-line">
+        <span>{t("Arabic size")}</span>
+        <span className="flex gap-2">
+          <button type="button" aria-label={t("Smaller")} disabled={reading.size <= 0} onClick={() => onReading({ ...reading, size: reading.size - 1 })} className={STEP}>
+            <Minus className="h-4 w-4" />
+          </button>
+          <button type="button" aria-label={t("Larger")} disabled={reading.size >= ARABIC_SIZES.length - 1} onClick={() => onReading({ ...reading, size: reading.size + 1 })} className={STEP}>
+            <Plus className="h-4 w-4" />
+          </button>
+        </span>
+      </div>
+      <p className="py-5 text-center font-arabic leading-[1.95]" dir="rtl" lang="ar" style={{ fontSize: `${arabicSize(reading.size)}rem` }}>
+        {(items.find(({ id }) => id === "subhan100") ?? items[0]).arabic}
+      </p>
+      {isRtl() ? null : (
+        <div className="flex min-h-14 items-center justify-between gap-4 border-t border-o-line">
+          <span>{t("Pronunciation")}</span>
+          <Switch label={t("Pronunciation")} checked={pronunciationShown()} onChange={onPronunciation} />
+        </div>
+      )}
+      <div className="flex min-h-14 items-center justify-between gap-4 border-t border-o-line">
+        <span>{isRtl() ? t("English meanings") : t("Meaning")}</span>
+        <Switch
+          label={isRtl() ? t("English meanings") : t("Meaning")}
+          checked={meaning}
+          onChange={(show) => (isRtl() ? onMeanings(show) : onReading({ ...reading, meaning: show }))}
+        />
+      </div>
+    </>
+  );
+
+  return (
+    <section
+      data-reader={wide ? undefined : ""}
+      aria-label={t("Morning and evening")}
+      className={cn(
+        "flex flex-col bg-o-bg text-o-text",
+        wide ? "h-[calc(100dvh-12.5rem)] min-h-[26rem]" : "fixed inset-0 z-40 pt-[env(safe-area-inset-top)]",
+        // What was counted decides where it opens; until that is read, nothing jumps into view.
+        !(loaded && ready) && "invisible"
+      )}
+    >
+      <header className="px-4">
+        <div className="grid min-h-14 grid-cols-[1fr_auto_1fr] items-center gap-2">
+          {wide ? (
+            <span />
+          ) : (
+            <button type="button" onClick={onLeave} aria-label={t("Worship")} className={cn("-ms-2 grid h-11 w-11 place-items-center rounded-full", FOCUS)}>
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
+          <button type="button" {...sheetButton("list")} className={cn(WORD, "flex items-center gap-1.5")}>
+            <span>
+              {session === "morning" ? t("Morning") : t("Evening")}
+              {item ? (
+                <span className="font-normal text-o-muted tabular-nums">
+                  {t(", ")}
+                  {t("{n} of {total}", { n: at + 1, total: items.length })}
+                </span>
+              ) : null}
+            </span>
+            <ChevronDown className={cn("h-4 w-4 shrink-0 text-o-muted transition-transform", sheet === "list" && "rotate-180")} />
+          </button>
+          <button type="button" {...sheetButton("text")} aria-label={t("How the text looks")} className={cn(WORD, "-me-1 min-w-11 justify-self-end text-lg")}>
+            {isRtl() ? "أأ" : "Aa"}
+          </button>
+        </div>
+        <div className="flex gap-1" aria-hidden>
+          {items.map((entry, index) => (
+            <span key={entry.id} className="h-1 flex-1 overflow-hidden rounded-full bg-o-line">
+              <span className="block h-full rounded-full bg-o-accent transition-[width] duration-300" style={{ width: `${(said[index] / entry.repeat) * 100}%` }} />
+            </span>
+          ))}
+        </div>
+      </header>
+
+      {sheet ? (
+        <div key={sheet} className="orbit-fade min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto max-w-[36rem]">
+            {sheet === "list" ? list : text}
+            <button type="button" onClick={() => setSheet(null)} className={cn("mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-o-surface-2 font-medium", FOCUS)}>
+              <X className="h-4 w-4" />
+              {t("Close")}
+            </button>
+          </div>
+        </div>
+      ) : item ? (
+        <>
+          {/* Keyed, so each one starts at its top. */}
+          <Page key={`${session}:${item.id}`} label={t(item.title)}>
+            <div className="orbit-fade mx-auto flex min-h-full max-w-[42rem] flex-col justify-center py-5">
+              <h2 className={cn("text-[0.9375rem] font-medium text-o-muted", centred)}>{t(item.title)}</h2>
+              <p className={cn("mt-3 font-arabic leading-[1.95] whitespace-pre-line", centred)} dir="rtl" lang="ar" style={{ fontSize: `${arabicSize(reading.size)}rem` }}>
+                {item.arabic}
+              </p>
+              {pronunciationShown() ? <p className={cn("mt-4 text-base leading-relaxed whitespace-pre-line italic", centred)}>{adhkarLatin(item.id, session)}</p> : null}
+              {meaning ? (
+                <p className={cn("mt-3 text-[0.9375rem] leading-relaxed text-o-muted", centred)} dir="auto">
+                  {item.meaning}
+                </p>
+              ) : null}
+              <div className={cn("mt-6 border-t border-o-line pt-3", centred)}>
+                {item.virtue ? (
+                  <p className="text-[0.875rem] leading-relaxed text-o-accent" dir="auto">
+                    {t(item.virtue)}
+                  </p>
+                ) : null}
+                <SourceLine source={item.source} className="mt-1.5" />
+              </div>
+            </div>
+          </Page>
+          <p className="sr-only" aria-live="polite">
+            {t("{n} of {total}", { n: at + 1, total: items.length })}: {t(item.title)}
+          </p>
+          <footer className="mx-auto w-full max-w-[42rem] px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={tap}
+              aria-label={
+                item.repeat > 1 ? t("{title}, {count} of {total}", { title: t(item.title), count, total: item.repeat }) : done ? t("Next one") : t("I've said it")
+              }
+              className={cn(
+                "flex h-[clamp(4.75rem,15dvh,8rem)] w-full touch-manipulation items-center justify-center rounded-3xl select-none active:opacity-80",
+                FOCUS,
+                done ? "bg-o-accent text-o-on-accent" : "bg-o-accent-soft"
+              )}
+            >
+              {done ? (
+                <span className="flex items-center gap-2.5 text-lg font-medium">
+                  <Check className="h-6 w-6" strokeWidth={2.5} />
+                  {t("Said")}
+                </span>
+              ) : item.repeat === 1 ? (
+                <span className="text-lg font-medium">{t("I've said it")}</span>
+              ) : (
+                <span className="flex items-baseline gap-2 tabular-nums">
+                  <span className="text-[2.75rem] leading-none font-medium">{count}</span>
+                  <span className="text-base text-o-muted">{t("of {n}", { n: item.repeat })}</span>
+                </span>
+              )}
+            </button>
+            <div className="grid grid-cols-[1fr_auto_1fr] pt-1">
+              <button type="button" onClick={() => go(at - 1)} disabled={at === 0} className={cn(WORD, "justify-self-start")}>
+                {t("Previous")}
+              </button>
+              <button type="button" onClick={undo} disabled={trail.length === 0 && count === 0} className={WORD}>
+                {t("Undo")}
+              </button>
+              <button type="button" onClick={() => go(at + 1)} className={cn(WORD, "justify-self-end")}>
+                {done ? t("Next one") : t("Skip")}
+              </button>
+            </div>
+          </footer>
+        </>
+      ) : (
+        <div className="orbit-fade mx-auto flex min-h-0 w-full max-w-[36rem] flex-1 flex-col overflow-y-auto px-5 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="my-auto" role="status">
+            {left.length === 0 ? (
+              <div className="text-center">
+                <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-o-accent text-o-on-accent">
+                  <Check className="h-7 w-7" strokeWidth={2.5} />
+                </span>
+                <h2 className="mt-5 text-2xl font-medium">{session === "morning" ? t("The morning adhkār are complete") : t("The evening adhkār are complete")}</h2>
+              </div>
+            ) : (
+              <>
+                <h2 className="text-2xl font-medium">{tn("One is left", "{n} are left", left.length)}</h2>
+                <p className="mt-1 text-[0.9375rem] text-o-muted">{t("Now, or later: Orbit keeps your place.")}</p>
+                <ul className="mt-4 border-t border-o-line">
+                  {left.map((index) => (
+                    <li key={items[index].id} className="border-b border-o-line">
+                      <button type="button" onClick={() => go(index)} className={cn("flex min-h-14 w-full items-center justify-between gap-4 py-2 text-start", FOCUS)}>
+                        <span className="font-medium">{t(items[index].title)}</span>
+                        <span className="shrink-0 text-[0.9375rem] text-o-muted tabular-nums">{t("{n} of {total}", { n: said[index], total: items[index].repeat })}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+          {wide ? null : (
+            <button type="button" onClick={onLeave} className={cn("mt-6 min-h-14 w-full shrink-0 rounded-2xl font-medium", FOCUS, left.length ? "bg-o-surface-2" : "bg-o-accent text-o-on-accent")}>
+              {left.length ? t("Later") : t("Done")}
+            </button>
+          )}
+          <div className="mt-1 flex shrink-0 justify-between">
+            <button type="button" onClick={() => go(items.length - 1)} className={WORD}>
+              {t("Previous")}
+            </button>
+            {trail.length ? (
+              <button type="button" onClick={undo} className={WORD}>
+                {t("Undo")}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,8 +1,8 @@
 # Backlog, roadmap and decisions
 
 What could still be done for Orbit, why, and in what order. **Only what the owner agreed to is built.** The evidence is in
-[REVIEW-2.8.md](REVIEW-2.8.md) and [AUDIT-2.7.md](AUDIT-2.7.md). Last updated: 27 December 2026. 2.8.1 is published; 2.9.0
-(alerts you can check) is built but not published.
+[REVIEW-2.8.md](REVIEW-2.8.md) and [AUDIT-2.7.md](AUDIT-2.7.md). Last updated: 27 December 2026. 2.9.0 (alerts you can check)
+is published; 2.10.0 (adhkār one at a time) is built but not published.
 
 **How to use it.** Add nothing without evidence. When something is done, remove it here and mention it in the commit.
 
@@ -12,9 +12,8 @@ What could still be done for Orbit, why, and in what order. **Only what the owne
 
 ## The order in short
 
-1. **Test on your phone, then publish 2.9.0.**
-2. **2.10: adhkār that read well.**
-3. After that only what a reviewer, a Mac or real users make possible.
+1. **Test on your phone: alerts (2.9.0) and reading the adhkār (2.10.0).**
+2. After that only what a reviewer, a Mac or real users make possible.
 
 ## Essential
 
@@ -24,13 +23,7 @@ Orbit isn't trustworthy enough without these.
 
 | ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
 |---|---|---|---|---|---|---|---|---|---|
-| R1 | Test alerts, update and backup on a phone ([plan](DEVICE-TEST-2.7.1.md)) | Highest | Daily | Highest | S, by you | – | Your phone | – | Tests 1 to 5 and 10 pass |
-
-### 2.10: adhkār that read well
-
-| ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
-|---|---|---|---|---|---|---|---|---|---|
-| U3 | One dhikr at a time, with your place kept, larger Arabic if wanted, the list as a choice | High | Twice a day | High | M | Low | Decision 1 | Low | Stop halfway, come back that evening: it is right |
+| R1 | Test alerts, update and backup on a phone ([plan](DEVICE-TEST-2.7.1.md)) | Highest | Daily | Highest | S, by you | – | Your phone | – | Tests 1 to 5, 10 and 11 pass |
 
 ### Whenever possible
 
@@ -47,7 +40,7 @@ Good, but Orbit is complete without them. One at a time, and only after the esse
 
 | ID | What | Value | How often | Effort | Risk | Needs | Upkeep |
 |---|---|---|---|---|---|---|---|
-| U2 | Worship opens with what fits now, then a library (concept A) | High | Daily | M | Medium: a familiar screen | U3, decision 1 | Low |
+| U2 | Worship opens with what fits now, then a library (concept A) | High | Daily | M | Medium: a familiar screen | Decision 1 | Low |
 | C2 | The calendar shows quietly which days are marked, and opens details the same way as Your prayers | Medium | Weekly | M | Low | – | None |
 | U4 | One gentle question after a long absence: start fresh or estimate | Medium | Rare | M | Low, wording | – | None |
 | V1 | Plain headers on sub-pages; the sky takes about 200 px there | Medium | Daily | S | Low | – | None |
@@ -93,9 +86,9 @@ Android and Capacitor, and reported mistakes. That is a good end, not a failure.
 
 ## Decisions for the owner
 
-1. **The designs for alerts and adhkār.** The [concepts](concepts-2.8/README.md) are there. *Advice: A for both. I show real
-   previews before building.*
-2. **Publish 2.8.1, with 2.7.1 and 2.8.0 in it?** *Advice: after tests 1 to 5 on your phone with a signed app.*
+1. **How Worship opens.** Alerts and adhkār are built as approved. Should Worship open with what fits now (concept A in
+   [concepts-2.8](concepts-2.8/README.md))? *Advice: first use 2.10 for a while. I show real previews before building.*
+2. **Publish 2.10.0?** *Advice: after test 11 on your phone.*
 3. **Who reviews the religious texts?** Without someone, no new content. That person can also decide on "Bismillāh" at the toilet,
    the duʿāʾ on entering home (Abū Dāwūd 5096, called weak), and how long "Eid Mubarak" shows.
 4. **Gradings.** Orbit names the scholars and says where they differ. *Advice: keep it so until a reviewer says otherwise.*

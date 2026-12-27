@@ -1775,6 +1775,38 @@ for (const [name, lat, lng, bearing, km] of [
   check("adhkār: starting again leaves the other session alone", Object.keys(reset.counts).join() === "evening:b" && countsOn(reset, "2026-12-26")["evening:b"] === undefined);
 }
 
+// ---------- Adhkār one at a time: where someone is ----------
+{
+  const { saidOf, leftOf, placeToOpen, placeAfter, isNewVisit, NEW_VISIT, arabicSize, ARABIC_SIZES } = await import("../src/lib/orbit/adhkarPlace");
+  const { adhkarFor } = await import("../src/lib/orbit/adhkar");
+  const items = [{ id: "a", repeat: 1 }, { id: "b", repeat: 3 }, { id: "c", repeat: 1 }, { id: "d", repeat: 100 }];
+  const open = (...said: number[]) => placeToOpen(items, said);
+  check("reading: opens at the first one when nothing was said", open(0, 0, 0, 0) === 0);
+  check("reading: stopped in the middle of one, it opens there", open(1, 2, 0, 0) === 1);
+  check("reading: stopped between two, it opens at the next", open(1, 3, 0, 0) === 2);
+  check("reading: one that was skipped doesn't pull someone back", open(1, 0, 1, 0) === 3 && open(0, 0, 0, 64) === 3);
+  check("reading: only skipped ones left: the end, which names them", open(1, 0, 1, 100) === items.length && leftOf(items, [1, 0, 1, 100]).join() === "1");
+  check("reading: all said is the end", open(1, 3, 1, 100) === items.length && leftOf(items, [1, 3, 1, 100]).length === 0);
+  check("reading: after one it goes on to what isn't finished", placeAfter(items, [1, 0, 0, 0], 0) === 1 && placeAfter(items, [0, 3, 1, 5], 0) === 3);
+  check("reading: a skipped one said later isn't followed by what was said already", placeAfter(items, [1, 2, 1, 100], 1) === items.length);
+  check("reading: morning and evening are kept apart", saidOf({ "morning:a": 1, "evening:b": 2 }, "evening", items).join() === "0,2,0,0");
+  // Every place someone can stop at, in the real sets: it opens there again.
+  const lost: string[] = [];
+  for (const session of ["morning", "evening"] as const) {
+    const set = adhkarFor(session);
+    for (let index = 0; index < set.length; index += 1) {
+      for (const count of new Set([0, 1, set[index].repeat - 1])) {
+        if (count >= set[index].repeat) continue;
+        const said = set.map(({ repeat }, other) => (other < index ? repeat : other === index ? count : 0));
+        if (placeToOpen(set, said) !== index) lost.push(`${session} ${set[index].id} ${count}`);
+      }
+    }
+  }
+  check("reading: stopping anywhere opens there again", lost.length === 0, lost.join(", "));
+  check("reading: a phone call isn't a new visit, the evening is", !isNewVisit(0, NEW_VISIT - 1) && isNewVisit(0, NEW_VISIT));
+  check("reading: a damaged size still shows text", arabicSize(NaN) === ARABIC_SIZES[0] && arabicSize(99) === ARABIC_SIZES[3] && arabicSize(-2) === ARABIC_SIZES[0] && arabicSize(undefined as never) === ARABIC_SIZES[0]);
+}
+
 // ---------- Is the Qibla for where the phone is? ----------
 {
   const { comparePlaces, qiblaPlace } = await import("../src/lib/orbit/placeCheck");

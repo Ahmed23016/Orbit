@@ -35,9 +35,9 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "Settings → Alerts now says whether anything on your phone holds your alerts back, and what to do about it.",
-  "You can try an alert there. On Android you can also choose your own sound, such as an adhān, and another for Fajr.",
-  "All reminders are together on that page: fasting, al-Kahf, suhoor and iftar too.",
+  "The morning and evening adhkār come one at a time, with larger Arabic and the count under your thumb.",
+  "Stopped halfway? Orbit opens where you were. A tap too many can always be taken back.",
+  "Tap “Morning” or “Evening” at the top for the list, or to see everything on one page again.",
 ];
 
 export function WhatsNewLines() {

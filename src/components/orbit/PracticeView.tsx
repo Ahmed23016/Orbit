@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef } from "react";
 import { ChevronRight } from "lucide-react";
 
 import { AdhkarList } from "@/components/orbit/AdhkarList";
+import { AdhkarReader, TEXT_LINK } from "@/components/orbit/AdhkarReader";
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { QadaCounter } from "@/components/orbit/QadaCounter";
 import { QuietHero, type Setting } from "@/components/orbit/QuietHero";
@@ -11,8 +12,10 @@ import { useWide } from "@/hooks/orbit/useScene";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { t } from "@/lib/i18n";
 import type { AdhkarSession } from "@/lib/orbit/adhkar";
+import { DEFAULT_READING, type Reading } from "@/lib/orbit/adhkarPlace";
 import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
 import { FARD_KEYS } from "@/lib/orbit/schedule";
+import type { SettingsPatch } from "@/lib/orbit/settings";
 import { appToday } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { useBackHandler } from "@/services/native";
@@ -43,6 +46,8 @@ export function PracticeView({
   section,
   onSectionChange,
   adhkarSession,
+  adhkarNow,
+  onUpdate,
   tools,
   initialTool,
   simple = false,
@@ -53,7 +58,10 @@ export function PracticeView({
   setting: Setting;
   section: PracticeSection;
   onSectionChange: (section: PracticeSection) => void;
-  adhkarSession: AdhkarSession;
+  /** The session someone asked for (an alert, Today); null for the one that fits the time of day. */
+  adhkarSession: AdhkarSession | null;
+  adhkarNow: () => AdhkarSession;
+  onUpdate: (patch: SettingsPatch) => void;
   tools?: ToolsContext;
   /** Opens this tool straight away. */
   initialTool?: ToolKey | null;
@@ -67,6 +75,8 @@ export function PracticeView({
   const [learned] = useStoredState<number[]>("orbit:names-learned", []);
   const [qada] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const owed = FARD_KEYS.reduce((sum, key) => sum + (qada.owed[key] ?? 0), 0);
+  const [reading, setReading, readingLoaded] = useStoredState<Reading>("orbit:reading", DEFAULT_READING);
+  const session = adhkarSession ?? adhkarNow();
   const isHome = section === "tasbih";
   useBackHandler(isHome || wide ? null : () => onSectionChange("tasbih"));
 
@@ -78,9 +88,15 @@ export function PracticeView({
     window.scrollTo({ top: 0 });
   }, [section]);
 
+  // Reading has no sky, so the status bar follows the page.
+  const reads = section === "adhkar" && !reading.list;
+  useEffect(() => {
+    if (reads && !wide) onSkyAtTop?.(false);
+  }, [reads, wide, onSkyAtTop]);
+
   const values: Record<PracticeSection, string> = {
     tasbih: t("After prayer and free"),
-    adhkar: adhkarSession === "morning" ? t("Morning") : t("Evening"),
+    adhkar: session === "morning" ? t("Morning") : t("Evening"),
     duas: favourites.length ? t("By occasion, and your favourites") : t("By occasion"),
     names: t("{n}/99 learned", { n: learned.length }),
     qada: owed > 0 ? t("{n} left", { n: owed }) : t("Nothing left"),
@@ -91,7 +107,30 @@ export function PracticeView({
 
   const content = (
     <Suspense fallback={null}>
-      {section === "adhkar" ? <AdhkarList key={adhkarSession} initialSession={adhkarSession} /> : null}
+      {section === "adhkar" ? (
+        reading.list ? (
+          <>
+            <button type="button" onClick={() => setReading({ ...reading, list: false })} className={cn(TEXT_LINK, "mb-3")}>
+              {t("Read one at a time")}
+            </button>
+            <AdhkarList key={session} initialSession={session} />
+          </>
+        ) : (
+          // Keyed by what was asked for, not by the time of day: at Asr nobody is taken out of the morning's.
+          <AdhkarReader
+            key={adhkarSession ?? "now"}
+            initialSession={session}
+            sessionNow={adhkarNow}
+            reading={reading}
+            onReading={setReading}
+            onPronunciation={(showPronunciation) => onUpdate({ showPronunciation })}
+            onMeanings={(showMeanings) => onUpdate({ showMeanings })}
+            onLeave={() => onSectionChange("tasbih")}
+            wide={wide}
+            ready={readingLoaded}
+          />
+        )
+      ) : null}
       {section === "duas" ? <DuaList /> : null}
       {section === "names" ? <NamesList today={appToday()} /> : null}
       {section === "qada" ? (
@@ -111,6 +150,8 @@ export function PracticeView({
             <h1 className="mb-6 text-[2.75rem] leading-none font-medium tracking-[-0.03em]">{title}</h1>
             {content}
           </div>
+        ) : reads ? (
+          content
         ) : (
           <>
             <QuietHero
