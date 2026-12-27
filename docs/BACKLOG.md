@@ -2,7 +2,7 @@
 
 What could still be done for Orbit, why, and in what order. **Only what the owner agreed to is built.** The evidence is in
 [REVIEW-2.8.md](REVIEW-2.8.md) and [AUDIT-2.7.md](AUDIT-2.7.md). Last updated: 27 December 2026. 2.9.0 (alerts you can check)
-is published; 2.10.0 (adhkār one at a time) is built but not published.
+and 2.10.0 (adhkār one at a time) are published; 2.11.0 (Worship opens with what fits now) is built but not published.
 
 **How to use it.** Add nothing without evidence. When something is done, remove it here and mention it in the commit.
 
@@ -12,7 +12,7 @@ is published; 2.10.0 (adhkār one at a time) is built but not published.
 
 ## The order in short
 
-1. **Test on your phone: alerts (2.9.0) and reading the adhkār (2.10.0).**
+1. **Test on your phone: alerts (2.9.0), reading the adhkār (2.10.0) and the new Worship (2.11.0).**
 2. After that only what a reviewer, a Mac or real users make possible.
 
 ## Essential
@@ -29,7 +29,7 @@ Orbit isn't trustworthy enough without these.
 
 | ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
 |---|---|---|---|---|---|---|---|---|---|
-| E1 | A scholar or qualified reader checks texts and rulings | High | Daily effect | Highest | S for me | – | Decision 3 | Low | Their corrections are in the [register](RELIGIOUS-CONTENT.md) |
+| E1 | A scholar or qualified reader checks texts and rulings | High | Daily effect | Highest | S for me | – | Decision 2 | Low | Their corrections are in the [register](RELIGIOUS-CONTENT.md) |
 | D2 | "Bismillāh" before entering the toilet: its own source, or gone | Low | Daily | Medium | S | Religious | E1 | None | One of the two |
 | R4 | Times for Morocco, Algeria and Kuwait against official tables | Medium | Daily there | High | S | Low | Tables | Yearly | Twelve days, at most 2 minutes apart |
 | R5 | Update the building tools with known advisories; none is in the app | Low | – | Medium | S | Low | – | Each version | Clean |
@@ -40,12 +40,11 @@ Good, but Orbit is complete without them. One at a time, and only after the esse
 
 | ID | What | Value | How often | Effort | Risk | Needs | Upkeep |
 |---|---|---|---|---|---|---|---|
-| U2 | Worship opens with what fits now, then a library (concept A) | High | Daily | M | Medium: a familiar screen | Decision 1 | Low |
 | C2 | The calendar shows quietly which days are marked, and opens details the same way as Your prayers | Medium | Weekly | M | Low | – | None |
 | U4 | One gentle question after a long absence: start fresh or estimate | Medium | Rare | M | Low, wording | – | None |
 | V1 | Plain headers on sub-pages; the sky takes about 200 px there | Medium | Daily | S | Low | – | None |
 | V2 | Qaḍāʾ shows only what is owed | Medium | Weekly | M | Low | – | None |
-| E4 | Tablet: use the width in Calendar, Worship and Settings | Low | Few people | M | Low | U2, C2 | Low |
+| E4 | Tablet: use the width in Calendar, Worship and Settings | Low | Few people | M | Low | C2 | Low |
 | B1 | The backup screen says that pauses and places are in the file and that anyone with it can read it | Medium | Rare | S | Low | – | None |
 | V3 | Details: Arabic line height, ʿ and ʾ, no flame beside the streak | Low | Daily | S | Low | – | None |
 | N1 | Eid morning: a time you fill in and what is recommended | Medium | Twice a year | S | Religious | E1 | Low |
@@ -81,15 +80,13 @@ Not planned. Each needs something Orbit doesn't have, or proof that people want 
 
 ## When to stop
 
-Without a reviewer or a Mac, Orbit goes to maintenance after 2.10: a yearly check of the official times, updates for
+Without a reviewer or a Mac, Orbit goes to maintenance after 2.11: a yearly check of the official times, updates for
 Android and Capacitor, and reported mistakes. That is a good end, not a failure.
 
 ## Decisions for the owner
 
-1. **How Worship opens.** Alerts and adhkār are built as approved. Should Worship open with what fits now (concept A in
-   [concepts-2.8](concepts-2.8/README.md))? *Advice: first use 2.10 for a while. I show real previews before building.*
-2. **Publish 2.10.0?** *Advice: after test 11 on your phone.*
-3. **Who reviews the religious texts?** Without someone, no new content. That person can also decide on "Bismillāh" at the toilet,
+1. **Publish 2.11.0?** *Advice: after test 12 on your phone.*
+2. **Who reviews the religious texts?** Without someone, no new content. That person can also decide on "Bismillāh" at the toilet,
    the duʿāʾ on entering home (Abū Dāwūd 5096, called weak), and how long "Eid Mubarak" shows.
-4. **Gradings.** Orbit names the scholars and says where they differ. *Advice: keep it so until a reviewer says otherwise.*
-5. **Umm al-Qura in Ramadan.** Isha is two hours after Maghrib by itself. *Advice: leave it on; it is the published rule.*
+3. **Gradings.** Orbit names the scholars and says where they differ. *Advice: keep it so until a reviewer says otherwise.*
+4. **Umm al-Qura in Ramadan.** Isha is two hours after Maghrib by itself. *Advice: leave it on; it is the published rule.*

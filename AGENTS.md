@@ -87,6 +87,9 @@ For anything visible also check: a small phone (335 px) and a computer, light an
 - The adhkār are read one at a time (`AdhkarReader.tsx`). The place isn't stored: it follows from what was counted
   (`src/lib/orbit/adhkarPlace.ts`, pure, tested). Taps just after the last count don't count for the next one. The time of
   day changes morning to evening only on a new visit, never under someone who is reading.
+- What Worship shows first is decided in `src/lib/orbit/worshipNow.ts` (pure, tested), with the times of Today. What was missed isn't
+  mentioned. The steps after the prayer and a count of your own keep their own place (`tasbihSession.ts`), and steps from an
+  earlier prayer don't count for this one.
 - Notices on Today use `Notice` in `TodayNotices.tsx`; only the first one shows.
 - Every change someone can make by accident gets Undo.
 - A button lower than 44 px gets the class `orbit-touch` (same look, larger area to hit); a field gets
@@ -113,7 +116,7 @@ the user, with the version at the end, like the existing ones.
 - End with a report in `docs/NIGHT-REPORT.md`: what changed for the user, what was checked and how, what
   could not be checked, questions, and the branch name.
 
-## Still open (as of 2.10.0)
+## Still open (as of 2.11.0)
 
 What to build next and why is in `docs/BACKLOG.md`. How religious texts are checked is in
 `docs/RELIGIOUS-CONTENT.md`; every new source needs a number there and a named grading in `gradings.ts`.

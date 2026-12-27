@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Minus, RotateCcw } from "lucide-react";
+import { ChevronLeft, Minus, RotateCcw } from "lucide-react";
 
 import { BeadScene } from "@/components/orbit/BeadScene";
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
@@ -10,6 +10,7 @@ import { SourceLine } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
 import { worshipStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { beadsFor } from "@/lib/orbit/horizon";
+import { freshTasbih, inMode, type TasbihMode, type TasbihSession } from "@/lib/orbit/tasbihSession";
 import { getDateInTimeZone } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { isRtl, showEnglishMeanings, t } from "@/lib/i18n";
@@ -148,24 +149,7 @@ function OwnForm({ own, onSave, onRemove, onCancel }: { own: OwnPhrase | null; o
 
 type TasbihStore = { day: string; today: number; total: number };
 
-/** Where you are in a count. Kept on the device so leaving the tab or the app loses nothing. */
-type TasbihSession = {
-  day: string;
-  mode: "after" | "free";
-  step: number;
-  count: number;
-  freePhrase: string;
-  freeTarget: number;
-};
-
-const freshSession = (): TasbihSession => ({
-  day: worshipStamp(),
-  mode: "after",
-  step: 0,
-  count: 0,
-  freePhrase: PHRASES[3].id,
-  freeTarget: 100,
-});
+const clock = () => Date.now();
 
 /** The last "start after-prayer" request applied; module-level so it survives the tab remounting. */
 let appliedStartToken: number | undefined;
@@ -173,11 +157,19 @@ let appliedStartToken: number | undefined;
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
 
 export function TasbihCounter({
+  mode,
+  title,
+  onBack,
   look,
   onSkyAtTop,
   setting,
   startToken,
 }: {
+  /** The steps after the prayer, or a count of your own. */
+  mode: TasbihMode;
+  title: string;
+  /** The way back on a phone; a wide screen has the menu. */
+  onBack?: () => void;
   look: HorizonLook;
   onSkyAtTop?: (atTop: boolean) => void;
   setting: Setting;
@@ -187,20 +179,20 @@ export function TasbihCounter({
   useSkyAtTop(ref, onSkyAtTop);
   const wide = useWide();
   const now = useNow(60000);
-  const [stored, setStored, sessionLoaded] = useStoredState<TasbihSession>("orbit:tasbih-session", freshSession());
+  const [stored, setStored, sessionLoaded] = useStoredState<TasbihSession>("orbit:tasbih-session", freshTasbih(worshipStamp()));
   // A new day starts a new count (the chosen phrase and target are kept).
-  const session: TasbihSession =
-    stored.day === worshipStamp()
-      ? stored
-      : { ...freshSession(), freePhrase: stored.freePhrase, freeTarget: stored.freeTarget };
-  const { mode, step, count, freePhrase, freeTarget } = session;
+  const ofToday = (kept: TasbihSession) =>
+    inMode(kept.day === worshipStamp() ? kept : { ...freshTasbih(worshipStamp()), freePhrase: kept.freePhrase, freeTarget: kept.freeTarget }, mode);
+  const session = ofToday(stored);
+  const { step, count, freePhrase, freeTarget } = session;
   const update = (patch: Partial<TasbihSession> | ((current: TasbihSession) => Partial<TasbihSession>)) =>
     setStored((previous) => {
-      const base =
-        previous.day === worshipStamp()
-          ? previous
-          : { ...freshSession(), freePhrase: previous.freePhrase, freeTarget: previous.freeTarget };
-      return { ...base, ...(typeof patch === "function" ? patch(base) : patch), day: worshipStamp() };
+      const base = ofToday(previous);
+      return {
+        ...base,
+        ...(typeof patch === "function" ? patch(base) : patch),
+        ...(mode === "after" ? { afterAt: clock() } : {}),
+      };
     });
   const setCount = (value: number | ((current: number) => number)) =>
     update((current) => ({ count: typeof value === "function" ? value(current.count) : value }));
@@ -240,7 +232,7 @@ export function TasbihCounter({
   const reset = () => startOver({ step: 0 });
 
   const saveOwn = (text: string, wanted: number) => {
-    const id = editing === "new" || !editing ? `own-${Date.now()}` : editing;
+    const id = editing === "new" || !editing ? `own-${clock()}` : editing;
     const item = { id, text, target: wanted };
     setOwn((list) => (list.some((other) => other.id === id) ? list.map((other) => (other.id === id ? item : other)) : [...list, item]));
     setEditing(null);
@@ -334,12 +326,12 @@ export function TasbihCounter({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Opened from "Start the after-prayer tasbīḥ" on Today: begin the sequence from the top.
+  // Opened after a prayer: begin the sequence from the top.
   useEffect(() => {
     // Wait for the saved session to load, or loading would overwrite the fresh start.
     if (sessionLoaded && startToken !== undefined && startToken !== appliedStartToken) {
       appliedStartToken = startToken;
-      update({ mode: "after", step: 0, count: 0 });
+      update({ step: 0, count: 0 });
     }
   });
 
@@ -386,31 +378,19 @@ export function TasbihCounter({
           aria-label={afterDone ? t("Start again") : t("Count {phrase}", { phrase: phraseName(phrase) })}
           className="absolute inset-0 h-full w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset"
         />
-        <h1 className="sr-only">{t("Worship")}</h1>
-        <div className="orbit-page pointer-events-none relative flex flex-wrap items-start justify-between gap-x-4 text-[0.9375rem]">
-          <div className="pointer-events-auto -ms-2 flex whitespace-nowrap" role="radiogroup" aria-label={t("Tasbīḥ")}>
-            {(
-              [
-                ["after", "After prayer"],
-                ["free", "Free dhikr"],
-              ] as const
-            ).map(([value, label]) => (
+                <div className="orbit-page pointer-events-none relative flex flex-wrap items-start justify-between gap-x-4 text-[0.9375rem]">
+          <div className="flex min-h-11 items-center">
+            {onBack ? (
               <button
-                key={value}
                 type="button"
-                role="radio"
-                aria-checked={mode === value}
-                onClick={() => {
-                  if (mode !== value) startOver({ mode: value, step: 0 });
-                }}
-                className={cn(
-                  "min-h-11 rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-current",
-                  mode === value ? "font-semibold" : "opacity-80",
-                )}
+                onClick={onBack}
+                aria-label={t("Worship")}
+                className="pointer-events-auto -ms-3 grid h-11 w-11 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-current active:opacity-70"
               >
-                {t(label)}
+                <ChevronLeft className="h-5 w-5" />
               </button>
-            ))}
+            ) : null}
+            <h1 className="text-lg font-medium">{title}</h1>
           </div>
           {wide ? (
             <PlaceAndDate setting={setting} now={now} className="pt-2.5" />
@@ -487,7 +467,7 @@ export function TasbihCounter({
         <div
           className="-mx-[1.375rem] mt-5 flex gap-2 overflow-x-auto px-[1.375rem] py-0.5 [scrollbar-width:none] lg:mx-auto lg:max-w-2xl lg:flex-wrap lg:justify-center lg:px-0"
           role="group"
-          aria-label={mode === "after" ? t("After-prayer steps") : t("Free dhikr")}
+          aria-label={mode === "after" ? t("After-prayer steps") : t("Tasbīḥ")}
         >
           {mode === "after"
             ? AFTER_PRAYER.map((item, index) => (

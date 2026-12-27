@@ -53,6 +53,7 @@ function Page({ label, children }: { label: string; children: ReactNode }) {
  */
 export function AdhkarReader({
   initialSession,
+  initialPlace = null,
   sessionNow,
   reading,
   onReading,
@@ -63,6 +64,8 @@ export function AdhkarReader({
   ready,
 }: {
   initialSession: AdhkarSession;
+  /** Found by searching; otherwise it opens where someone stopped. */
+  initialPlace?: number | null;
   /** What fits the time of day, for whoever comes back later. Asked at that moment: the last render can be hours old. */
   sessionNow: () => AdhkarSession;
   reading: Reading;
@@ -81,7 +84,7 @@ export function AdhkarReader({
   const said = saidOf(counts, session, items);
   const left = leftOf(items, said);
   /** Null until someone does something: then it follows from what was counted. */
-  const [place, setPlace] = useState<number | null>(null);
+  const [place, setPlace] = useState<number | null>(initialPlace);
   const at = place ?? placeToOpen(items, said);
   /** What was counted here, for Undo: also over the border between two. */
   const [trail, setTrail] = useState<Array<{ id: string; index: number }>>([]);

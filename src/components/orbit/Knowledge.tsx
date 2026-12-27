@@ -304,10 +304,8 @@ function DuaRow({
   );
 }
 
-export function DuaList() {
+function useDuaFavourites() {
   const [favourites, setFavourites] = useStoredState<string[]>("orbit:dua-favourites", []);
-  const all = DUA_GROUPS.flatMap((group) => group.duas);
-  const saved = favourites.flatMap((id) => all.find((dua) => dua.id === id) ?? []);
   const toggle = (id: string) => {
     const before = favourites;
     const has = before.includes(id);
@@ -318,6 +316,25 @@ export function DuaList() {
       onAction: () => setFavourites(before),
     });
   };
+  return { favourites, toggle };
+}
+
+/** The duʿāʾs found by the search of Worship. */
+export function DuaHits({ duas }: { duas: Dua[] }) {
+  const { favourites, toggle } = useDuaFavourites();
+  return (
+    <Panel className="orbit-flat divide-y divide-o-line overflow-hidden">
+      {duas.map((dua) => (
+        <DuaRow key={dua.id} dua={dua} favourite={favourites.includes(dua.id)} onFavourite={() => toggle(dua.id)} />
+      ))}
+    </Panel>
+  );
+}
+
+export function DuaList() {
+  const { favourites, toggle } = useDuaFavourites();
+  const all = DUA_GROUPS.flatMap((group) => group.duas);
+  const saved = favourites.flatMap((id) => all.find((dua) => dua.id === id) ?? []);
   const [query, setQuery] = useState("");
   const q = query.trim();
   const groups = searchDuas(q, t);
