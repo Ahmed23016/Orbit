@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Flame, RotateCcw, Undo2 } from "lucide-react";
 
 import { Panel, Segmented, SourceLine } from "@/components/orbit/primitives";
@@ -24,10 +24,14 @@ function streakOf(days: string[]): number {
 }
 
 /** All of them on one page: the choice of whoever prefers a list. */
-export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }) {
+export function AdhkarList({ initialSession, initialPlace = null }: { initialSession: AdhkarSession; /** Found by searching: this one comes into view. */ initialPlace?: number | null }) {
   const [session, setSession] = useState<AdhkarSession>(initialSession);
-  const { items, countOf, days, started, say, takeBack, restart } = useAdhkar(session);
+  const { items, countOf, loaded, days, started, say, takeBack, restart } = useAdhkar(session);
   const streak = streakOf(days);
+  const found = initialPlace === null || session !== initialSession ? undefined : items[initialPlace]?.id;
+  useEffect(() => {
+    if (found && loaded) document.getElementById(`dhikr-${found}`)?.scrollIntoView({ block: "center" });
+  }, [found, loaded]);
   const completed = items.filter((item) => countOf(item.id) >= item.repeat).length;
 
   return (
@@ -79,6 +83,7 @@ export function AdhkarList({ initialSession }: { initialSession: AdhkarSession }
           <Panel key={item.id} className="relative overflow-hidden">
             <button
               type="button"
+              id={`dhikr-${item.id}`}
               onClick={() => say(item.id)}
               className={cn(
                 "block w-full py-4 text-start outline-none select-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70",

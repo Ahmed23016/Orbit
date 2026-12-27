@@ -98,7 +98,6 @@ export const AR: Record<string, string> = {
   "Sunnah fast": "صيام سنة",
   "The new crescent": "الهلال الجديد",
   "I fasted": "صمت هذا اليوم",
-  "After prayer and free": "بعد الصلاة والتسبيح الحر",
   "By occasion": "بحسب المناسبة",
   "Nothing left": "لا شيء متبقٍّ",
   "Zakāt, eclipses, mosques": "الزكاة والكسوف والمساجد",
@@ -1057,8 +1056,6 @@ export const AR: Record<string, string> = {
   "Keep track of missed prayers you are making up.": "تابع الصلوات الفائتة التي تقضيها.",
   "completed · tap one to count": "مكتملة · اضغط على الذكر للعدّ",
   "{title}, {count} of {total}": "{title}، {count} من {total}",
-  "Free dhikr": "ذكر حر",
-  "After prayer": "بعد الصلاة",
   "Lā ilāha illā Allāh": "لا إله إلا الله",
   "End with the tahlīl to complete one hundred.": "اختم بالتهليل لإتمام المئة.",
   "Complete · 100": "تمّ · 100",
@@ -1388,6 +1385,23 @@ export const AR: Record<string, string> = {
   "{prayer} in {n} min": "{prayer} بعد {n} دقيقة",
   "It's time for {prayer}": "حان وقت {prayer}",
 
+  // Worship: what fits now, search
+  "After the prayer": "بعد الصلاة",
+  "After {prayer}": "بعد {prayer}",
+  "The tasbīḥ, in {n} steps": "أذكار ما بعد الصلاة في {n} خطوات",
+  "{n} steps": "{n} خطوات",
+  "{n} adhkār": "{n} أذكار",
+  "Morning, complete": "الصباح، اكتملت",
+  "Evening, complete": "المساء، اكتملت",
+  "The evening adhkār come at Asr, {time}": "أذكار المساء عند العصر، {time}",
+  "Your own count": "عدّ حر",
+  "Adhkār and duʿāʾs": "الأذكار والأدعية",
+  "Search Worship": "ابحث في العبادات",
+  "Nothing found for “{query}”.": "لا نتائج لـ «{query}».",
+  "Worship opens with what fits now: the morning or evening adhkār, or the tasbīḥ after the prayer you just marked.": "تبدأ العبادات بما يناسب الوقت: أذكار الصباح أو المساء، أو أذكار ما بعد الصلاة التي أشّرت عليها للتو.",
+  "One search finds adhkār and duʿāʾs. Everything else is in one list below it.": "بحث واحد يجد الأذكار والأدعية، وكل ما عداها في قائمة واحدة تحته.",
+  "Your own tasbīḥ and the one after the prayer each keep their own count.": "لتسبيحك الحر ولأذكار ما بعد الصلاة عدّاد مستقل لكل منهما.",
+
   // Reading the adhkār one at a time
   "Read one at a time": "اقرأ ذكرًا ذكرًا",
   "How the text looks": "شكل النص",
@@ -1404,9 +1418,6 @@ export const AR: Record<string, string> = {
   "The morning adhkār are complete": "اكتملت أذكار الصباح",
   "The evening adhkār are complete": "اكتملت أذكار المساء",
   "Now, or later: Orbit keeps your place.": "الآن أو لاحقًا: يحفظ Orbit موضعك.",
-  "The morning and evening adhkār come one at a time, with larger Arabic and the count under your thumb.": "تأتي أذكار الصباح والمساء ذكرًا ذكرًا، بخط عربي أكبر والعدّ تحت إبهامك.",
-  "Stopped halfway? Orbit opens where you were. A tap too many can always be taken back.": "توقفت في المنتصف؟ يفتح Orbit حيث كنت. ويمكنك دائمًا التراجع عن الضغطة الزائدة.",
-  "Tap “Morning” or “Evening” at the top for the list, or to see everything on one page again.": "اضغط «الصباح» أو «المساء» في الأعلى لترى القائمة، أو لتعود إلى عرض الكل في صفحة واحدة.",
 
   // Settings → Alerts
   "Alerts": "التنبيهات",

@@ -7,7 +7,7 @@ import { cancelPrayerAlerts, requestNotificationPermission, resetAlertActions, s
 import "./App.css";
 
 import { ErrorBoundary } from "@/components/orbit/ErrorBoundary";
-import type { PracticeSection } from "@/components/orbit/PracticeView";
+import type { AdhkarAsked, PracticeSection } from "@/components/orbit/PracticeView";
 import type { ToolKey } from "@/components/orbit/Tools";
 import { TabBar, type TabKey } from "@/components/orbit/TabBar";
 import { showToast, ToastHost } from "@/components/orbit/Toast";
@@ -41,6 +41,8 @@ import { usePrayerTracker } from "@/hooks/orbit/usePrayerTracker";
 import { useSettings } from "@/hooks/useSettings";
 
 import { defaultAdhkarSession, type AdhkarSession } from "@/lib/orbit/adhkar";
+import { isNewVisit } from "@/lib/orbit/adhkarPlace";
+import { AFTER_FOR } from "@/lib/orbit/worshipNow";
 import { calculationMethods, getMethodDetails, locationPresets } from "@/lib/orbit/constants";
 import {
   createPrayerCalculator,
@@ -147,8 +149,9 @@ export default function App() {
   // "Your prayers", opened from Today.
   const [prayersOpen, setPrayersOpen] = useState(false);
   const [practiceTool, setPracticeTool] = useState<ToolKey | null>(null);
-  const [practiceSection, setPracticeSection] = useState<PracticeSection>("tasbih");
-  const [adhkarSession, setAdhkarSession] = useState<AdhkarSession | null>(null);
+  const [practiceSection, setPracticeSection] = useState<PracticeSection>("home");
+  const [adhkarAsked, setAdhkarAsked] = useState<AdhkarAsked | null>(null);
+  const leftWorship = useRef(0);
   const [tasbihStart, setTasbihStart] = useState<number | undefined>(undefined);
   const tracker = usePrayerTracker();
   const [qada, setQada, qadaLoaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
@@ -399,7 +402,7 @@ export default function App() {
 
   // After marking the current day's prayer (anywhere: the sky card, the tracker, an alert's
   // "Prayed" button), Today offers the after-prayer tasbīḥ.
-  const [afterPrayer, setAfterPrayer] = useState<FardKey | null>(null);
+  const [afterPrayer, setAfterPrayer] = useState<{ prayer: FardKey; at: number } | null>(null);
   const dismissAfterPrayer = useCallback(() => setAfterPrayer(null), []);
 
   /**
@@ -422,7 +425,7 @@ export default function App() {
       // filling in the past doesn't mean you prayed it here or just now.
       prayedPlaces.record(coords, `${dayKey(day)}:${running}`);
       // Whoever said how it was prayed isn't asked again.
-      if (!quality) setAfterPrayer(running);
+      if (!quality) setAfterPrayer({ prayer: running, at: Date.now() });
     }
     void cancelPrayerAlerts(dayKey(day), record.done);
 
@@ -516,7 +519,7 @@ export default function App() {
         | undefined;
       if (extra?.open === "adhkar") {
         setPracticeSection("adhkar");
-        setAdhkarSession(extra.session ?? null);
+        setAdhkarAsked(extra.session ? { session: extra.session } : null);
         setTab("practice");
         return;
       }
@@ -574,9 +577,11 @@ export default function App() {
   const changeTab = useCallback((next: TabKey) => {
     // An adhkār session opened from an alert applies to that visit only.
     if (next !== "practice") {
-      setAdhkarSession(null);
+      setAdhkarAsked(null);
       setPracticeTool(null);
     }
+    // Back on Today at Asr, nobody is asked how they prayed Dhuhr: the next prayer comes first.
+    if (next === "today") setAfterPrayer((last) => (last && Date.now() - last.at >= AFTER_FOR ? null : last));
     setSettingsPage(null);
     setPrayersOpen(false);
     setTab((current) => {
@@ -800,13 +805,13 @@ export default function App() {
             method={methodInfo}
             onStartTasbih={() => {
               setTasbihStart(Date.now());
-              setPracticeSection("tasbih");
+              setPracticeSection("after");
               changeTab("practice");
             }}
-            afterPrayer={afterPrayer}
+            afterPrayer={afterPrayer?.prayer ?? null}
             onDismissAfterPrayer={dismissAfterPrayer}
             onOpenAdhkar={(session) => {
-              setAdhkarSession(session);
+              setAdhkarAsked({ session: session });
               setPracticeSection("adhkar");
               changeTab("practice");
             }}
@@ -922,7 +927,9 @@ export default function App() {
             section={practiceSection}
             onSectionChange={setPracticeSection}
             onUpdate={updateSettings}
-            adhkarSession={adhkarSession}
+            adhkarAsked={adhkarAsked}
+            onAskAdhkar={setAdhkarAsked}
+            marked={afterPrayer}
             adhkarNow={() => {
               const today = calc(getDateInTimeZone(new Date(), coords.timeZone));
               return defaultAdhkarSession(new Date(), today.fajr, today.asr);
@@ -1013,9 +1020,15 @@ export default function App() {
         onChange={(next) => {
           // The tab you are on leads back to its first page.
           if (next === tab) {
-            setPracticeSection("tasbih");
+            setPracticeSection("home");
             setPracticeTool(null);
             setTabVisit((n) => n + 1);
+          } else if (tab === "practice") {
+            leftWorship.current = Date.now();
+          } else if (next === "practice" && isNewVisit(leftWorship.current, Date.now())) {
+            // After a while Worship opens with what fits now, not with what was open then.
+            setPracticeSection("home");
+            setPracticeTool(null);
           }
           changeTab(next);
         }}

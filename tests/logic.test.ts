@@ -1807,6 +1807,66 @@ for (const [name, lat, lng, bearing, km] of [
   check("reading: a damaged size still shows text", arabicSize(NaN) === ARABIC_SIZES[0] && arabicSize(99) === ARABIC_SIZES[3] && arabicSize(-2) === ARABIC_SIZES[0] && arabicSize(undefined as never) === ARABIC_SIZES[0]);
 }
 
+// ---------- Worship: what fits now ----------
+{
+  const { worshipNow, AFTER_FOR } = await import("../src/lib/orbit/worshipNow");
+  const { afterState, freshTasbih, inMode, AFTER_STEPS } = await import("../src/lib/orbit/tasbihSession");
+  const calc = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS);
+  const today = new Date(2026, 11, 28, 12);
+  const times = calc(today);
+  const min = 60000;
+  const none = { begun: false, done: false };
+  const done = { begun: true, done: true };
+  const idle = { ...none, at: 0 };
+  type Input = Parameters<typeof worshipNow>[0];
+  const at = (time: number, more: Partial<Input> = {}, day = today) => {
+    const now = worshipNow({ now: new Date(time), today: day, calc, hijriMethod: "umalqura", hijriAdjustment: 0, marked: null, after: idle, adhkar: { morning: none, evening: none }, ...more } as Input);
+    return now.kind === "after" ? `after ${now.prayer}` : now.kind === "adhkar" ? now.session : `quiet ${now.complete ?? "-"} ${now.evening ? "asr" : "-"}`;
+  };
+  const dhuhr = times.dhuhr.getTime();
+  const asr = times.asr.getTime();
+  check("worship: the morning's until Dhuhr, the evening's from Asr", at(times.fajr.getTime() + min) === "morning" && at(dhuhr - min) === "morning" && at(asr) === "evening");
+  check("worship: what was missed isn't mentioned", at(dhuhr + min) === "quiet - asr");
+  check("worship: complete is said once, without something to do", at(dhuhr - min, { adhkar: { morning: done, evening: none } }) === "quiet morning asr" && at(asr + min, { adhkar: { morning: none, evening: done } }) === "quiet evening -");
+  check("worship: before Fajr nothing is asked", at(times.fajr.getTime() - 30 * min) === "quiet - -");
+  const marked = { prayer: "dhuhr" as const, at: dhuhr + 20 * min };
+  check("worship: a prayer just marked comes first", at(marked.at + min, { marked }) === "after dhuhr" && at(asr + 6 * min, { marked: { prayer: "asr", at: asr + 5 * min } }) === "after asr");
+  check("worship: but not for hours", at(marked.at + AFTER_FOR, { marked }) === "quiet - asr");
+  check("worship: begun, it stays a while after the last step", at(marked.at + AFTER_FOR + min, { marked, after: { begun: true, done: false, at: marked.at + 25 * min } }) === "after dhuhr");
+  check("worship: said is said", at(marked.at + min, { marked, after: { ...done, at: marked.at } }) === "quiet - asr");
+
+  // Two counts, each with its own place.
+  const day = "2026-12-28";
+  const after = { ...freshTasbih(day), step: 3, count: 12, afterAt: 1000 };
+  const free = { ...inMode(after, "free"), count: 40 };
+  check("tasbīḥ: a count of your own starts at none and leaves the steps alone", inMode(after, "free").count === 0 && inMode(after, "free").step === 0 && inMode(free, "after").step === 3 && inMode(free, "after").count === 12);
+  check("tasbīḥ: and the other way around", inMode(inMode(free, "after"), "free").count === 40 && inMode(free, "free") === free);
+  check("tasbīḥ: the steps are known also while the other is open", afterState(free, day, 500).step === 3 && afterState(free, day, 500).begun);
+  check("tasbīḥ: the steps after an earlier prayer aren't this one's", !afterState({ ...after, step: AFTER_STEPS, count: 0 }, day, 2000).done && afterState({ ...after, step: AFTER_STEPS, count: 0 }, day, 1000).done);
+  check("tasbīḥ: yesterday's don't count, nor a count from before 2.11", !afterState(after, "2026-12-29", 0).begun && !afterState({ ...after, afterAt: undefined }, day, 1).begun);
+}
+
+// ---------- Worship: one search ----------
+{
+  const { searchWorship } = await import("../src/lib/orbit/worshipSearch");
+  const { adhkarFor } = await import("../src/lib/orbit/adhkar");
+  const { AR } = await import("../src/lib/i18n-ar");
+  const same = (text: string) => text;
+  const arabic = (text: string) => AR[text] ?? text;
+  const find = (query: string, translate = same, now: "morning" | "evening" = "morning") => searchWorship(query, translate, now);
+  check("worship search: nothing typed is no search", find("") === null && find("  ") === null);
+  check("worship search: only signs finds nothing", find("ʿ")?.duas.length === 0 && find("ʿ")?.parts.length === 0);
+  const parts: Array<[string, string]> = [["zakat", "more"], ["eclipse", "more"], ["kaza", "qada"], ["qada", "qada"], ["99", "names"], ["counter", "tasbih"], ["salah", "after"], ["Morning", "adhkar"]];
+  const missed = parts.filter(([query, part]) => !find(query)?.parts.includes(part as never)).map(([query]) => query);
+  check("worship search: finds the parts by other words", missed.length === 0, missed.join(", "));
+  check("worship search: and in Arabic", find("زكاة", arabic)?.parts.includes("more") === true && find("القضاء", arabic)?.parts.includes("qada") === true && (find("النوم", arabic)?.duas.length ?? 0) > 0);
+  const kursi = find("kursi");
+  check("worship search: a dhikr in both sets shows once, in the one of this time", kursi?.adhkar.filter((hit) => hit.id === "kursi").length === 1 && kursi.adhkar[0].session === "morning" && find("kursi", same, "evening")?.adhkar[0].session === "evening");
+  const wrong = (["morning", "evening"] as const).flatMap((session) => adhkarFor(session).filter((item) => { const hit = find(item.title, same, session)?.adhkar.find((other) => other.id === item.id); return !hit || adhkarFor(hit.session)[hit.place].id !== item.id; }).map(({ id }) => id));
+  check("worship search: every dhikr is found by its name and opens at its place", wrong.length === 0, wrong.join(", "));
+  check("worship search: duʿāʾs as in their own search", (find("anger")?.duas.length ?? 0) > 0 && (find("wudu")?.duas.length ?? 0) > 0 && find("xyzzy")?.duas.length === 0);
+}
+
 // ---------- Is the Qibla for where the phone is? ----------
 {
   const { comparePlaces, qiblaPlace } = await import("../src/lib/orbit/placeCheck");

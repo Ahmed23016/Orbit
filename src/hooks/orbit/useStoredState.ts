@@ -40,11 +40,19 @@ export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStat
   const [loaded, setLoaded] = useState(false);
   // Off when what is stored couldn't be read: saving would then destroy it.
   const writable = useRef(true);
+  // What another copy just told this one. It is saved there and isn't passed on: an echo that arrives
+  // after a newer change would undo it.
+  const heard = useRef<{ value: unknown } | null>(null);
+  const own = useRef<((next: unknown) => void) | null>(null);
 
   useEffect(() => {
     const set = listeners.get(key) ?? new Set();
     listeners.set(key, set);
-    const listener = (next: unknown) => setValue(next as T);
+    const listener = (next: unknown) => {
+      heard.current = { value: next };
+      setValue(next as T);
+    };
+    own.current = listener;
     set.add(listener);
     return () => {
       set.delete(listener);
@@ -70,12 +78,14 @@ export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStat
   }, [key]);
 
   useEffect(() => {
-    if (loaded) {
+    const echo = heard.current !== null && heard.current.value === value;
+    heard.current = null;
+    if (loaded && !echo) {
       if (writable.current) {
         void Preferences.set({ key, value: JSON.stringify(value) }).catch((error) => logError(`storage write ${key}`, error));
       }
       // Tell the other copies; one that already has this value ignores it (same reference).
-      for (const listener of listeners.get(key) ?? []) listener(value);
+      for (const listener of listeners.get(key) ?? []) if (listener !== own.current) listener(value);
     }
   }, [key, value, loaded]);
 

@@ -43,6 +43,7 @@ export function QuietHero({
   setting,
   title,
   back,
+  low = false,
   children,
 }: {
   look: HorizonLook;
@@ -51,6 +52,8 @@ export function QuietHero({
   title: string;
   /** The way back on a phone; a wide screen has the menu. */
   back?: { label: string; onClick: () => void };
+  /** A strip of sky, so what is below it fits on the first screen. */
+  low?: boolean;
   children?: ReactNode;
 }) {
   const [ref, { width, height }] = useSize({ width: 375, height: 220 });
@@ -79,13 +82,13 @@ export function QuietHero({
         width={width}
         height={height}
         horizon={height - (wide ? 52 : 34)}
-        up={wide ? 96 : 62}
+        up={low ? 24 : wide ? 96 : 62}
         down={30}
         scale={wide ? 1.2 : 0.72}
         moon={moon}
       />
       <div className="orbit-page relative">
-        <div className="flex min-h-11 items-start justify-between gap-4 text-[0.9375rem]">
+        <div className={cn("flex min-h-11 items-start justify-between gap-4 text-[0.9375rem]", low && "hidden")}>
           {back ? (
             <button
               type="button"
@@ -98,12 +101,12 @@ export function QuietHero({
           ) : null}
           <PlaceAndDate setting={setting} now={now} className="ms-auto hidden pt-2 lg:block" />
         </div>
-        <h1 className="mt-2 text-[2.5rem] leading-none font-medium tracking-[-0.03em] lg:mt-10 lg:text-[4.25rem]">
+        <h1 className={cn("leading-none font-medium tracking-[-0.03em]", low ? "text-[2.125rem]" : "mt-2 text-[2.5rem] lg:mt-10 lg:text-[4.25rem]")}>
           {title}
         </h1>
         {children}
       </div>
-      <div className="h-[7.25rem] lg:h-[11rem]" />
+      <div className={low ? "h-[4.5rem]" : "h-[7.25rem] lg:h-[11rem]"} />
     </section>
   );
 }

@@ -34,25 +34,32 @@ export const DUA_WORDS: Record<string, string> = {
 /** Without the article, so "نوم" finds "النوم". */
 const wordsOf = (text: string) => plainLetters(text).split(" ").map((word) => word.replace(/^و?ال(?=\p{L}{2})/u, ""));
 
+/** Whether a text has every typed word; null when nothing that counts was typed. */
+export function matcher(query: string): ((text: string) => boolean) | null {
+  const typed = wordsOf(query).filter(Boolean);
+  if (typed.length === 0) return null;
+  return (text) => {
+    const words = wordsOf(text);
+    // The start of a word, or a longer form of it ("sleeping"); in Arabic also what a prefix hides.
+    return typed.every((word) =>
+      words.some(
+        (part) =>
+          part.startsWith(word) ||
+          (part.length > 3 && word.startsWith(part)) ||
+          (/\p{Script=Arabic}/u.test(word) && word.length > 2 && part.includes(word)),
+      ),
+    );
+  };
+}
+
 /** The groups with only the duʿāʾs in which every typed word is found; everything for an empty search. */
 export function searchDuas(query: string, translate: (text: string) => string): DuaGroup[] {
-  const typed = wordsOf(query).filter(Boolean);
-  if (typed.length === 0) return query.trim() ? [] : DUA_GROUPS;
+  const fits = matcher(query);
+  if (!fits) return query.trim() ? [] : DUA_GROUPS;
   return DUA_GROUPS.map((group) => ({
     ...group,
-    duas: group.duas.filter((dua) => {
-      const words = wordsOf(
-        [dua.title, translate(dua.title), group.title, translate(group.title), DUA_WORDS[dua.id], dua.meaning, DUA_LATIN[dua.id], dua.arabic].join(" "),
-      );
-      // The start of a word, or a longer form of it ("sleeping"); in Arabic also what a prefix hides.
-      return typed.every((word) =>
-        words.some(
-          (part) =>
-            part.startsWith(word) ||
-            (part.length > 3 && word.startsWith(part)) ||
-            (/\p{Script=Arabic}/u.test(word) && word.length > 2 && part.includes(word)),
-        ),
-      );
-    }),
+    duas: group.duas.filter((dua) =>
+      fits([dua.title, translate(dua.title), group.title, translate(group.title), DUA_WORDS[dua.id], dua.meaning, DUA_LATIN[dua.id], dua.arabic].join(" ")),
+    ),
   })).filter((group) => group.duas.length > 0);
 }

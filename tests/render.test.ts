@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import type { FardKey } from "../src/lib/orbit/schedule";
 import type { HorizonKey } from "../src/lib/orbit/horizon";
 
-(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.10.0";
+(globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.11.0";
 
 const { ensureLanguage, setLanguage } = await import("../src/lib/i18n");
 const { DEFAULT_SETTINGS } = await import("../src/lib/orbit/settings");
@@ -74,13 +74,14 @@ const monthProps = (style: HorizonKey = "mountains", dark = false) => ({
   getDone: () => ["fajr" as const],
   onToggle: noop,
 });
-type Section = "tasbih" | "adhkar" | "duas" | "names" | "qada" | "more";
+type Section = "home" | "after" | "tasbih" | "adhkar" | "duas" | "names" | "qada" | "more";
 const worshipProps = (section: Section, style: HorizonKey = "mountains", dark = false) => ({
   look: lookOf(style, dark),
   setting,
   section,
   onSectionChange: noop,
-  adhkarSession: "morning" as const,
+  adhkarAsked: section === "adhkar" ? { session: "morning" as const } : null,
+  onAskAdhkar: noop,
   adhkarNow: () => "morning" as const,
   onUpdate: noop,
 });
@@ -239,7 +240,11 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ["Today, simple and paused", h(TodayView, { ...todayProps(), simple: true, tracker: { ...tracker, getPaused: () => ["fajr", "dhuhr", "asr", "maghrib", "isha"] as FardKey[] } })],
   ["Today, simple without tracker", h(TodayView, { ...todayProps(), simple: true, tracker: { ...tracker, enabled: false } }), /^(?!.*Mark prayed)/s],
   ["Calendar", h(MonthView, monthProps()), /Islamic midnight/],
-  ["Worship", h(PracticeView, worshipProps("tasbih")), /of 3</],
+  ["Worship", h(PracticeView, worshipProps("home")), /Morning and evening[\s\S]*After the prayer[\s\S]*Duʿāʾs[\s\S]*Tasbīḥ[\s\S]*Qaḍāʾ[\s\S]*The 99 Names[\s\S]*Tools/],
+  ["Worship, a prayer just marked", h(PracticeView, { ...worshipProps("home"), marked: { prayer: "dhuhr" as const, at: Date.now() } }), /After (Dhuhr|Jumuʿah)[\s\S]*in 7 steps[\s\S]*Begin/],
+  ["Worship, simple", h(PracticeView, { ...worshipProps("home"), simple: true }), /The 99 Names(?![\s\S]*Tools)/],
+  ["After the prayer", h(PracticeView, worshipProps("after")), /After the prayer[\s\S]*Step 1 of 7[\s\S]*of 3</],
+  ["Tasbīḥ, a count of your own", h(PracticeView, worshipProps("tasbih")), /of 100</],
   ["Settings", h(SettingsView, settingsProps()), /Search settings/],
   ["Adhkār, one at a time", h(PracticeView, worshipProps("adhkar")), /1 of 9[\s\S]*Āyat al-Kursī[\s\S]*I('|&#x27;)ve said it/],
   ["Adhkār, all on one page", h(AdhkarList, { initialSession: "evening" as const }), /Glory and praise/],
@@ -259,7 +264,8 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ...HORIZONS.flatMap(({ key }) =>
     [false, true].flatMap((dark): Array<[string, ReactElement]> => [
       [`Calendar, ${key}${dark ? " dark" : ""}`, h(MonthView, monthProps(key, dark))],
-      [`Worship, ${key}${dark ? " dark" : ""}`, h(PracticeView, worshipProps("tasbih", key, dark))],
+      [`Worship, ${key}${dark ? " dark" : ""}`, h(PracticeView, worshipProps("home", key, dark))],
+      [`Tasbīḥ, ${key}${dark ? " dark" : ""}`, h(PracticeView, worshipProps("tasbih", key, dark))],
       [`Settings, ${key}${dark ? " dark" : ""}`, h(SettingsView, settingsProps(key, dark))],
     ])
   ),
@@ -313,6 +319,8 @@ for (const [name, element] of screens()) renders(`${name} (Arabic)`, element);
     ["Settings", h(SettingsView, settingsProps())],
     ["Adhkār", h(PracticeView, worshipProps("adhkar"))],
     ["Adhkār, all on one page", h(AdhkarList, { initialSession: "morning" as const })],
+    ["Worship", h(PracticeView, worshipProps("home"))],
+    ["After the prayer", h(PracticeView, worshipProps("after"))],
     ["Tasbīḥ", h(PracticeView, worshipProps("tasbih"))],
     ["Qaḍāʾ", h(PracticeView, worshipProps("qada"))],
     ["Qibla guide", h(QiblaGuide, { now: new Date(), qibla: 120, latitude: place.latitude, longitude: place.longitude, timeZone: place.timeZone, hour12: false })],

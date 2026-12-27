@@ -6,7 +6,7 @@
 
 **Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
 
-![Version](https://img.shields.io/badge/version-2.10.0-b8892e?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.11.0-b8892e?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
 ![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
@@ -75,6 +75,8 @@ Arabic. It is built with React, TypeScript and Vite, and packaged for Android an
 
 ### Worship
 
+- Worship opens with what fits now: the morning or evening adhkār, or the tasbīḥ after a prayer you just marked. Below it is
+  one search over adhkār and duʿāʾs, and a list of everything.
 - After-prayer adhkār in order: istighfār, *Allāhumma anta s-salām*, 33 × 3, the tahlīl and Āyat
   al-Kursī.
 - Morning and evening adhkār one at a time, with the count under the thumb, or all on one page. Orbit opens where you
@@ -118,7 +120,8 @@ be switched on at the end or later in Settings.
 |---|---|
 | Mark a prayer as prayed | "Mark prayed" on the top card, the tracker, or "Prayed ✓" on the alert |
 | See details of a prayer | Tap it in the list (swipe the sheet down to close) |
-| After-prayer adhkār | Tap "Begin" next to "The tasbīḥ after the prayer" after marking a prayer |
+| After-prayer adhkār | Tap "Begin" next to "The tasbīḥ after the prayer" after marking a prayer, or Worship → After the prayer |
+| Count a dhikr of your own | Worship → Tasbīḥ |
 | List of the adhkār, or all on one page | Tap "Morning" or "Evening" at the top while reading |
 | Larger Arabic in the adhkār | Tap "Aa" while reading |
 | Find the Qibla | Qibla tab |

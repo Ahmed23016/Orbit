@@ -35,9 +35,9 @@ export function Tip({ id, text, className }: { id: string; text: string; classNa
 }
 
 const WHATS_NEW = [
-  "The morning and evening adhkār come one at a time, with larger Arabic and the count under your thumb.",
-  "Stopped halfway? Orbit opens where you were. A tap too many can always be taken back.",
-  "Tap “Morning” or “Evening” at the top for the list, or to see everything on one page again.",
+  "Worship opens with what fits now: the morning or evening adhkār, or the tasbīḥ after the prayer you just marked.",
+  "One search finds adhkār and duʿāʾs. Everything else is in one list below it.",
+  "Your own tasbīḥ and the one after the prayer each keep their own count.",
 ];
 
 export function WhatsNewLines() {
