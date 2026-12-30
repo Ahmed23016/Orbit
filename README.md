@@ -1,253 +1,153 @@
 <div align="center">
 
-<img src="public/icon-512.png" alt="Orbit" width="112" height="112" />
+<img src="public/icon-512.png" alt="Orbit's icon: a golden crescent with an orbit around it" width="104" height="104" />
 
 # Orbit
 
-**Prayer times, Qibla and the Hijri calendar for Android, iPhone and the web.**
+**A calm prayer app: prayer times, Qibla and the Hijri calendar, in English and Arabic.**
 
-![Version](https://img.shields.io/badge/version-2.11.0-b8892e?style=flat-square)
-![Android](https://img.shields.io/badge/Android-3ddc84?style=flat-square&logo=android&logoColor=white)
-![iOS](https://img.shields.io/badge/iOS-111111?style=flat-square&logo=apple&logoColor=white)
-![Web](https://img.shields.io/badge/Web-5a67d8?style=flat-square)
-![Languages](https://img.shields.io/badge/English%20%C2%B7%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9-2f6b48?style=flat-square)
+[![Download for Android](https://img.shields.io/badge/Download_for_Android-8a5f10?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Ahmed23016/Orbit/releases/latest/download/app-release.apk)
+[![Open in the browser](https://img.shields.io/badge/Open_in_the_browser-1d2b4a?style=for-the-badge)](https://orbit-sigma-eight.vercel.app)
 
-[Features](#features) · [Using the app](#using-the-app) · [Data and privacy](#data-and-privacy) · [Development](#development)
+[![Latest release](https://img.shields.io/github/v/release/Ahmed23016/Orbit?style=flat-square&label=release&color=8a5f10)](https://github.com/Ahmed23016/Orbit/releases/latest)
+![Android 7.0 or later](https://img.shields.io/badge/Android-7.0_or_later-1d2b4a?style=flat-square)
+
+[Install](#install) · [What it does](#what-it-does) · [Privacy](#privacy) · [Good to know](#good-to-know) · [Help](#help-and-feedback) · [Development](#development)
+
+<img src="docs/assets/hero.webp" alt="Three phones showing Orbit's Today screen: in Arabic in the afternoon, in English at sunset, and at night in dark colours. Each shows the next prayer, the sun's path and the day's five prayers." width="920" />
+
+<br />
 
 </div>
 
----
+Orbit answers one question first: **which prayer is it now, and which comes next?** Around that it helps you keep up
+with your prayers, find the Qibla, and read the adhkār.
 
-Orbit calculates prayer times on the device, shows the Qibla direction, keeps the Hijri calendar,
-and has a prayer tracker, adhkār, duʿāʾs and a few tools. The interface is available in English and
-Arabic. It is built with React, TypeScript and Vite, and packaged for Android and iOS with Capacitor.
+It is free. There are no ads, no account and no analytics, and your records stay on your device.
 
-## Features
+## A look inside
 
-### Prayer times
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%"><a href="docs/assets/screen-qibla.webp"><img src="docs/assets/screen-qibla.webp" alt="Qibla screen: South-east, 125.6 degrees, 4,553 km to Makkah, with a compass" width="260" /></a><br /><b>Find the Qibla</b><br />By compass or sun</td>
+    <td align="center" valign="top" width="33%"><a href="docs/assets/screen-adhkar.webp"><img src="docs/assets/screen-adhkar.webp" alt="Reading the evening adhkār: one dhikr in Arabic, Latin letters and English, with a large button to count it" width="260" /></a><br /><b>Read the adhkār</b><br />With their sources</td>
+    <td align="center" valign="top" width="33%"><a href="docs/assets/screen-tracker.webp"><img src="docs/assets/screen-tracker.webp" alt="Your prayers: a week of dots for the five daily prayers, 30 of 35 marked" width="260" /></a><br /><b>Keep track</b><br />On your device</td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%"><a href="docs/assets/screen-calendar.webp"><img src="docs/assets/screen-calendar.webp" alt="Calendar: December with the Hijri date under every day and the length of daylight through the year" width="260" /></a><br /><b>See both calendars</b><br />Hijri and Gregorian</td>
+    <td align="center" valign="top" width="33%"><a href="docs/assets/screen-ramadan.webp"><img src="docs/assets/screen-ramadan.webp" alt="Today in Ramadan: iftar in 1 hour 21 minutes, at Maghrib" width="260" /></a><br /><b>Follow Ramadan</b><br />Suhoor and iftar</td>
+    <td align="center" valign="top" width="33%"><a href="docs/assets/screen-worship.webp"><img src="docs/assets/screen-worship.webp" alt="Worship: the evening adhkār to continue, a search field, and a list of everything else" width="260" /></a><br /><b>Open what fits now</b><br />Search the rest</td>
+  </tr>
+</table>
 
-- Times are calculated on the device with [`adhan`](https://github.com/batoulapps/adhan-js). All
-  common calculation methods are available, with both Asr opinions, high-latitude rules, per-prayer
-  adjustments and an elevation setting. A mosque's timetable can be imported as a CSV file and is
-  then used instead of the calculation for the days it covers. The timetable, jamāʿah times and
-  adjustments only count near the place they were set for (within 50 km). Where each regional method
-  comes from, and how it compares with official times, is in [docs/CALCULATION-METHODS.md](docs/CALCULATION-METHODS.md).
-- The Today screen has two halves. The sky shows what is coming: the next prayer, a countdown, the Hijri date (which
-  changes at Maghrib) and the sun's path, on which the prayers you marked light up. Below the horizon is what is now: the
-  current prayer and until when, and the day's five prayers in a row, where a tap marks one. The full timetable with
-  sunrise is under "All times". How it works and why is in [docs/HORIZON-2.8.md](docs/HORIZON-2.8.md).
-- Between them is one suggestion that fits the moment: morning or evening adhkār, the Friday sunnahs, a
-  sunnah fast the evening before, and in Ramadan the time until iftar or the end of suhoor. It goes
-  away when it is done, or for the day with the cross.
-- Alerts can be set per prayer, with their own lead time, plus an optional alert before the mosque's
-  jamāʿah and quiet hours. Each alert has "Prayed ✓" (which counts from the start of the prayer's
-  time) and "Remind in 10 min" buttons. Alerts are
-  handed to the phone up to two months ahead on Android; an iPhone takes 64 at a time, so there Orbit
-  asks to be opened before they run out. An optional reminder comes before
-  a prayer's time ends if it isn't marked yet, and a marked prayer no longer rings. Quiet hours count
-  for every reminder except suhoor; those that can move come just before or after.
+<details>
+<summary>On a computer</summary>
+<br />
+<img src="docs/assets/screen-computer.webp" alt="Orbit in a wide browser window: the next prayer, the sun's path across the sky and the day's five prayers" width="900" />
+</details>
 
-### Tracker and qaḍāʾ
+<sub>Real screens of Orbit 2.11.0 with sample records, taken in a browser at phone size. The Android app is built from the same code. Tap a picture to enlarge it.</sub>
 
-- Each prayer can be marked as prayed (on time, late or in jamāʿah), along with the sunnah prayers.
-  Stats show streaks, a 12-week overview and a summary of the current Hijri year and of Ramadan.
-- Prayers that were not marked on days the tracker was used can be added to the qaḍāʾ list. They
-  stay in view for five weeks.
-- A pause covers days someone doesn't pray, such as during menstruation: from one prayer to the first
-  one prayed again. Nothing is asked or added to qaḍāʾ in it and streaks carry over. It can also be
-  entered or corrected afterwards (Today → Your prayers → Pause).
-- While travelling (Settings → set a home), Dhuhr is only asked about once Asr is over, and Maghrib
-  once Isha is, since they may be combined.
-- The qaḍāʾ section counts prayers and fasts to make up, with a daily pace and an estimate of the
-  finish date. In Ramadan, Today asks about yesterday's fast if it wasn't marked. After Ramadan, days
-  that were not marked as fasted can be added as fasts to make up. Any day can be marked as fasted in
-  Calendar, also as one that is made up.
-
-### Qibla
-
-- A compass corrected for magnetic declination, with an optional vibration guide. The apps say when the
-  compass can't be trusted; a website on Android can't know.
-- A "Sky Window" view (also with the camera) that shows the sun, the moon and the Qibla direction.
-- Instructions for finding the Qibla from the sun, a shadow, the moon or the Pole Star.
-- Rasd al-Qibla: the time each day when the sun is in the Qibla direction (so a shadow lies on the
-  Qibla line), shown on a shadow dial, and the two days a year when the sun is over the Kaʿbah.
-- A globe of the places where prayers were marked.
-
-### Worship
-
-- Worship opens with what fits now: the morning or evening adhkār, or the tasbīḥ after a prayer you just marked. Below it is
-  one search over adhkār and duʿāʾs, and a list of everything.
-- After-prayer adhkār in order: istighfār, *Allāhumma anta s-salām*, 33 × 3, the tahlīl and Āyat
-  al-Kursī.
-- Morning and evening adhkār one at a time, with the count under the thumb, or all on one page. Orbit opens where you
-  stopped. The size of the Arabic can be chosen. Each has its source and reward. Narrations outside al-Bukhārī and Muslim
-  show who graded them how, also where scholars differ ([how texts are checked](docs/RELIGIOUS-CONTENT.md)). Adhkār and duʿāʾs are also written in
-  Latin letters (Settings → Appearance & language → Pronunciation).
-- Everyday duʿāʾs (a selection from Ḥiṣn al-Muslim), with favourites, and the 99 Names with explanations.
-- A tasbīḥ counter, also for a dhikr and number of your own. On Android the volume keys can be used to count.
-- Tools: a zakāt calculator with a reminder for the zakāt year (which can have started earlier), upcoming eclipses with the eclipse
-  prayer, mosques nearby (OpenStreetMap) and prayer times during a flight.
-
-### Calendar and seasons
-
-- A month view with Hijri dates, Islamic events, crescent-sighting estimates, sunnah fasts, eclipses
-  and the days logged in the tracker. Times can be exported to a calendar file (.ics).
-- Ramadan: suhoor and iftar countdowns, a fast tracker, the odd nights of the last ten and a
-  timetable.
-- Jumuʿah: a checklist of the Friday sunnahs and an optional al-Kahf reminder.
-- Travel: when far from home, the shortening and combining times and the number of days at the place.
-
-### Appearance
-
-- Five horizon styles (clear sky, sea, dunes, mountains and plain) for the view at the top of the screen.
-- Six colour palettes, each with a light and dark version.
-- Separate layouts for phones and for wide screens.
-- Simple mode, which shows Today as a plain list of the times and hides the extra tools and statistics.
-- Three text sizes and support for reduced motion.
-- On Android: home-screen widgets (next prayer, sky, ring and Hijri date) and a live wallpaper with an
-  adjustable darkness. Both use the selected palette.
-
-## Using the app
-
-**First launch.** Choose the language and whether to start in simple mode. Then allow
-location access or pick a city; Orbit suggests the calculation method used in that region. A backup from
-another phone can be restored on the first screen. Alerts can
-be switched on at the end or later in Settings.
-
-**Daily use**
-
-| Task | How |
-|---|---|
-| Mark a prayer as prayed | "Mark prayed" on the top card, the tracker, or "Prayed ✓" on the alert |
-| See details of a prayer | Tap it in the list (swipe the sheet down to close) |
-| After-prayer adhkār | Tap "Begin" next to "The tasbīḥ after the prayer" after marking a prayer, or Worship → After the prayer |
-| Count a dhikr of your own | Worship → Tasbīḥ |
-| List of the adhkār, or all on one page | Tap "Morning" or "Evening" at the top while reading |
-| Larger Arabic in the adhkār | Tap "Aa" while reading |
-| Find the Qibla | Qibla tab |
-| Refresh the times | Pull down on the Today screen |
-| Switch saved places | Hold the place name at the top of Today |
-
-**Where to find settings**
-
-- Simple mode, cards and the live wallpaper: Settings → Appearance & language → Today screen.
-- Colour palette: Settings → Appearance & language → Colours.
-- Everything that rings, whether something on the phone holds it back, trying an alert, your own sound
-  (Android) and quiet hours: Settings → Alerts.
-- The prayer tracker on or off: Settings → Appearance & language → Today screen.
-- Backup and restore: Settings → Backup & about. The backup is a single file containing the settings,
-  tracker, qaḍāʾ and other saved data. The page shows when the last one was made; after two months of
-  records without one, Today mentions it once (and again after half a year at the earliest). Restoring
-  replaces what is on the device and first keeps a copy of it, so it can be undone. On Android nothing is
-  copied to Google: removing the app removes the records, unless a file was saved.
-- On Android 12 and later, allow "Alarms & reminders" so alerts arrive on time.
-
-## Data and privacy
-
-All data (settings, tracker, places, backups) is stored on the device. There are no accounts and no
-analytics. Prayer times, time zones and the city list work offline.
-
-The app contacts outside services only in these cases:
-
-- City search and the place name for "Use my location": OpenStreetMap Nominatim. For the name, only a
-  position rounded to about 1 km is sent.
-- Mosques nearby, when Search is pressed: OpenStreetMap Overpass, with a position rounded to about 1 km.
-- The optional "Look up" card: cloud cover from Open-Meteo, using a location rounded to about 10 km.
-
-"Send feedback" creates a text report that the user chooses to share; it does not include the location.
-
-## Development
-
-Requirements: Node.js 22.6 or later. For Android builds: Android Studio with the Android SDK and
-JDK 21 (`JAVA_HOME` set). For iOS builds: macOS with Xcode.
-
-```bash
-npm install
-npm run dev        # http://localhost:5173
-```
-
-| Command | Description |
-|---|---|
-| `npm run dev` | Development server |
-| `npm run lint` | ESLint |
-| `npm test` | Logic tests, then render tests of the main screens in English and Arabic |
-| `npm run build` | Type-check and build the web app into `dist/` |
-| `npm run cap:sync` | Build and copy the web app into the Android and iOS projects |
-| `npm run cap:open:android` | Open the Android project in Android Studio |
-| `npm run cap:open:ios` | Open the iOS project in Xcode |
-
-### Project layout
-
-```text
-src/components/orbit/   screens and cards
-src/lib/orbit/          logic: prayer times, Hijri dates, sky, Qibla, qaḍāʾ, palettes, wallpaper drawing
-src/lib/i18n*.ts        translations (English text is the key; Arabic is loaded when selected)
-src/services/           alerts, backups, native bridge
-src/hooks/orbit/        app services, stored state, sensors
-android/, ios/          Capacitor projects (Android: widgets, live wallpaper, auto-silent)
-public/fonts/           Cormorant Garamond (SIL Open Font License), used by the wallpaper and widgets
-public/runners/         iOS background task that adds alerts beyond the first 64, when iOS runs it
-tests/                  logic and render tests
-docs/                   release plans and the wallpaper preview page
-```
-
-### Conventions
-
-- All interface text goes through `t()` or `tn()` (for counts). Arabic is in `src/lib/i18n-ar.ts`;
-  content such as adhkār and the prayer guide is in `src/lib/i18n-ar-content.ts`. Tests fail if a
-  string has no Arabic translation or if an Arabic screen shows English text.
-- Colours come from the `--o-*` CSS variables. Palettes are defined in `src/lib/orbit/palettes.ts`; a
-  test checks every text colour for WCAG AA contrast.
-- Every stored key must be included in the backup or listed as deliberately excluded; a test checks this.
-- The live wallpaper is drawn by `src/lib/orbit/wallpaperArt.ts` (for the in-app preview) and by
-  `SkyWallpaperService.java` (on Android). The two should be kept in sync. `docs/wallpaper-preview.html`
-  shows it at different times of day when opened through the dev server.
+## Install
 
 ### Android
 
-Debug APK:
+You need Android 7.0 or later, with an up-to-date *Android System WebView* (it updates through the Play Store).
+
+1. On your phone, **[download `app-release.apk`](https://github.com/Ahmed23016/Orbit/releases/latest/download/app-release.apk)** (about 8 MB).
+2. Open the file. Android asks once whether your browser may install apps; allow it.
+3. Open Orbit. Choose your language, then a city or your location.
+
+Orbit isn't in the Play Store, so Android may warn about an app from outside it, and **updates don't install by themselves**.
+To update, download the newer version and install it over the old one. Your records stay.
+Google is also adding [extra steps](https://android-developers.googleblog.com/2026/03/android-developer-verification.html) for apps from
+developers it hasn't verified, so your phone may ask you to confirm more than once or to wait.
+
+> [!IMPORTANT]
+> **Coming from 2.6.0 or older?** Those versions were signed with a different key, so Android won't update them. Save a
+> backup first (Settings → Backup & about) and keep that file outside the app. Then remove Orbit, install the new version and
+> restore the backup on the first screen. Removing the app also removes its records.
+
+### iPhone and computer
+
+Open **[Orbit in your browser](https://orbit-sigma-eight.vercel.app)**. You can add it to your home screen, and after the first visit it also opens without
+internet. A website can only alert you while it is open. There is no iPhone app to download; see [Good to know](#good-to-know).
+
+## What it does
+
+**Prayer times.** Calculated on your device, with 17 calculation methods, both opinions for Asr and your own corrections. You can
+also import your mosque's timetable. Alerts are set per prayer, and one page shows what on your phone might hold them back.
+
+**Your prayers.** Mark a prayer with one tap, also afterwards. Pause for days you don't pray. Keep count of missed prayers and
+fasts to make up (qaḍāʾ). A change made by accident can be undone.
+
+**Qibla.** A compass corrected for magnetic north, and ways to find the direction from the sun, a shadow, the moon or the
+Pole Star.
+
+**Worship.** Morning, evening and after-prayer adhkār, everyday duʿāʾs, a tasbīḥ counter and the 99 Names.
+
+**Calendar and seasons.** Hijri dates, Islamic events and sunnah fasts, a Ramadan timetable, Fridays and travel.
+
+**Made to suit you.** Light and dark, six colour palettes, three text sizes, a simple mode with only the essentials. On
+Android also home-screen widgets and a live wallpaper.
+
+Everything in detail, and where to find it: **[the guide](docs/GUIDE.md)**.
+
+## Privacy
+
+- Settings, records and places are stored on your device. Orbit has no account, no analytics and no server for your data.
+- Prayer times, the Qibla direction and the texts work without internet.
+- Four things do use the internet, and send only this:
+
+| When | To | What is sent |
+|---|---|---|
+| You search for a city online | OpenStreetMap | What you typed |
+| You use your location, to show the town's name | OpenStreetMap | Your position, rounded to about 1 km |
+| You search for mosques nearby | OpenStreetMap | Your position, rounded to about 1 km |
+| "Look up" is switched on (it is off by default) | Open-Meteo | Your position, rounded to about 10 km |
+
+Like every website, these services also see your internet address. Backups are plain files: anyone who has one can read it.
+
+What each Android permission is for, and what Orbit doesn't protect against: **[privacy and permissions](docs/PRIVACY.md)**.
+
+## Good to know
+
+- **Prayer times are calculations.** They can differ from your mosque by some minutes. Follow your mosque, and set a correction if
+  needed. [How the regional methods were compared](docs/CALCULATION-METHODS.md).
+- **No scholar has reviewed the religious texts yet.** They were compared with published collections. Each narration shows its
+  source, and outside al-Bukhārī and Muslim who graded it and how, including where scholars differ or call it weak. Orbit gives no
+  fatwa. [How texts are checked, and what is still open](docs/RELIGIOUS-CONTENT.md).
+- **Hijri dates are calculated** and can differ from the moon sighting where you live. You can shift them in Settings.
+- **Alerts depend on your phone.** Some phones hold them back to save battery. Try one under Settings → Alerts before you rely
+  on it. The [full test on real phones](docs/DEVICE-TEST-2.7.1.md) hasn't been done yet.
+- **iPhone app.** The code contains an iOS project, but it has never been tested on an iPhone and isn't published.
+
+## Help and feedback
+
+- **Something doesn't work, or a time or text is wrong?** [Open an issue](https://github.com/Ahmed23016/Orbit/issues/new/choose). Issues are public, so leave
+  out your address and private records.
+- **Something about security?** See [SECURITY.md](SECURITY.md).
+- **What changed?** See the [changelog](CHANGELOG.md) and [all releases](https://github.com/Ahmed23016/Orbit/releases).
+
+## Development
+
+Orbit is built with React, TypeScript and Vite, and packaged with Capacitor. With Node.js 22.6 or later:
 
 ```bash
-npm run cap:sync
-cd android
-./gradlew assembleDebug        # Windows: .\gradlew.bat assembleDebug
+git clone https://github.com/Ahmed23016/Orbit.git
+cd Orbit
+npm ci
+npm run dev        # http://localhost:5173
 ```
 
-The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
+Building for Android, the project layout and the conventions are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Before you change
+something, read [CONTRIBUTING.md](CONTRIBUTING.md). All documents: [docs](docs/README.md).
 
-Signed release: set `ORBIT_UPLOAD_STORE_FILE`, `ORBIT_UPLOAD_STORE_PASSWORD`, `ORBIT_UPLOAD_KEY_ALIAS`
-and `ORBIT_UPLOAD_KEY_PASSWORD`, then run `./gradlew assembleRelease bundleRelease`. The generated
-signing values are kept in `android/signing-secrets.local.txt`, which is not committed.
+## Licence and thanks
 
-### iOS
+No licence has been chosen yet. You can read the code here, but that alone gives no permission to reuse or redistribute it.
 
-Run `npm run cap:sync` and `npm run cap:open:ios`, set the signing team in Xcode and enable Background
-Modes (fetch and processing, already declared in `Info.plist`). iOS allows 64 pending notifications,
-so the app schedules the nearest ones and a background task adds more when iOS runs it, which isn't
-certain; the last alert therefore asks to open Orbit. After `cap sync` on Windows the paths in
-`ios/App/CapApp-SPM/Package.swift` have backslashes; run it on the Mac before building.
-
-### Versioning
-
-Before a release, update the version in `package.json`, in `android/app/build.gradle` (`versionName`,
-and `versionCode` increased by one) and in Xcode (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`).
-
-### CI and deployment
-
-- `.github/workflows/ci.yml` runs on pushes and pull requests: lint, web build, a debug APK and a
-  Vercel deployment (preview for pull requests, production for `main`).
-- `.github/workflows/release-mobile.yml` runs for tags such as `v2.1.0`: it builds a release APK,
-  attaches it to the GitHub release and deploys to Vercel.
-- Vercel needs the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`.
-
-### Troubleshooting
-
-- The phone app shows old code: run `npm run cap:sync` again.
-- A native project is missing: `npx cap add android` or `npx cap add ios`.
-- Alerts arrive late, silent or not at all: Settings → Alerts says what Orbit can see and lets you try one.
-  On Android, allow "Alarms & reminders" for Orbit.
-- A signed release fails: check that the four `ORBIT_UPLOAD_*` variables are set.
-
-### Release plans
-
-What comes next and why: [docs/BACKLOG.md](docs/BACKLOG.md). Earlier plans: [1.2](docs/PLAN-1.2.md) · [1.3](docs/PLAN-1.3-UX.md) · [1.4](docs/PLAN-1.4.md) · [1.5 and later](docs/PLAN-1.5.md)
+Orbit builds on the work of others, among them [adhan-js](https://github.com/batoulapps/adhan-js) for prayer times,
+[Astronomy Engine](https://github.com/cosinekitty/astronomy) for the sun and moon, [OpenStreetMap](https://www.openstreetmap.org/copyright)
+contributors for places and mosques, [Open-Meteo](https://open-meteo.com) for cloud cover, and the typefaces Geist, Noto and Cormorant
+Garamond. The full list with licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
