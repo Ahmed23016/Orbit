@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How do I do something in Orbit?
+    url: https://github.com/Ahmed23016/Orbit/blob/main/docs/GUIDE.md
+    about: The guide explains every part and where to find it.
+  - name: What may come next?
+    url: https://github.com/Ahmed23016/Orbit/blob/main/docs/BACKLOG.md
+    about: Look here before suggesting a feature.

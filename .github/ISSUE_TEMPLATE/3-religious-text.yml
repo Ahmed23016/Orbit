@@ -1,0 +1,32 @@
+name: A mistake in a religious text
+description: Arabic, pronunciation, meaning, source, grading or a ruling
+title: "Text: "
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Which text, and where in Orbit?
+      placeholder: "Evening adhkār, number 3"
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong, and what should it be?
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Source
+      description: "Book and number, or sūrah and āyah, that someone else can open"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Orbit version
+      description: Settings → Backup & about
+      placeholder: "2.11.0"
+    validations:
+      required: false
