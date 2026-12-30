@@ -1,6 +1,6 @@
 # Today in 2.8: The Horizon
 
-The approved direction is the hybrid in [`concepts-2.8`](concepts-2.8/README.md). This is what was refined, and why, as it was built. Pictures next to the mock-up and 2.7: [`horizon-2.8`](horizon-2.8). **Above the horizon you look at what is coming. Below it you act on what is now.**
+The approved direction is the hybrid in [`concepts-2.8`](archive/concepts-2.8/README.md). This is what was refined, and why, as it was built. Pictures next to the mock-up and 2.7: [`horizon-2.8`](archive/horizon-2.8). **Above the horizon you look at what is coming. Below it you act on what is now.**
 
 ## The screen, top to bottom
 
@@ -96,7 +96,7 @@ Found by using it, not by looking at it. Each was reproduced first.
 | "Not prayed" looked the same as "not marked" | A cross, everywhere the same |
 | Tablet: a stretched phone | Now and the times side by side, two columns below |
 
-Pictures: [phone](horizon-2.8/11-refined-phone.jpg), [tablet, computer, phone on its side](horizon-2.8/12-refined-wide.jpg). Pictures 1 to 10
+Pictures: [phone](archive/horizon-2.8/11-refined-phone.jpg), [tablet, computer, phone on its side](archive/horizon-2.8/12-refined-wide.jpg). Pictures 1 to 10
 are from before this round.
 
 ## How it was checked (25 December 2026)

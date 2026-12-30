@@ -113,7 +113,7 @@ page can stay as "Show all". [Picture](worship-session.jpg).
 and still opens straight from Today after a prayer.
 
 **What this doesn't promise.** "Before sleep" and more duʿāʾs need sources and a reviewer first
-([policy](../RELIGIOUS-CONTENT.md)).
+([policy](../../RELIGIOUS-CONTENT.md)).
 
 ## Reliability
 
