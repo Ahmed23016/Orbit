@@ -1,0 +1,83 @@
+# Changelog
+
+What changed for people who use Orbit. The newest version is on top. Downloads are under [Releases](https://github.com/Ahmed23016/Orbit/releases).
+
+## [2.11.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.11.0) · 2026-12-27
+
+- Worship opens with what fits now: the morning or evening adhkār, or the tasbīḥ after a prayer you just marked.
+- One search finds adhkār, duʿāʾs and the parts of Worship, in English and Arabic.
+- Your own tasbīḥ and the steps after the prayer each keep their own count.
+- Fixed: Today could still ask how you prayed the last prayer when the next one had begun.
+- Fixed: an older value could overwrite a newer one when two parts of Orbit used the same record.
+
+## [2.10.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.10.0) · 2026-12-27
+
+- Adhkār are read one at a time, with larger Arabic and the count under the thumb. The list on one page stays as a choice.
+- Orbit opens where you stopped, and names what you skipped at the end.
+- The size of the Arabic, the pronunciation and the meaning can be chosen while reading.
+
+## [2.9.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.9.0) · 2026-12-27
+
+- Settings → Alerts shows what holds alerts back on your phone, with one button to solve it.
+- "Try an alert" sends one in ten seconds or in an hour.
+- On Android you can choose your own sound, and another one for Fajr.
+
+## [2.8.1](https://github.com/Ahmed23016/Orbit/releases/tag/v2.8.1) · 2026-12-25
+
+Includes 2.7.1 and 2.8.0, which were not published separately.
+
+- A new Today screen: the sky shows what is coming, below the horizon is what is now, with the five prayers in one row.
+- Android plans alerts up to two months ahead, so they keep coming when Orbit isn't opened.
+- Orbit no longer asks for your location in the background, and records are no longer copied to Google's backup.
+- More countries follow their own calculation, compared with official times.
+- Adhkār, duʿāʾs and narrations show their number and who graded them.
+- Android warns when the compass isn't accurate.
+
+## [2.7.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.7.0) · 2026-12-24
+
+First version signed with the permanent key. Older versions can't be updated in place: see the [README](README.md#install). Includes 2.6.1.
+
+- Restoring a backup first keeps a copy of what was there, and can be undone.
+- Simple mode shows the day's times as a plain list.
+- Only a position rounded to about 1 km goes to OpenStreetMap.
+- More changes can be undone, and small buttons are easier to hit.
+
+## [2.6.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.6.0) · 2026-12-24
+
+- Fewer, better-timed alerts, and one reminder about a prayer that isn't marked yet.
+
+## [2.5.1](https://github.com/Ahmed23016/Orbit/releases/tag/v2.5.1) · 2026-12-24
+
+- Mosque times only count near their mosque.
+- Damaged records are kept as a copy, never overwritten.
+
+## [2.5.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.5.0) · 2026-12-24
+
+- Unmarked prayers can be found for five weeks.
+- Fasts can be marked on any allowed day, also as made up.
+- A backup can be restored from the welcome screen.
+- Duʿāʾs can be shared and kept as favourites; add your own dhikr.
+
+## [2.4.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.4.0) · 2026-12-24
+
+- A pause for days someone doesn't pray, also entered afterwards.
+- While travelling, Orbit waits for the later prayer before asking.
+- Ramadan asks about yesterday's fast if it wasn't answered.
+
+## [2.3.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.3.0) · 2026-12-23
+
+- Today shows one suggestion that fits the moment.
+- Adhkār and duʿāʾs are also written in Latin letters.
+
+## [2.2.1](https://github.com/Ahmed23016/Orbit/releases/tag/v2.2.1) · 2026-12-23
+
+- Marking a prayer later no longer saves it as prayed late.
+- Every change to the prayer records can be undone.
+
+## [2.2.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.2.0) · 2026-12-23
+
+- Every screen rebuilt around the horizon, with five styles and a layout for computers.
+
+## Earlier versions
+
+1.0.0 (April 2026) to 2.1.1 (November 2026) were made without a changelog. They are listed under [Releases](https://github.com/Ahmed23016/Orbit/releases).

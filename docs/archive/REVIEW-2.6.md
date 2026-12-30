@@ -1,7 +1,7 @@
 # Review of Orbit 2.6.0 (24 December 2026)
 
 Nothing was built. Every point was checked in the code or in the running app (browser, phone size
-375 × 812 unless noted). "Code" means read, not tried. Pictures: `docs/review-before-after.png`; the
+375 × 812 unless noted). "Code" means read, not tried. Pictures: `docs/archive/review-before-after.png`; the
 "after" ones are mock-ups made in the test browser.
 
 **Not checked:** a real phone (alerts, widgets, wallpaper, compass, sharing), airplane mode, a screen

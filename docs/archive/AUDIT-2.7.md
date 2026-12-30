@@ -1,12 +1,12 @@
 # Orbit 2.7.0: product and quality audit (25 December 2026)
 
-**Later note:** what is still open now stands in [BACKLOG.md](BACKLOG.md); this page is the evidence behind it.
+**Later note:** what is still open now stands in [BACKLOG.md](../BACKLOG.md); this page is the evidence behind it.
 
 Nothing in the app was changed. This is a fresh look at 2.7.0; `REVIEW-2.6.md` remains the review of 2.6.0.
 
 **How to read the evidence.** Each finding carries one of these labels:
 
-- **Seen**: observed in the running app (pictures in `docs/audit-2.7/`).
+- **Seen**: observed in the running app (pictures in `docs/archive/audit-2.7/`).
 - **Tested**: reproduced with a script or measured against another source.
 - **Code**: follows from reading the code or a plugin's code; not seen on a phone.
 - **Idea**: a judgement or an assumption that still needs proof.

@@ -1,0 +1,55 @@
+name: A prayer time is wrong
+description: A time that differs from your mosque or official timetable
+title: "Time: "
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please leave out your home address, exact location, backup files and private records.
+  - type: input
+    id: place
+    attributes:
+      label: City and country
+      description: A city is enough
+    validations:
+      required: true
+  - type: input
+    id: date
+    attributes:
+      label: Date and prayer
+      placeholder: "29 December 2026, Fajr"
+    validations:
+      required: true
+  - type: input
+    id: orbit
+    attributes:
+      label: Time in Orbit
+    validations:
+      required: true
+  - type: input
+    id: official
+    attributes:
+      label: Official time
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Where the official time comes from
+      description: A link if there is one
+    validations:
+      required: true
+  - type: input
+    id: method
+    attributes:
+      label: Calculation method in Orbit
+      description: "Settings → Prayer times. Mention your own corrections, if any"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Orbit version
+      description: Settings → Backup & about
+      placeholder: "2.11.0"
+    validations:
+      required: true

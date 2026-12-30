@@ -1,8 +1,8 @@
 # Backlog, roadmap and decisions
 
 What could still be done for Orbit, why, and in what order. **Only what the owner agreed to is built.** The evidence is in
-[REVIEW-2.8.md](REVIEW-2.8.md) and [AUDIT-2.7.md](AUDIT-2.7.md). Last updated: 27 December 2026. 2.9.0 (alerts you can check)
-and 2.10.0 (adhkār one at a time) are published; 2.11.0 (Worship opens with what fits now) is built but not published.
+[REVIEW-2.8.md](archive/REVIEW-2.8.md) and [AUDIT-2.7.md](archive/AUDIT-2.7.md). Last updated: 27 December 2026. 2.9.0 (alerts you can check),
+2.10.0 (adhkār one at a time) and 2.11.0 (Worship opens with what fits now) are published.
 
 **How to use it.** Add nothing without evidence. When something is done, remove it here and mention it in the commit.
 
@@ -23,7 +23,7 @@ Orbit isn't trustworthy enough without these.
 
 | ID | What | Value | How often | Weight | Effort | Risk | Needs | Upkeep | Done when |
 |---|---|---|---|---|---|---|---|---|---|
-| R1 | Test alerts, update and backup on a phone ([plan](DEVICE-TEST-2.7.1.md)) | Highest | Daily | Highest | S, by you | – | Your phone | – | Tests 1 to 5, 10 and 11 pass |
+| R1 | Test alerts, update and backup on a phone ([plan](DEVICE-TEST-2.7.1.md)) | Highest | Daily | Highest | S, by you | – | Your phone | – | Tests 1 to 5 and 10 to 12 pass |
 
 ### Whenever possible
 
@@ -85,7 +85,7 @@ Android and Capacitor, and reported mistakes. That is a good end, not a failure.
 
 ## Decisions for the owner
 
-1. **Publish 2.11.0?** *Advice: after test 12 on your phone.*
+1. **Which licence, if any?** Without one, nobody may reuse the code. *Advice: decide before accepting code from others.*
 2. **Who reviews the religious texts?** Without someone, no new content. That person can also decide on "Bismillāh" at the toilet,
    the duʿāʾ on entering home (Abū Dāwūd 5096, called weak), and how long "Eid Mubarak" shows.
 3. **Gradings.** Orbit names the scholars and says where they differ. *Advice: keep it so until a reviewer says otherwise.*

@@ -1,6 +1,6 @@
 # Review of everything outside Today (25 December 2026, on 2.8.0)
 
-What works, what doesn't, and how I know. What to do about it, and in which order, is in [BACKLOG.md](BACKLOG.md).
+What works, what doesn't, and how I know. What to do about it, and in which order, is in [BACKLOG.md](../BACKLOG.md).
 This is how 2.8.0 was. **2.8.1 repaired these:** Qibla says for which place it is and notices a journey; a tapped day in the
 calendar comes into view; Settings says when alerts are blocked; the Hijri widget changes at Maghrib; a tap and a reset in
 adhkār can be taken back; duʿāʾs and settings are found with everyday words; the camera view has Arabic words; al-Kahf is asked
@@ -115,7 +115,7 @@ explains the battery setting on a help page. Better is to say it in the app, onl
 
 ## Religious correctness
 
-- Checked again on Today: sunset, midnight, white days, Ramadan, imsak, Jumuʿah. See [HORIZON-2.8.md](HORIZON-2.8.md).
+- Checked again on Today: sunset, midnight, white days, Ramadan, imsak, Jumuʿah. See [HORIZON-2.8.md](../HORIZON-2.8.md).
 - No scholar has seen the texts and rulings yet. That is still the largest gap in trust.
 - "Eid al-Fitr Mubarak" shows on 1 to 3 Shawwāl, while the day of Eid itself is the 1st. A question for a reviewer.
 - "Bismillāh" before entering the toilet still has no source of its own.

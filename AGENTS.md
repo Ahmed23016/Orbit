@@ -3,7 +3,7 @@
 Orbit is a calm, private prayer app in English and Arabic: prayer times, Qibla, Hijri calendar,
 tracker and qaḍāʾ, adhkār. React 19, TypeScript, Vite, Tailwind v4, Capacitor 8 (Android, iOS project,
 web). No accounts, ads, analytics or server; everything is stored on the device.
-`README.md` describes the features, the project layout and the conventions. Read it first.
+`docs/GUIDE.md` describes the features; `docs/DEVELOPMENT.md` the project layout and the conventions. Read them first.
 
 ## Rules from the owner
 
@@ -13,7 +13,8 @@ web). No accounts, ads, analytics or server; everything is stored on the device.
   either without a clear request. Work on a new branch.
 - Look and feel: classy, calm, modern but not futuristic. Never childish. No emojis. No birthdays or
   anniversaries. One clear thing at a time; improve what exists before adding more.
-- The README explains; it doesn't sell.
+- The README explains; it doesn't sell. It is for people who don't know Orbit yet: details go in `docs/GUIDE.md`. When what is
+  stored, sent or asked for changes, change `docs/PRIVACY.md` and the README too.
 - Religious content needs a reliable source. Where scholars differ, say so or offer the choice. Don't
   write adhkār, hadith or rulings from memory without a source that can be checked.
 - Existing records, settings and backups must keep working after every change.
@@ -99,8 +100,8 @@ For anything visible also check: a small phone (335 px) and a computer, light an
 
 Change the number in `package.json`, `package-lock.json` (the first two places),
 `android/app/build.gradle` (`versionName`, and `versionCode` + 1),
-`ios/App/App.xcodeproj/project.pbxproj` (`MARKETING_VERSION`, and `CURRENT_PROJECT_VERSION` + 1), the
-README badge and `__APP_VERSION__` in `tests/render.test.ts`. Update `WHATS_NEW` in
+`ios/App/App.xcodeproj/project.pbxproj` (`MARKETING_VERSION`, and `CURRENT_PROJECT_VERSION` + 1), and
+`__APP_VERSION__` in `tests/render.test.ts`. Add the version to `CHANGELOG.md`. Update `WHATS_NEW` in
 `src/components/orbit/Tip.tsx` (about three lines, with Arabic). Commit messages say what changed for
 the user, with the version at the end, like the existing ones.
 
