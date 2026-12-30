@@ -2095,5 +2095,119 @@ for (const [name, lat, lng, bearing, km] of [
   check("beads: no limit goes round again after 33", same(beadsFor(33, 0), 33, 33) && same(beadsFor(34, 0), 33, 1) && same(beadsFor(0, 0), 33, 0));
 }
 
+{
+  // ---------- The two layouts of Today ----------
+  const { layoutFor, mergeSettings } = await import("../src/lib/orbit/settings");
+  const { timesList } = await import("../src/lib/orbit/todayState");
+  const { markPrayers, unmarkPrayers } = await import("../src/lib/orbit/record");
+  check("layout: from before there was a choice, and one from later, show the horizon", [undefined, null, "", "compact", 3, "toString"].every((value) => layoutFor(value) === "horizon") && layoutFor("timetable") === "timetable");
+  check("layout: settings without one get the horizon, in both modes", [true, false].every((simpleMode) => { const s = normalizeSettings({ simpleMode } as never); return s.todayLayout === "horizon" && s.simpleMode === simpleMode; }));
+  check("layout: an unknown one from a newer Orbit isn't lost", (normalizeSettings({ todayLayout: "compact" } as never) as { todayLayout: string }).todayLayout === "compact");
+  const plain = normalizeSettings({ simpleMode: false, showTracker: true, todayCards: { reminder: false, insights: true, suggestions: false } } as never);
+  const switched = mergeSettings(plain, { todayLayout: "timetable" });
+  check("layout: choosing one changes nothing else", JSON.stringify({ ...switched, todayLayout: "horizon" }) === JSON.stringify(plain));
+  const round = mergeSettings(mergeSettings(switched, { simpleMode: true }), { simpleMode: false });
+  check("layout: Simple mode and back keeps it", round.todayLayout === "timetable");
+  check("layout: it survives a restart", normalizeSettings(JSON.parse(JSON.stringify(round))).todayLayout === "timetable");
+
+  // A place far from the zone these tests run in, so a mix-up of zones would show.
+  for (const [zone, latitude, longitude] of [["Pacific/Auckland", -36.85, 174.76], ["America/Los_Angeles", 34.05, -118.24], ["Europe/Amsterdam", 52.37, 4.9]] as const) {
+    const calcAt = createPrayerCalculator(latitude, longitude, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto", DEFAULT_SETTINGS.timeOffsets);
+    const day = new Date(2026, 9, 14, 12);
+    const tomorrow = shiftDay(day, 1);
+    const today = calcAt(day);
+    const morrow = calcAt(tomorrow);
+    const minute = 60000;
+    const see = (at: number, stays: boolean) => {
+      const now = new Date(at);
+      return timesList({ stays, now, today: getDateInTimeZone(now, zone), calc: calcAt });
+    };
+    const both = (at: number) => [see(at, true), see(at, false)];
+    check(`layout ${zone}: Fajr differs from day to day here`, morrow.fajr.getTime() - today.fajr.getTime() !== 86400000);
+    check(`layout ${zone}: just before Isha both show this day`, both(today.isha.getTime() - minute).every((list) => dayKey(list.day) === dayKey(day) && list.next === "isha" && list.marks && !list.upcoming));
+    const after = both(today.isha.getTime() + minute);
+    check(`layout ${zone}: after Isha the timetable keeps the day, the list under the horizon moves on`, dayKey(after[0].day) === dayKey(day) && dayKey(after[1].day) === dayKey(tomorrow));
+    check(`layout ${zone}: tomorrow can be looked at, never marked`, after[0].marks && dayKey(after[0].upcoming!.day) === dayKey(tomorrow) && after[0].upcoming!.times.fajr.getTime() === morrow.fajr.getTime() && !after[1].marks && after[1].now === undefined);
+    check(`layout ${zone}: today's Fajr isn't called the next one after Isha`, after[0].next === undefined && after[1].next === "fajr");
+    const midnight = new Date(getDateInTimeZone(new Date(morrow.fajr.getTime() - minute), zone));
+    check(`layout ${zone}: just before Fajr it is still yesterday's prayer day`, dayKey(midnight) === dayKey(tomorrow) && both(morrow.fajr.getTime() - minute).every((list, index) => dayKey(list.day) === dayKey(index ? tomorrow : day)));
+    check(`layout ${zone}: at Fajr the new day begins in both`, both(morrow.fajr.getTime()).every((list) => dayKey(list.day) === dayKey(tomorrow) && list.next === "sunrise" && list.marks && !list.upcoming));
+    check(`layout ${zone}: Maghrib doesn't turn the prayer day`, both(today.maghrib.getTime() + minute).every((list) => dayKey(list.day) === dayKey(day) && list.next === "isha"));
+    // Isha after midnight, marked in the timetable and taken back.
+    const late = new Date(morrow.fajr.getTime() - 30 * minute);
+    const list = see(late.getTime(), true);
+    const empty = { done: [], q: {}, n: [] };
+    const log: Record<string, ReturnType<typeof unmarkPrayers>> = { [dayKey(shiftDay(day, -1))]: { ...empty, done: ["isha"] }, [dayKey(day)]: { ...empty, done: ["maghrib"] }, [dayKey(tomorrow)]: empty };
+    const others = () => JSON.stringify([log[dayKey(shiftDay(day, -1))], log[dayKey(tomorrow)]]);
+    const before = others();
+    log[dayKey(list.day)] = markPrayers(log[dayKey(list.day)], EMPTY_QADA, list.day, ["isha"]).record;
+    check(`layout ${zone}: Isha marked after midnight belongs to the evening before`, log[dayKey(day)].done.join() === "maghrib,isha" && others() === before);
+    log[dayKey(list.day)] = unmarkPrayers(log[dayKey(list.day)], ["isha"]);
+    check(`layout ${zone}: taking it back touches that day only`, log[dayKey(day)].done.join() === "maghrib" && others() === before);
+  }
+
+  // ---------- The appearance draft ----------
+  const { appearanceOf, changesIn, DEFAULT_APPEARANCE, undoOf, valuesBefore } = await import("../src/lib/orbit/appearance");
+  const { confirmedSaver } = await import("../src/lib/orbit/confirmedSave");
+  check("appearance: the defaults are Auto, Sand and Clear", JSON.stringify(DEFAULT_APPEARANCE) === JSON.stringify({ theme: "system", palette: "sand", horizon: "clear" }));
+  check("appearance: an unknown one is shown as what is on the screen", JSON.stringify(appearanceOf({ theme: "sepia", palette: "later", horizon: "moon" } as never)) === JSON.stringify(DEFAULT_APPEARANCE));
+  const base = appearanceOf(plain);
+  check("appearance: only what was changed is applied", JSON.stringify(changesIn(base, { ...base, palette: "clay" })) === '{"palette":"clay"}' && Object.keys(changesIn(base, { ...base })).length === 0);
+
+  type Settings = typeof plain;
+  const app = (start: Settings) => {
+    const state = { live: start, stored: start, writes: 0, answer: "saved" as "saved" | "failed" | "blocked", during: null as null | (() => void) };
+    const save = confirmedSaver({
+      latest: () => state.live,
+      merge: mergeSettings,
+      write: async (next) => {
+        state.writes += 1;
+        const answer = state.answer;
+        await Promise.resolve();
+        const meanwhile = state.during;
+        state.during = null;
+        meanwhile?.();
+        if (answer === "saved") state.stored = next;
+        return answer;
+      },
+      accept: (next) => {
+        state.live = next;
+      },
+    });
+    return { state, save };
+  };
+  {
+    const { state, save } = app(plain);
+    check("save: written first, then shown", (await save(() => ({ palette: "clay" }))) === "saved" && state.live.palette === "clay" && state.stored === state.live);
+    check("save: nothing to change writes nothing", (await save(() => null)) === "unchanged" && state.writes === 1);
+    state.answer = "failed";
+    const before = state.live;
+    check("save: a failed write changes nothing", (await save(() => ({ palette: "dusk" }))) === "failed" && state.live === before && state.stored === before);
+    state.answer = "blocked";
+    check("save: neither does storage that may not be written", (await save(() => ({ palette: "dusk" }))) === "blocked" && state.live === before);
+    state.answer = "saved";
+    check("save: trying again works", (await save(() => ({ palette: "dusk" }))) === "saved" && state.stored.palette === "dusk");
+  }
+  {
+    const { state, save } = app(plain);
+    state.during = () => { state.live = mergeSettings(state.live, { language: "ar", todayCards: { insights: false } }); };
+    await save(() => ({ palette: "clay", theme: "dark" }));
+    check("save: another setting changed meanwhile is kept, also in storage", state.live.language === "ar" && !state.live.todayCards.insights && state.live.palette === "clay" && state.stored === state.live);
+  }
+  {
+    const { state, save } = app(plain);
+    const order = await Promise.all([save(() => ({ todayLayout: "timetable" })), save(() => ({ todayLayout: "horizon" })), save(() => ({ todayLayout: "timetable" }))]);
+    check("save: quick taps are saved in order and the last one stays", order.every((result) => result === "saved") && state.live.todayLayout === "timetable" && state.stored === state.live);
+  }
+  {
+    const patch = { palette: "clay" as const, theme: "dark" as const };
+    const before = valuesBefore(patch, plain);
+    const applied = mergeSettings(plain, patch);
+    check("undo: puts back only what was changed", JSON.stringify(undoOf(before, patch, mergeSettings(applied, { horizon: "sea", language: "ar" }))) === JSON.stringify({ palette: plain.palette, theme: plain.theme }));
+    check("undo: a newer choice stays", JSON.stringify(undoOf(before, patch, mergeSettings(applied, { palette: "ocean" }))) === JSON.stringify({ theme: plain.theme }));
+    check("undo: with everything changed since there is nothing to do", undoOf(before, patch, mergeSettings(applied, { palette: "ocean", theme: "light" })) === null);
+  }
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exitCode = failures ? 1 : 0;

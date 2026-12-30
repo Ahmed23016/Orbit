@@ -15,6 +15,8 @@ export type SettingEntry = {
   android?: boolean;
   /** The row on the alerts page it is in, which then stands open. */
   fold?: AlertFold;
+  /** Chosen in the appearance editor, which then opens. */
+  edit?: true;
 };
 
 /** The rows of the alerts page. */
@@ -102,11 +104,12 @@ export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries:
     key: "appearance",
     title: "Appearance & language",
     entries: [
-      { name: "Theme", words: "dark light night mode ليلي داكن" },
-      { name: "Horizon", words: "sky sea dunes mountains plain picture background" },
-      { name: "Colours", words: "color colors palette sand sage ocean" },
-      { name: "Text size", words: "font bigger larger letters خط" },
-      { name: "Language", words: "arabic english العربية" },
+      { name: "Theme", words: "dark light night mode auto appearance ليلي داكن", edit: true },
+      { name: "Horizon", words: "sky sea dunes mountains plain picture background", edit: true },
+      { name: "Colours", words: "color colors palette sand sage ocean clay dusk graphite", edit: true },
+      { name: "Today layout", words: "timetable horizon list path arrange view vertical جدول قائمة" },
+      { name: "Text size", words: "font bigger larger letters reading خط" },
+      { name: "Language", words: "arabic english reading العربية" },
       { name: "Today screen", words: "cards home" },
       { name: "Prayer tracker", words: "record tick mark streak history" },
       { name: "Simple mode", words: "easy calm hide less" },

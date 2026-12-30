@@ -9,7 +9,8 @@ import type { HorizonKey } from "@/lib/orbit/horizon";
 import type { PaletteTokens } from "@/lib/orbit/palettes";
 import { prayerLabel, type PrayerMoment } from "@/lib/orbit/schedule";
 import type { Season } from "@/lib/orbit/seasons";
-import { formatClock } from "@/lib/orbit/time";
+import { formatClock, formatCountdown } from "@/lib/orbit/time";
+import type { Ahead } from "@/lib/orbit/todayState";
 import type { PrayerSet } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +32,12 @@ type HorizonHeroProps = {
   hour12: boolean;
   jamaah?: Date | null;
   season?: Season | null;
+  /** The timetable of the full app: all its sky has to say, such as iftar and the end of suhoor. Simple mode has a card for that. */
+  ahead?: Ahead;
+  /** The quiet line under `ahead`, in place of `jamaah` and `season`. */
+  aside?: string;
+  /** A preview: the countdown is that of `now` and doesn't tick. */
+  still?: boolean;
   /** The place and date, above the prayer's name. */
   header: ReactNode;
   onOpenSky: () => void;
@@ -38,7 +45,7 @@ type HorizonHeroProps = {
   onSkyAtTop?: (atTop: boolean) => void;
 };
 
-/** The top of Today in Simple mode: a low sky without the sun's path; the times are in the list right below. */
+/** The top of Today in Simple mode and in the timetable: a low sky without the sun's path; the times are in the list right below. */
 export function HorizonHero({
   look,
   now,
@@ -53,13 +60,18 @@ export function HorizonHero({
   hour12,
   jamaah,
   season,
+  ahead,
+  aside,
+  still = false,
   header,
   onOpenSky,
   onSkyAtTop,
 }: HorizonHeroProps) {
   const [ref, { width, height }] = useSize({ width: 375, height: 500 });
   const wide = width >= 1024;
-  const nextName = prayerLabel(next.key, nextDay);
+  const nextName = ahead?.name ?? prayerLabel(next.key, nextDay);
+  const target = ahead?.target ?? next.time;
+  const quietLine = ahead ? aside : [jamaah ? `${t("Jamāʿah")} ${formatClock(jamaah, timeZone, hour12)}` : null, season?.label].filter(Boolean).join(" · ");
   const plain = look.style === "plain";
   const horizon = height - (wide ? 52 : 26);
 
@@ -96,7 +108,7 @@ export function HorizonHero({
         onClick={onOpenSky}
         aria-label={t("Next prayer {prayer} at {time}. Open the sky view", {
           prayer: nextName,
-          time: formatClock(next.time, timeZone, hour12),
+          time: formatClock(target, timeZone, hour12),
         })}
         className="absolute inset-0 h-full w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset"
       />
@@ -107,21 +119,12 @@ export function HorizonHero({
           {nextName}
         </h1>
         <p className="mt-3 text-[1.1875rem] leading-snug tabular-nums lg:mt-5 lg:text-[1.375rem]">
-          {next.key === "sunrise" ? <>{t("Fajr ends")} </> : null}
-          {t("in")}{" "}
-          <span>
-            <LiveCountdown target={next.time} />
-          </span>
-          {t(", at {time}", { time: formatClock(next.time, timeZone, hour12) })}
+          {ahead ? (ahead.before ?? t("in")) : next.key === "sunrise" ? `${t("Fajr ends")} ${t("in")}` : t("in")}{" "}
+          <span>{still ? formatCountdown(target, now) : <LiveCountdown target={target} />}</span>
+          {ahead ? ahead.after : t(", at {time}", { time: formatClock(next.time, timeZone, hour12) })}
           {rolledOver ? t(" · tomorrow") : ""}
         </p>
-        {jamaah || season ? (
-          <p className="mt-1 text-[0.9375rem] font-medium tabular-nums">
-            {jamaah ? `${t("Jamāʿah")} ${formatClock(jamaah, timeZone, hour12)}` : null}
-            {jamaah && season ? " · " : null}
-            {season?.label}
-          </p>
-        ) : null}
+        {quietLine ? <p className="mt-1 text-[0.9375rem] font-medium tabular-nums">{quietLine}</p> : null}
       </div>
       <div className="h-[4.5rem] lg:h-[9rem]" />
     </section>

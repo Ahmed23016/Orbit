@@ -63,7 +63,7 @@ import { useAlertSync, useLocator, useMovedPrompt } from "@/hooks/orbit/useAppSe
 import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, setShowPronunciation, t, tn } from "@/lib/i18n";
 import { adoptPlaces, madeHere, settingsHere } from "@/lib/orbit/localTuning";
 import { timetableEnded, withTimetable } from "@/lib/orbit/timetable";
-import { elevationMinutes, type SettingsPatch } from "@/lib/orbit/settings";
+import { elevationMinutes, layoutFor, type SettingsPatch } from "@/lib/orbit/settings";
 import type { SettingsPage } from "@/lib/orbit/settingsSearch";
 import { canOpenAppSettings, openAppSettings, syncCountdown } from "@/services/nativeBridge";
 
@@ -128,7 +128,7 @@ function askForNotifications() {
 const TAB_ORDER: TabKey[] = ["today", "calendar", "practice", "qibla", "settings"];
 
 export default function App() {
-  const { settings, updateSettings, resetSettings, isReady } = useSettings();
+  const { settings, updateSettings, saveConfirmed, resetSettings, isReady } = useSettings();
   // Module-level language for t(); set before any child renders. Arabic loads on demand.
   setLanguage(settings.language);
   setShowMeanings(settings.showMeanings);
@@ -751,6 +751,7 @@ export default function App() {
             look={look}
             onSkyAtTop={setSkyAtTop}
             simple={settings.simpleMode}
+            layout={layoutFor(settings.todayLayout)}
             notice={<>{moved !== null ? (
               <MovedNotice
                 km={Math.round(moved)}
@@ -1001,6 +1002,7 @@ export default function App() {
             location={coords}
             calcFor={calcFor}
             onUpdate={updateHere}
+            onSave={saveConfirmed}
             onReset={() => void resetSettings()}
             onPresetChange={handlePresetChange}
             onCoordsChange={handleCoordsChange}

@@ -29,20 +29,30 @@ export async function getSettings(): Promise<AppSettings> {
   return stored.value === undefined ? DEFAULT_SETTINGS : normalizeSettings(stored.value as Partial<AppSettings>);
 }
 
-export async function saveSettings(settings: AppSettings): Promise<void> {
+/** One write at a time, so the last one asked for is the one that stays. */
+let writing: Promise<unknown> = Promise.resolve();
+
+/** Tells whether it was really written. */
+export function saveSettings(settings: AppSettings): Promise<"saved" | "failed" | "blocked"> {
   if (!canUsePreferences() || !writable) {
-    return;
+    return Promise.resolve("blocked");
   }
 
-  try {
-    await Preferences.set({
-      key: STORAGE_KEY,
-      value: JSON.stringify(settings),
-    });
-  } catch (error) {
-    // Keep the app usable, but record it: settings that don't save are a real problem.
-    logError("settings save", error);
-  }
+  const write = writing.then(async () => {
+    try {
+      await Preferences.set({
+        key: STORAGE_KEY,
+        value: JSON.stringify(settings),
+      });
+      return "saved" as const;
+    } catch (error) {
+      // Keep the app usable, but record it: settings that don't save are a real problem.
+      logError("settings save", error);
+      return "failed" as const;
+    }
+  });
+  writing = write;
+  return write;
 }
 
 export async function updateSettings(patch: SettingsPatch): Promise<AppSettings> {

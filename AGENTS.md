@@ -85,6 +85,10 @@ For anything visible also check: a small phone (335 px) and a computer, light an
   never move or give way; the sky does. The rules are in `src/lib/orbit/todayState.ts`, and which reminder comes
   first in `reminderOrder.ts` (both pure, tested). A tap on a point of the path never records. A prayer's state is drawn
   by `PrayerMark` and put into words by `stateText`, everywhere.
+- Today has two layouts in the full app (`todayLayout`, read with `layoutFor`); Simple mode goes before it and leaves it alone. Which
+  day a list shows and whether it can be marked is decided by `timesList` (`todayState.ts`, pure, tested).
+- Theme, colours and horizon are a draft in `AppearanceEditor.tsx` until Apply. What says "saved" goes through `saveConfirmed`
+  (`confirmedSave.ts`, tested): written first, shown after. The sample (`AppearancePreview.tsx`) is inert and stores, asks and times nothing.
 - The adhkār are read one at a time (`AdhkarReader.tsx`). The place isn't stored: it follows from what was counted
   (`src/lib/orbit/adhkarPlace.ts`, pure, tested). Taps just after the last count don't count for the next one. The time of
   day changes morning to evening only on a new visit, never under someone who is reading.

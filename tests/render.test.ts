@@ -12,7 +12,7 @@ const { ensureLanguage, setLanguage } = await import("../src/lib/i18n");
 const { DEFAULT_SETTINGS } = await import("../src/lib/orbit/settings");
 const { createPrayerCalculator } = await import("../src/lib/orbit/schedule");
 const { locationPresets, calculationMethods, getMethodDetails } = await import("../src/lib/orbit/constants");
-const { paletteFor } = await import("../src/lib/orbit/palettes");
+const { paletteFor, PALETTES } = await import("../src/lib/orbit/palettes");
 const { HORIZONS } = await import("../src/lib/orbit/horizon");
 const { TodayView } = await import("../src/components/orbit/TodayView");
 const { AdhkarList } = await import("../src/components/orbit/AdhkarList");
@@ -22,6 +22,8 @@ const { QiblaView } = await import("../src/components/orbit/QiblaView");
 const { MonthView } = await import("../src/components/orbit/MonthView");
 const { PracticeView } = await import("../src/components/orbit/PracticeView");
 const { SettingsView } = await import("../src/components/orbit/SettingsView");
+const { AppearanceEditor } = await import("../src/components/orbit/AppearanceEditor");
+const { LayoutPicker } = await import("../src/components/orbit/LayoutPicker");
 const { ToolsHub } = await import("../src/components/orbit/Tools");
 
 let failures = 0;
@@ -92,6 +94,7 @@ const settingsProps = (style: HorizonKey = "mountains", dark = false) => ({
   location: place,
   calcFor: () => calc,
   onUpdate: noop,
+  onSave: async () => "saved" as const,
   onReset: noop,
   onPresetChange: noop,
   onCoordsChange: noop,
@@ -192,6 +195,28 @@ const qiblaProps = () => ({
   onOpenMosques: noop,
 });
 
+/** Every combination someone can choose, in the sample: its own colours, its layout, and what has to be readable in it. */
+const editors = (): Array<[string, ReactElement, RegExp?]> => [
+  ...PALETTES.flatMap(({ key: palette }) =>
+    HORIZONS.flatMap(({ key: horizon }) =>
+      (["light", "dark"] as const).flatMap((theme) =>
+        (["horizon", "timetable"] as const).map((todayLayout): [string, ReactElement, RegExp] => {
+          const tokens = paletteFor(palette)[theme];
+          const times = ["13:25", "16:35", "19:20", "20:50"].join(".*");
+          return [
+            `Sample, ${palette} ${horizon} ${theme} ${todayLayout}`,
+            h(AppearanceEditor, { settings: { ...settings, palette, horizon, theme, todayLayout, simpleMode: false }, dark: theme === "dark", onSave: async () => "saved" as const, onClose: noop }),
+            new RegExp(`inert="" aria-hidden="true" data-preview="${todayLayout}" style="--o-bg:${tokens.bg};.*--o-accent:${tokens.accent};.*${times}`, "s"),
+          ];
+        }),
+      ),
+    ),
+  ),
+  ["Sample, simple", h(AppearanceEditor, { settings: { ...settings, simpleMode: true, todayLayout: "timetable" as const }, dark: false, onSave: async () => "saved" as const, onClose: noop }), /data-preview="simple"/],
+  ["Sample, Auto shows the day light", h(AppearanceEditor, { settings, dark: false, onSave: async () => "saved" as const, onClose: noop }), new RegExp(`--o-bg:${paletteFor("sand").light.bg}`)],
+  ["Sample, Auto shows the night dark", h(AppearanceEditor, { settings, dark: true, onSave: async () => "saved" as const, onClose: noop }), new RegExp(`--o-bg:${paletteFor("sand").dark.bg}`)],
+];
+
 const screens = (): Array<[string, ReactElement, RegExp?]> => [
   [
     "Today",
@@ -245,7 +270,12 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ["Worship, simple", h(PracticeView, { ...worshipProps("home"), simple: true }), /The 99 Names(?![\s\S]*Tools)/],
   ["After the prayer", h(PracticeView, worshipProps("after")), /After the prayer[\s\S]*Step 1 of 7[\s\S]*of 3</],
   ["Tasbīḥ, a count of your own", h(PracticeView, worshipProps("tasbih")), /of 100</],
+  ["Today, timetable", h(TodayView, { ...todayProps(), layout: "timetable" as const }), /^(?!.*<tspan).*today-times/s],
+  ["Today, timetable without tracker", h(TodayView, { ...todayProps(), layout: "timetable" as const, tracker: { ...tracker, enabled: false } }), /^(?!.*Mark prayed)/s],
+  ["Today, timetable and paused", h(TodayView, { ...todayProps(), layout: "timetable" as const, tracker: { ...tracker, getPaused: () => ["fajr", "dhuhr", "asr", "maghrib", "isha"] as FardKey[] } })],
   ["Settings", h(SettingsView, settingsProps()), /Search settings/],
+  ["Layout choice", h(LayoutPicker, { value: "timetable" as const, look: look("clear"), onChange: noop }), /^(?=(?:.*aria-checked="false"){1}).*aria-checked="true"/s],
+  ...editors(),
   ["Adhkār, one at a time", h(PracticeView, worshipProps("adhkar")), /1 of 9[\s\S]*Āyat al-Kursī[\s\S]*I('|&#x27;)ve said it/],
   ["Adhkār, all on one page", h(AdhkarList, { initialSession: "evening" as const }), /Glory and praise/],
   ["Alerts, off", h(AlertsPage, { settings, location: place, onUpdate: noop, onAllowed: noop, nextAlert: () => null }), /Prayer alerts are off/],
@@ -313,6 +343,9 @@ for (const [name, element] of screens()) renders(`${name} (Arabic)`, element);
   const arabicScreens: Array<[string, ReactElement]> = [
     ["Today", h(TodayView, todayProps())],
     ["Today, simple", h(TodayView, { ...todayProps(), simple: true })],
+    ["Today, timetable", h(TodayView, { ...todayProps(), layout: "timetable" as const })],
+    ["Layout choice", h(LayoutPicker, { value: "horizon" as const, look: look("clear"), onChange: noop })],
+    ...editors().slice(-5).map(([name, element]) => [name, element] as [string, ReactElement]),
     ["Your prayers", h(PrayersView, prayersProps())],
     ["Qibla", h(QiblaView, qiblaProps())],
     ["Calendar", h(MonthView, monthProps())],

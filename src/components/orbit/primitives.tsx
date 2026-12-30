@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { t, tRef } from "@/lib/i18n";
@@ -141,15 +141,22 @@ export function Segmented<T extends string>({
   onChange,
   options,
   className,
+  label,
+  mark = false,
 }: {
   value: T;
   onChange: (value: T) => void;
   options: Array<{ value: T; label: string }>;
   className?: string;
+  /** What is chosen here, for screen readers. */
+  label?: string;
+  /** A tick with the chosen one, where it has to show without colour. */
+  mark?: boolean;
 }) {
   return (
     <div
       role="radiogroup"
+      aria-label={label}
       className={cn("flex max-w-full overflow-x-auto rounded-xl bg-o-surface-2 p-1 [scrollbar-width:none]", className)}
     >
       {options.map((option) => (
@@ -166,6 +173,7 @@ export function Segmented<T extends string>({
               : "text-o-muted hover:text-o-text"
           )}
         >
+          {mark && value === option.value ? <Check className="me-1 inline h-3.5 w-3.5 align-[-0.125em]" strokeWidth={2.6} /> : null}
           {t(option.label)}
         </button>
       ))}

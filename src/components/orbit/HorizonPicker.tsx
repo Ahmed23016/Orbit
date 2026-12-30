@@ -1,3 +1,5 @@
+import { Check } from "lucide-react";
+
 import { HorizonScene } from "@/components/orbit/HorizonScene";
 import { t } from "@/lib/i18n";
 import { HORIZONS, type HorizonKey } from "@/lib/orbit/horizon";
@@ -7,7 +9,8 @@ import { cn } from "@/lib/utils";
 
 // An evening in fixed times: every picture shows the same light, so only the style differs.
 const at = (hour: number, minute = 0) => new Date(2026, 2, 20, hour, minute);
-const SAMPLE: PrayerSet = {
+// eslint-disable-next-line react-refresh/only-export-components
+export const SAMPLE: PrayerSet = {
   fajr: at(5),
   sunrise: at(6, 30),
   dhuhr: at(12, 40),
@@ -15,7 +18,8 @@ const SAMPLE: PrayerSet = {
   maghrib: at(18, 45),
   isha: at(20, 15),
 } as PrayerSet;
-const SAMPLE_NOW = at(17, 35);
+// eslint-disable-next-line react-refresh/only-export-components
+export const SAMPLE_NOW = at(17, 35);
 
 /** Settings → Appearance: small pictures of each horizon for the top of Today. */
 export function HorizonPicker({
@@ -31,10 +35,10 @@ export function HorizonPicker({
 }) {
   const tokens = paletteFor(palette)[dark ? "dark" : "light"];
   return (
-    <div className="px-4 py-4">
+    <div className="@container px-4 py-4">
       <div className="text-base">{t("Horizon")}</div>
       <div className="mt-0.5 text-[0.8125rem] text-o-muted">{t("The view at the top of the screen.")}</div>
-      <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-5" role="radiogroup" aria-label={t("Horizon")}>
+      <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-3 @min-[22rem]:grid-cols-5" role="radiogroup" aria-label={t("Horizon")}>
         {HORIZONS.map(({ key, name }) => {
           const active = key === value;
           return (
@@ -66,6 +70,11 @@ export function HorizonPicker({
                   down={12}
                   scale={0.42}
                 />
+                {active ? (
+                  <span className="absolute end-1.5 bottom-1.5 grid h-5 w-5 place-items-center rounded-full bg-o-accent text-o-on-accent">
+                    <Check className="!h-3.5 !w-3.5" strokeWidth={3} />
+                  </span>
+                ) : null}
               </span>
               <span
                 className={cn("mt-1.5 block text-[0.8125rem] leading-snug font-medium", active ? "text-o-text" : "text-o-muted")}

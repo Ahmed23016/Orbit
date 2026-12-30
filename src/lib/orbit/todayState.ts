@@ -9,6 +9,9 @@ import { getFastState } from "./ramadan";
 import { prayerEnd } from "./record";
 import {
   FARD_KEYS,
+  dayKey,
+  getPrayerDay,
+  getPrayerTimeline,
   isValidTime,
   prayerLabel,
   shiftDay,
@@ -20,7 +23,7 @@ import {
 import type { RamadanSettings } from "./settings";
 import type { PrayerQuality } from "./trackerStats";
 import { getHijriParts } from "./time";
-import type { HijriMethodKey } from "./types";
+import type { HijriMethodKey, PrayerSet } from "./types";
 
 const MINUTE = 60000;
 /** From here on an unmarked prayer counts down, and suggestions step aside. */
@@ -261,6 +264,41 @@ export function dayRow({
       next: next.key === key && next.time.getTime() === time.getTime(),
     };
   });
+}
+
+export type TimesList = {
+  /** The day the list shows, which is also the day its marks are written to. */
+  day: Date;
+  times: PrayerSet;
+  /** The row that comes next, when it is in this list. */
+  next?: PrayerKey;
+  /** Left out when the whole list is still to come. */
+  now?: Date;
+  /** Whether prayers can be marked in it. A day that hasn't begun has nothing to mark. */
+  marks: boolean;
+  /** The coming day, when the list still shows the one you are in. */
+  upcoming: { day: Date; times: PrayerSet } | null;
+};
+
+/**
+ * Which day the list of times on Today shows. Under the horizon it moves on to tomorrow at Isha, because the
+ * row above it keeps the day you are in. A list that is itself the first thing on the screen (`stays`: the
+ * timetable and Simple mode) keeps that day until Fajr, so tonight's Isha can still be marked in it.
+ */
+export function timesList({ stays, now, today, calc }: { stays: boolean; now: Date; today: Date; calc: PrayerCalculator }): TimesList {
+  const { next, times, day, rolledOver } = getPrayerTimeline(now, today, calc);
+  if (!stays) return { day, times, next: next.key, now: rolledOver ? undefined : now, marks: !rolledOver, upcoming: null };
+  const prayerDay = getPrayerDay(now, today, calc);
+  const own = calc(prayerDay);
+  return {
+    day: prayerDay,
+    times: own,
+    // After Isha the next prayer is another day's, though this list has one by that name.
+    next: next.time.getTime() === own[next.key].getTime() ? next.key : undefined,
+    now,
+    marks: true,
+    upcoming: dayKey(prayerDay) === dayKey(day) ? null : { day, times },
+  };
 }
 
 export type SkyLayout = {
