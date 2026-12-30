@@ -10,6 +10,7 @@ import { moonPhaseAngle, moonPosition } from "@/lib/orbit/celestial";
 import { getDayCurve } from "@/lib/orbit/horizon";
 import { FARD_KEYS, type FardKey, type PrayerKey } from "@/lib/orbit/schedule";
 import { lineFits, pointAt, skyLayout, type Ahead, type RowState } from "@/lib/orbit/todayState";
+import { formatCountdown } from "@/lib/orbit/time";
 import type { PrayerSet } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +60,7 @@ export function HorizonToday({
   line,
   row,
   foot,
+  sample = false,
 }: {
   look: HorizonLook;
   now: Date;
@@ -90,6 +92,8 @@ export function HorizonToday({
   line: ReactNode;
   row: ReactNode;
   foot: ReactNode;
+  /** A preview inside another screen: only as high as it needs to be, its countdown stands still and it moves no messages. */
+  sample?: boolean;
 }) {
   const [ref, { width, height }] = useSize({ width: 375, height: 430 });
   const [words, { height: wordsEnd }] = useSize({ width: 375, height: 200 });
@@ -115,13 +119,14 @@ export function HorizonToday({
 
   useEffect(() => {
     const room = screen.current ? parseFloat(getComputedStyle(screen.current).minHeight) : NaN;
-    setTight(!wide && room < 30 * rootSize());
+    setTight(!sample && !wide && room < 30 * rootSize());
     onLineFits(wide || !(room > 0) || lineFits({ screen: room, words: wordsEnd, current: currentHeight, row: rowHeight, rem: rootSize(), beside }));
-  }, [wide, beside, height, wordsEnd, currentHeight, rowHeight, onLineFits]);
+  }, [wide, beside, height, wordsEnd, currentHeight, rowHeight, onLineFits, sample]);
 
   // Messages with "Undo" never cover the times, the action or the countdown: they float over the sky's
   // lower end, or, when the sky is only as high as its words, over the place and the date.
   useEffect(() => {
+    if (sample) return;
     const root = document.documentElement.style;
     const place = () => {
       const end = ref.current?.getBoundingClientRect().bottom ?? 0;
@@ -140,7 +145,7 @@ export function HorizonToday({
       root.removeProperty("--orbit-toast");
       root.removeProperty("--orbit-toast-top");
     };
-  }, [ref, height, path]);
+  }, [ref, height, path, sample]);
 
   // Near a prayer's point the tap is about that prayer. It never marks: the points are too close for that.
   const curve = path ? getDayCurve(now, times, { width, horizon, up, down, rtl: isRtl() }) : null;
@@ -156,8 +161,8 @@ export function HorizonToday({
   };
 
   return (
-    <div ref={screen} data-tight={tight ? "" : undefined} className="orbit-first group/first flex flex-col">
-      <section ref={ref} className={cn("orbit-horizon relative min-h-[11.5rem] flex-1 overflow-hidden group-data-tight/first:min-h-[8.5rem]", plain ? "text-o-text" : "text-white")}>
+    <div ref={screen} data-tight={tight ? "" : undefined} className={cn("group/first flex flex-col", !sample && "orbit-first")}>
+      <section ref={ref} className={cn("orbit-horizon relative min-h-[11.5rem] flex-1 overflow-hidden group-data-tight/first:min-h-[8.5rem]", sample && "min-h-[19.5rem] md:min-h-[29rem]", plain ? "text-o-text" : "text-white")}>
         <HorizonScene
           quiet={!path}
           style={look.style}
@@ -222,7 +227,7 @@ export function HorizonToday({
               {ahead.name}
             </h1>
             <p className={cn("leading-snug tabular-nums lg:mt-4 lg:text-[1.375rem]", roomy ? "mt-2 text-[1.1875rem]" : "mt-1 text-[1.0625rem]")}>
-              {ahead.before ?? t("in")} <LiveCountdown target={ahead.target} />
+              {ahead.before ?? t("in")} {sample ? formatCountdown(ahead.target, now) : <LiveCountdown target={ahead.target} />}
               {ahead.after}
             </p>
             {aside ? <p className="mt-1 text-[0.9375rem] leading-snug font-medium tabular-nums">{aside}</p> : null}

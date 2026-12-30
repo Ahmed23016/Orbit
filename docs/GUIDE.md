@@ -30,7 +30,8 @@ be switched on at the end or later in Settings.
 ## Where to find settings
 
 - Simple mode, cards and the live wallpaper: Settings → Appearance & language → Today screen.
-- Colour palette: Settings → Appearance & language → Colours.
+- Theme, colours and horizon: Settings → Appearance & language → Theme, colours and horizon.
+- How Today shows the times: Settings → Appearance & language → Today layout.
 - Everything that rings, whether something on the phone holds it back, trying an alert, your own sound
   (Android) and quiet hours: Settings → Alerts.
 - The prayer tracker on or off: Settings → Appearance & language → Today screen.
@@ -126,8 +127,15 @@ limit. A website can only alert while it is open.
 
 - Five horizon styles (clear sky, sea, dunes, mountains and plain) for the view at the top of the screen.
 - Six colour palettes, each with a light and dark version.
+- The theme, colours and horizon are chosen together, with a sample of Today above them (by day and at
+  night, with example times). Nothing changes until Apply, and Undo puts it back. "Use defaults" chooses
+  Auto, Sand and Clear sky; that too waits for Apply.
+- Two layouts for Today. Horizon shows the sun's path with the five times side by side; Timetable shows a
+  low sky with the times in a list, which stays on the day you are in until Fajr. The coming day can be
+  opened below it after Isha. The layout changes nothing about what is recorded or which cards show.
 - Separate layouts for phones and for wide screens.
 - Simple mode, which shows Today as a plain list of the times and hides the extra tools and statistics.
+  The chosen layout is kept and comes back when Simple mode is turned off.
 - Three text sizes and support for reduced motion.
 - On Android: home-screen widgets (next prayer, sky, ring and Hijri date) and a live wallpaper with an
   adjustable darkness. Both use the selected palette.

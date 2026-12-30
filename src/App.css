@@ -256,6 +256,41 @@ body:has([data-reader]) [data-tab-bar] {
   min-height: calc(100svh - 4.25rem - 1px - env(safe-area-inset-bottom));
 }
 
+/* The appearance editor: the sample above the choices, or beside them where the screen is wide or low. */
+.orbit-editor {
+  display: grid;
+  grid-template: "head" auto "sample" minmax(0, 5fr) "choices" minmax(0, 3fr) "foot" auto / minmax(0, 1fr);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.orbit-editor-head {
+  grid-area: head;
+  padding-inline: 1.375rem;
+}
+
+.orbit-editor-sample {
+  grid-area: sample;
+}
+
+.orbit-editor-choices {
+  grid-area: choices;
+}
+
+.orbit-editor-foot {
+  grid-area: foot;
+  padding: 0.75rem 1.375rem;
+}
+
+@media (min-width: 64rem), (orientation: landscape) and (max-height: 34rem) {
+  .orbit-editor {
+    grid-template: "head sample" auto "choices sample" minmax(0, 1fr) "foot sample" auto / min(26rem, 46%) minmax(0, 1fr);
+  }
+
+  .orbit-editor-sample {
+    border-inline-start: 1px solid var(--o-line);
+  }
+}
+
 .orbit-reveal {
   display: grid;
   grid-template-rows: 0fr;

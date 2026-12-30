@@ -29,6 +29,7 @@ export function NowBlock({
   afterPrayer,
   onDismissAfterPrayer,
   onStartTasbih,
+  detail,
 }: {
   status: NowStatus;
   prayerDay: Date;
@@ -39,6 +40,8 @@ export function NowBlock({
   afterPrayer: FardKey | null;
   onDismissAfterPrayer?: () => void;
   onStartTasbih: () => void;
+  /** In the timetable: what stands under the prayer's own row while there is nothing to ask. */
+  detail?: ReactNode;
 }) {
   const [asked, setAsked] = useState<string[]>([]);
   const changed = useRef(0);
@@ -145,6 +148,10 @@ export function NowBlock({
         </button>,
         onDismissAfterPrayer,
       )
+    ) : detail ? (
+      <div key="now" className="w-full">
+        {detail}
+      </div>
     ) : (
       <div key="now" className="orbit-fade w-full">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -185,7 +192,8 @@ export function NowBlock({
       role="group"
       aria-label={status.name}
       // As high as the question that follows marking, so the times below stay where they are.
-      className={cn("flex min-h-[6.25rem] items-center py-2 group-data-tight/first:py-1", done && !step ? "group-data-tight/first:min-h-[4.75rem]" : "group-data-tight/first:min-h-[7rem]")}
+      // In the timetable only prayers that haven't begun stand below it, and those can't be marked by a slip.
+      className={detail ? "flex items-center" : cn("flex min-h-[6.25rem] items-center py-2 group-data-tight/first:py-1", done && !step ? "group-data-tight/first:min-h-[4.75rem]" : "group-data-tight/first:min-h-[7rem]")}
       onClickCapture={(event) => {
         const at = Date.now();
         // Every tap in here changes what stands here.

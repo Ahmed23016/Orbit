@@ -1,14 +1,14 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { ChevronRight, Search } from "lucide-react";
 
 import { AlertsPage } from "@/components/orbit/AlertsPage";
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
-import { HorizonPicker } from "@/components/orbit/HorizonPicker";
-import { PalettePicker } from "@/components/orbit/PalettePicker";
+import { LayoutPicker } from "@/components/orbit/LayoutPicker";
+import { changeLook } from "@/components/orbit/changeLook";
 import { QuietHero } from "@/components/orbit/QuietHero";
 import { useWide } from "@/hooks/orbit/useScene";
-import { HORIZONS, horizonFor } from "@/lib/orbit/horizon";
-import { paletteFor } from "@/lib/orbit/palettes";
+import { appearanceNames, appearanceOf } from "@/lib/orbit/appearance";
+import type { SaveConfirmed } from "@/lib/orbit/confirmedSave";
 import { LocationSettings } from "@/components/orbit/LocationSettings";
 import {
   BackupSettings,
@@ -28,7 +28,7 @@ import { calculationMethods, getMethodDefaults } from "@/lib/orbit/constants";
 import { resolveHighLatitudeRule } from "@/lib/orbit/prayer";
 import type { PlannedAlert } from "@/lib/orbit/alertPlan";
 import { PRAYER_LABELS, type PrayerCalculator } from "@/lib/orbit/schedule";
-import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
+import { DEFAULT_SETTINGS, layoutFor, type AppSettings, type SettingsPatch, type TodayLayout } from "@/lib/orbit/settings";
 import type { HijriMethodKey, LocationPreset, MethodKey, PresetKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
@@ -36,6 +36,8 @@ import { supportsNativeExtras } from "@/services/nativeBridge";
 import { searchSettings, SETTINGS_GROUPS, type AlertFold, type OtherPlace, type SettingsPage } from "@/lib/orbit/settingsSearch";
 import { isElsewhere, isTuned, settingsHere } from "@/lib/orbit/localTuning";
 import { useBackHandler } from "@/services/native";
+
+const AppearanceEditor = lazy(() => import("@/components/orbit/AppearanceEditor").then((m) => ({ default: m.AppearanceEditor })));
 
 type SettingsViewProps = {
   /** Something about the chosen place that needs an answer (another calculation method). */
@@ -46,6 +48,8 @@ type SettingsViewProps = {
   settings: AppSettings;
   location: LocationPreset;
   onUpdate: (patch: SettingsPatch) => void;
+  /** For what is only changed once it is written. */
+  onSave: SaveConfirmed;
   onReset: () => void;
   /** Opens on this page (the place name on Today leads to Location). */
   initialPage?: SettingsPage | null;
@@ -110,7 +114,7 @@ function AngleField({
 /** What each page is set to, in a few words. */
 function summaryOf(settings: AppSettings, location: LocationPreset): Record<SettingsPage, string> {
   const onOff = (on: boolean) => (on ? t("On") : t("Off"));
-  const horizon = HORIZONS.find((style) => style.key === horizonFor(settings.horizon))!;
+  const [, palette, horizon] = appearanceNames(appearanceOf(settings));
   return {
     location: t(location.label),
     prayer: settings.timetable?.enabled
@@ -119,7 +123,7 @@ function summaryOf(settings: AppSettings, location: LocationPreset): Record<Sett
     alerts: settings.notifications.enabled ? t("Prayer alerts on") : t("Prayer alerts off"),
     seasons: t("Ramadan mode: {state}", { state: onOff(settings.ramadan.enabled) }),
     mosque: settings.jamaah.mosqueName || (settings.jamaah.enabled ? t("Jamāʿah times") : t("Not set")),
-    appearance: `${t(horizon.name)}${t(", ")}${t(paletteFor(settings.palette).name)}`,
+    appearance: `${t(horizon)}${t(", ")}${t(palette)}`,
     data: t("Version {n}", { n: __APP_VERSION__ }),
   };
 }
@@ -136,7 +140,7 @@ function SettingsNav({
 }: {
   /** The open page, marked in the list on a wide screen. */
   page: SettingsPage | null;
-  onOpen: (page: SettingsPage, fold?: AlertFold | null) => void;
+  onOpen: (page: SettingsPage, fold?: AlertFold | null, edit?: boolean) => void;
   onLeaveFor: (place: OtherPlace) => void;
   settings: AppSettings;
   location: LocationPreset;
@@ -171,7 +175,7 @@ function SettingsNav({
                   type="button"
                   onClick={() => {
                     setQuery("");
-                    if (found !== "pause" && found !== "prayers" && found !== "qada") onOpen(found, entry.fold);
+                    if (found !== "pause" && found !== "prayers" && found !== "qada") onOpen(found, entry.fold, entry.edit);
                     // Without the tracker there is nothing to see there, but it can be switched on.
                     else if (found !== "qada" && !settings.showTracker) onOpen("appearance");
                     else onLeaveFor(found);
@@ -217,6 +221,7 @@ export function SettingsView({
   settings,
   location,
   onUpdate,
+  onSave,
   onReset,
   onPresetChange,
   onCoordsChange,
@@ -238,12 +243,23 @@ export function SettingsView({
   const page = picked ?? (wide ? "location" : null);
   /** The row on the alerts page that was looked for. */
   const [alertFold, setAlertFold] = useState<AlertFold | null>(null);
-  const setPage = (next: SettingsPage | null, fold: AlertFold | null = null) => {
+  /** The appearance editor lies over the page. */
+  const [editing, setEditing] = useState(false);
+  const setPage = (next: SettingsPage | null, fold: AlertFold | null = null, edit = false) => {
     setAlertFold(fold);
+    setEditing(edit);
     setPageState(next);
     window.scrollTo({ top: 0 });
   };
-  useBackHandler(picked && !wide ? () => setPage(null) : null);
+  const closeEditor = () => {
+    setEditing(false);
+    // Also when the search opened it, whose result is gone by now.
+    window.setTimeout(() => document.getElementById("edit-appearance")?.focus());
+  };
+  useBackHandler(editing ? closeEditor : picked && !wide ? () => setPage(null) : null);
+  const layout = layoutFor(settings.todayLayout);
+  const changeLayout = (todayLayout: TodayLayout) =>
+    void changeLook(onSave, { todayLayout }, settings.simpleMode ? t("Saved for when Simple mode is off") : t("Today layout changed"));
   const adjustments = settings.prayerAdjustments;
   const methodDefaults = useMemo(() => getMethodDefaults(settings.prayerMethod), [settings.prayerMethod]);
 
@@ -267,6 +283,7 @@ export function SettingsView({
   };
 
   return (
+    <>
     <div className="orbit-fade">
       <QuietHero
         look={look}
@@ -618,26 +635,52 @@ export function SettingsView({
             {page === "appearance" ? (
               <>
                 <div>
+                  <Panel>
+                    <button
+                      id="edit-appearance"
+                      type="button"
+                      onClick={() => setEditing(true)}
+                      className={cn(NAV_ROW, "flex min-h-[4.25rem] items-center justify-between gap-4 py-3")}
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-base">{t("Theme, colours and horizon")}</span>
+                        <span className="mt-0.5 block text-[0.9375rem] leading-snug text-o-muted">
+                          {appearanceNames(appearanceOf(settings)).map((name) => t(name)).join(t(", "))}
+                        </span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-o-muted" />
+                    </button>
+                  </Panel>
+                </div>
+
+                <div>
+                  <SectionLabel>{t("Today layout")}</SectionLabel>
+                  <Panel>
+                    {settings.simpleMode ? (
+                      <p className="px-4 pt-2 text-[0.9375rem] leading-relaxed text-o-muted">
+                        {t("Simple mode is on, so Today shows its plain list. {layout} comes back when you turn it off.", {
+                          layout: t(layout === "timetable" ? "Timetable" : "Horizon"),
+                        })}
+                      </p>
+                    ) : null}
+                    <LayoutPicker value={layout} look={look} onChange={changeLayout} />
+                    {layout === DEFAULT_SETTINGS.todayLayout ? null : (
+                      <div className="px-4 pb-3">
+                        <button
+                          type="button"
+                          onClick={() => changeLayout(DEFAULT_SETTINGS.todayLayout)}
+                          className="min-h-11 rounded-lg text-[0.9375rem] font-medium text-o-accent outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70"
+                        >
+                          {t("Use the default layout")}
+                        </button>
+                      </div>
+                    )}
+                  </Panel>
+                </div>
+
+                <div>
+                  <SectionLabel>{t("Reading")}</SectionLabel>
                   <Panel className="divide-y divide-o-line">
-                    <Row label={t("Theme")}>
-                      <Segmented
-                        value={settings.theme}
-                        onChange={(theme) => onUpdate({ theme })}
-                        options={[
-                          { value: "system", label: t("Auto") },
-                          { value: "light", label: t("Light") },
-                          { value: "dark", label: t("Dark") },
-                        ]}
-                        className="w-56"
-                      />
-                    </Row>
-                    <HorizonPicker
-                      value={horizonFor(settings.horizon)}
-                      palette={settings.palette}
-                      dark={look.dark}
-                      onChange={(horizon) => onUpdate({ horizon })}
-                    />
-                    <PalettePicker dark={look.dark} value={settings.palette} onChange={(palette) => onUpdate({ palette })} />
                     <Row label={t("Text size")}>
                       <Segmented
                         value={settings.textSize}
@@ -699,5 +742,11 @@ export function SettingsView({
         ) : null}
       </div>
     </div>
+    {editing ? (
+      <Suspense fallback={null}>
+        <AppearanceEditor settings={settings} dark={look.dark} onSave={onSave} onClose={closeEditor} />
+      </Suspense>
+    ) : null}
+    </>
   );
 }

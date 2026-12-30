@@ -221,6 +221,10 @@ const CSS_NAMES: Record<keyof PaletteTokens, string> = {
   danger: "--o-danger",
 };
 
+/** A palette for one part of the page, as its style: everything inside takes these colours. */
+export const paletteVars = (tokens: PaletteTokens): Record<string, string> =>
+  Object.fromEntries((Object.entries(CSS_NAMES) as Array<[keyof PaletteTokens, string]>).map(([token, name]) => [name, tokens[token]]));
+
 /** Puts a palette on the page (the CSS defaults are Sand); returns its tokens for native chrome. */
 export function applyPalette(key: string, mode: "light" | "dark"): PaletteTokens {
   const tokens = paletteFor(key)[mode];

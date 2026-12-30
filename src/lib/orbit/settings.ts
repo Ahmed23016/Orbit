@@ -119,6 +119,12 @@ export type TextSize = "standard" | "large" | "larger";
 /** No alerts except suhoor in this window (see alertPlan.ts; local "HH:MM", may cross midnight); Fajr can be kept. */
 export type QuietHours = { enabled: boolean; start: string; end: string; keepFajr: boolean };
 
+/** How Today shows the times in the full app; Simple mode has its own plain list and leaves this alone. */
+export type TodayLayout = "horizon" | "timetable";
+export const TODAY_LAYOUTS: TodayLayout[] = ["horizon", "timetable"];
+/** A saved value this version doesn't know (or none, from before there was a choice) shows the horizon. */
+export const layoutFor = (value: unknown): TodayLayout => TODAY_LAYOUTS.find((layout) => layout === value) ?? "horizon";
+
 /** Optional cards on Today (the tracker has its own `showTracker`). */
 /** `suggestions`: adhkār, al-Kahf and sunnah fasts when it is their time (on unless switched off). */
 export type TodayCards = { reminder: boolean; insights: boolean; lookUp?: boolean; suggestions?: boolean };
@@ -173,6 +179,8 @@ export type AppSettings = {
   qiblaSunReminder: boolean;
   /** Keep the app calm: hide the extra tools and stats until switched off. */
   simpleMode: boolean;
+  /** Today's layout in the full app (read it with layoutFor). Kept while Simple mode is on. */
+  todayLayout: TodayLayout;
   /** Zakāt: the Hijri date the zakāt year (ḥawl) completes, for a reminder. */
   zakatHawl: { month: number; day: number; since?: string } | null;
   /** In Arabic mode, show the English meaning under āyāt, ḥadīth, duʿāʾs and the Names. */
@@ -264,6 +272,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   qiblaSunReminder: false,
   // A fresh install starts calm; onboarding asks, and existing users keep everything (see normalize).
   simpleMode: true,
+  todayLayout: "horizon",
   zakatHawl: null,
   madeFor: {},
   showMeanings: true,
