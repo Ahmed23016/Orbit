@@ -12,8 +12,8 @@ import type { ToolKey } from "@/components/orbit/Tools";
 import { TabBar, type TabKey } from "@/components/orbit/TabBar";
 import { showToast, ToastHost } from "@/components/orbit/Toast";
 import { getTravelInfo } from "@/lib/orbit/insights";
-import { isValidPause, latestPause, pausedOn, releasePaused, type Pause } from "@/lib/orbit/pause";
-import { isPrayerOver, markPrayers, prayerStart, unmarkPrayers } from "@/lib/orbit/record";
+import { askedByPause, isValidPause, latestPause, pausedOn, releasePaused, type Pause } from "@/lib/orbit/pause";
+import { isPrayerOver, markPrayers, prayerStart, putBackOnQada, takeOffQada, unmarkPrayers } from "@/lib/orbit/record";
 import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
 import { snoozedTitle } from "@/lib/orbit/alertPlan";
 import type { PrayerQuality } from "@/lib/orbit/trackerStats";
@@ -155,6 +155,11 @@ export default function App() {
   const [tasbihStart, setTasbihStart] = useState<number | undefined>(undefined);
   const tracker = usePrayerTracker();
   const [qada, setQada, qadaLoaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
+  // For a message that is answered later: the counter as it is then, not as it was when the message appeared.
+  const latestQada = useRef(qada);
+  useEffect(() => {
+    latestQada.current = qada;
+  }, [qada]);
   const [pauses, setPauses] = useStoredState<Pause[]>("orbit:pauses", NO_PAUSES);
   const getPaused = useCallback((day: Date) => pausedOn(pauses, day), [pauses]);
   const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
@@ -406,13 +411,43 @@ export default function App() {
   const dismissAfterPrayer = useCallback(() => setAfterPrayer(null), []);
 
   /**
+   * Something was made up before, so these prayers stay on qaḍāʾ until the person takes them off.
+   * Undo goes back one step at a time: first to this question, then to before the mark or the pause.
+   */
+  const askQada = (text: string, slots: string[], undo: () => void) => {
+    showToast({
+      text,
+      wrap: true,
+      choice: {
+        label: tn("Take it off", "Take them off", slots.length),
+        onAction: () => {
+          const before = latestQada.current;
+          const taken = before.fromTracker.length - takeOffQada(before, slots).fromTracker.length;
+          if (taken === 0) return;
+          setQada((current) => takeOffQada(current, slots));
+          showToast({
+            text: tn("{n} prayer taken off your qaḍāʾ", "{n} prayers taken off your qaḍāʾ", taken),
+            actionLabel: t("Undo"),
+            onAction: () => {
+              setQada((current) => putBackOnQada(current, before));
+              askQada(text, slots, undo);
+            },
+          });
+        },
+      },
+      actionLabel: t("Undo"),
+      onAction: undo,
+    });
+  };
+
+  /**
    * The one way prayers become "prayed" (the rules are in lib/orbit/record.ts). Forgetting to tap
    * isn't praying late, so a prayer marked after its time counts as on time and the message asks
    * whether it was late; `quality` is given when the person already said. Everything can be undone.
    */
   const markPrayed = (day: Date, prayers: FardKey[], quality?: PrayerQuality) => {
     const before = { record: tracker.getDay(day), qada };
-    const { record, qada: nextQada, added, returned } = markPrayers(before.record, qada, day, prayers, quality);
+    const { record, qada: nextQada, added, returned, asked } = markPrayers(before.record, qada, day, prayers, quality);
     tracker.setDay(day, record);
     if (nextQada !== qada) setQada(nextQada);
     if (added.length === 0) return;
@@ -429,13 +464,24 @@ export default function App() {
     }
     void cancelPrayerAlerts(dayKey(day), record.done);
 
-    // One answered in the check-in shows its answer there; nothing more to say.
-    if (quality && added.length === 1 && returned.length === 0) return;
+    // One answered in the check-in shows its answer there; nothing more to say, unless qaḍāʾ is asked about.
+    if (quality && added.length === 1 && returned.length === 0 && asked.length === 0) return;
     const [first] = added;
     const text =
       added.length === 1
         ? t("{prayer} marked as prayed", { prayer: prayerLabel(first, day) })
         : tn("{n} prayer marked as prayed", "{n} prayers marked as prayed", added.length);
+    if (asked.length > 0) {
+      const still =
+        asked.length === added.length
+          ? tn("It is still on your qaḍāʾ.", "They are still on your qaḍāʾ.", asked.length)
+          : tn("{n} of them is still on your qaḍāʾ.", "{n} of them are still on your qaḍāʾ.", asked.length);
+      askQada(`${text}. ${still}`, asked, () => {
+        tracker.setDay(day, before.record);
+        setAfterPrayer(null);
+      });
+      return;
+    }
     showToast({
       text: returned.length > 0 ? `${text}${t(", and taken off your qaḍāʾ")}` : text,
       choice:
@@ -470,12 +516,18 @@ export default function App() {
     });
   };
 
-  /** Pauses can be entered afterwards, so what they cover also comes off qaḍāʾ. */
+  /** Pauses can be entered afterwards, so what they cover also comes off qaḍāʾ, or is asked about. */
   const savePauses = (next: Pause[], text: string) => {
     const before = { pauses, qada };
     const released = releasePaused(qada, next);
     setPauses(next);
     if (released !== qada) setQada(released);
+    const asked = askedByPause(qada, pauses, next);
+    if (asked.length > 0) {
+      const still = tn("{n} prayer in this pause is still on your qaḍāʾ.", "{n} prayers in this pause are still on your qaḍāʾ.", asked.length);
+      askQada(`${text}. ${still}`, asked, () => setPauses(before.pauses));
+      return;
+    }
     showToast({
       text: released !== qada ? `${text}${t(", and taken off your qaḍāʾ")}` : text,
       actionLabel: t("Undo"),

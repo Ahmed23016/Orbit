@@ -21,7 +21,7 @@ import { flightPrayers, greatCirclePoint, nextKaabaTransits, qiblaSunMoments, sk
 import { qadaPlan } from "../src/lib/orbit/trackerStats";
 import { EMPTY_QADA, addMissedPrayers, ramadanDaysOf, unmarkedPrayers, unmarkedRamadanFasts } from "../src/lib/orbit/qada";
 import type { FardKey } from "../src/lib/orbit/schedule";
-import { combinedWith, isPrayerOver, markPrayers, prayerStart, unmarkPrayers } from "../src/lib/orbit/record";
+import { combinedWith, isPrayerOver, markPrayers, prayerStart, putBackOnQada, takeOffQada, unmarkPrayers } from "../src/lib/orbit/record";
 import { prune } from "../src/hooks/orbit/usePrayerTracker";
 import { appToday, setAppTimeZone } from "../src/lib/orbit/time";
 import { parseTimetable, withTimetable } from "../src/lib/orbit/timetable";
@@ -680,6 +680,76 @@ for (const [name, lat, lng, bearing, km] of [
   check("slips: not prayed is remembered as an answer", no.n.join() === "dhuhr" && !no.done.includes("dhuhr"));
   const yes = markPrayers(no, EMPTY_QADA, day, ["dhuhr"]);
   check("slips: and can still change to prayed", yes.record.n.length === 0 && yes.record.done.includes("dhuhr"));
+}
+
+// ---------- Qaḍāʾ: once something was made up, Orbit can't know which prayer that was ----------
+{
+  const { askedByPause, releasePaused } = await import("../src/lib/orbit/pause");
+  const dayX = new Date(2026, 11, 20, 12);
+  const dayY = new Date(2026, 11, 21, 12);
+  const slot = (day: Date, prayer: FardKey) => ({ day, prayer, key: `${dayKey(day)}:${prayer}` });
+  const none = { done: [] as FardKey[], q: {}, n: [] as FardKey[] };
+  const two = addMissedPrayers(EMPTY_QADA, [slot(dayX, "fajr"), slot(dayY, "fajr")]);
+  const one = { ...two, owed: { ...two.owed, fajr: 1 }, madeUp: 1 };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+  const marked = markPrayers(none, one, dayX, ["fajr"]);
+  check("qaḍāʾ made up: marking a prayer doesn't lower the counter by itself", marked.record.done.join() === "fajr" && same(marked.qada, one), JSON.stringify(marked.qada));
+  const pauseX = { from: { day: dayKey(dayX), prayer: "fajr" as const }, until: { day: dayKey(dayX), prayer: "dhuhr" as const } };
+  check("qaḍāʾ made up: a pause entered later doesn't lower the counter by itself", same(releasePaused(one, [pauseX]), one), JSON.stringify(releasePaused(one, [pauseX])));
+  const keyX = `${dayKey(dayX)}:fajr`;
+  check("qaḍāʾ made up: both ask about that prayer", marked.asked.join() === keyX && marked.returned.length === 0 && askedByPause(one, [], [pauseX]).join() === keyX);
+
+  // Nothing made up yet: it comes off by itself, and nothing is asked.
+  const plain = markPrayers(none, two, dayX, ["fajr"]);
+  check("qaḍāʾ: nothing made up yet, a marked prayer comes off", plain.qada.owed.fajr === 1 && !plain.qada.fromTracker.includes(keyX) && plain.returned.join() === "fajr" && plain.asked.length === 0);
+  check("qaḍāʾ: nothing made up yet, a paused prayer comes off", same(releasePaused(two, [pauseX]), plain.qada) && askedByPause(two, [], [pauseX]).length === 0);
+
+  // Taking it off: once, never below 0, and Undo brings back exactly what was there.
+  const three = { ...two, owed: { ...two.owed, fajr: 2 }, madeUp: 1 };
+  const off = takeOffQada(three, marked.asked);
+  check("qaḍāʾ take off: lowers that prayer once", off.owed.fajr === 1 && off.fromTracker.join() === `${dayKey(dayY)}:fajr` && off.madeUp === 1);
+  check("qaḍāʾ take off: not twice", takeOffQada(off, marked.asked) === off);
+  const empty = { ...one, owed: { ...one.owed, fajr: 0 } };
+  check("qaḍāʾ take off: never below 0, and Undo leaves it at 0", takeOffQada(empty, [keyX]).owed.fajr === 0 && same(putBackOnQada(takeOffQada(empty, [keyX]), empty), empty));
+  check("qaḍāʾ take off: Undo restores everything", same(putBackOnQada(off, three), three));
+  check("qaḍāʾ take off: Undo keeps a fast changed since", putBackOnQada({ ...off, fastsOwed: 3 }, three).fastsOwed === 3);
+  const later = { ...three, owed: { ...three.owed, fajr: 7, asr: 2 }, madeUp: 4 };
+  const newest = takeOffQada(later, marked.asked);
+  check("qaḍāʾ take off: works on the counter as it is now", newest.owed.fajr === 6 && newest.owed.asr === 2 && newest.madeUp === 4);
+
+  // Marked, unmarked, marked again: asked again while it is on the list, never after it was taken off.
+  const unmarkedAgain = unmarkPrayers(marked.record, ["fajr"]);
+  check("qaḍāʾ made up: unmarking leaves the counter, marking again asks again", same(unmarkedAgain, none) && markPrayers(unmarkedAgain, marked.qada, dayX, ["fajr"]).asked.join() === keyX);
+  const afterOff = markPrayers(unmarkedAgain, off, dayX, ["fajr"]);
+  check("qaḍāʾ made up: once taken off, marking again asks nothing", afterOff.asked.length === 0 && afterOff.returned.length === 0 && afterOff.qada === off);
+  check("qaḍāʾ made up: changing how it was prayed doesn't ask again", markPrayers(marked.record, one, dayX, ["fajr"], "late").asked.length === 0);
+  const late = markPrayers(none, one, dayX, ["fajr"], "late");
+  check("qaḍāʾ made up: answered as late, it still asks", late.record.q.fajr === "late" && late.asked.join() === keyX && late.qada === one);
+
+  // Several at once, of different kinds, and one that was never added.
+  const mixed = { ...addMissedPrayers(EMPTY_QADA, [slot(dayX, "fajr"), slot(dayX, "asr"), slot(dayY, "asr")]), madeUp: 2 };
+  const many = markPrayers(none, mixed, dayX, ["fajr", "dhuhr", "asr"]);
+  const manyOff = takeOffQada(mixed, many.asked);
+  check("qaḍāʾ made up: several at once are one question", many.added.length === 3 && many.asked.join() === `${keyX},${dayKey(dayX)}:asr` && many.qada === mixed);
+  check("qaḍāʾ take off: each kind is lowered once", manyOff.owed.fajr === 0 && manyOff.owed.asr === 1 && manyOff.owed.dhuhr === 0 && manyOff.fromTracker.join() === `${dayKey(dayY)}:asr`);
+  const never = markPrayers(none, one, dayX, ["isha"]);
+  check("qaḍāʾ made up: a prayer that was never added asks nothing", never.asked.length === 0 && never.qada === one);
+
+  // Pauses: only the one that was entered or changed is asked about.
+  const pauseY = { from: { day: dayKey(dayY), prayer: "fajr" as const }, until: null };
+  check("qaḍāʾ made up: an older pause isn't asked about again", askedByPause(one, [pauseX], [pauseX, pauseY]).join() === `${dayKey(dayY)}:fajr` && askedByPause(one, [pauseX, pauseY], [pauseX]).length === 0);
+  check("qaḍāʾ made up: a changed pause is asked about", askedByPause(one, [pauseY], [{ ...pauseY, until: { day: dayKey(dayY), prayer: "dhuhr" as const } }]).join() === `${dayKey(dayY)}:fajr`);
+
+  // A backup from before these fields existed.
+  const old = mergeStored(EMPTY_QADA, { owed: { fajr: 3, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 } });
+  const fromOld = markPrayers(none, old, dayX, ["fajr"]);
+  check("qaḍāʾ: an older backup loads, and nothing counts as made up", old.owed.fajr === 3 && fromOld.qada === old && fromOld.asked.length === 0 && releasePaused(old, [pauseX]) === old);
+  const oldAdded = mergeStored(EMPTY_QADA, { owed: two.owed, fromTracker: two.fromTracker });
+  check("qaḍāʾ: an older backup without madeUp takes a marked prayer off", markPrayers(none, oldAdded, dayX, ["fajr"]).qada.owed.fajr === 1 && releasePaused(oldAdded, [pauseX]).owed.fajr === 1);
+  const text = JSON.stringify({ app: "orbit", version: 1, data: { "orbit:qada": { owed: two.owed, fastsOwed: 2 } } });
+  const restored = mergeStored(EMPTY_QADA, parseBackup(text).data["orbit:qada"]);
+  check("qaḍāʾ: an older backup file loads, with nothing made up", restored.owed.fajr === 2 && restored.fastsOwed === 2 && restored.madeUp === 0 && restored.fromTracker.length === 0 && markPrayers(none, restored, dayX, ["fajr"]).asked.length === 0);
 }
 
 // ---------- Right now: one thing that fits the moment ----------

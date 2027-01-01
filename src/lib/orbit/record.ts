@@ -47,9 +47,38 @@ export function isPrayerOver(day: Date, prayer: FardKey, now: Date, calc: Prayer
 const without = <T,>(list: T[], remove: T[]) => list.filter((item) => !remove.includes(item));
 
 /**
+ * Takes prayers that were added from the tracker off qaḍāʾ, each once: one that is no longer on the
+ * list is left alone. `slots` are keys such as "2026-11-29:fajr".
+ */
+export function takeOffQada(qada: QadaStore, slots: string[]): QadaStore {
+  const found = qada.fromTracker.filter((slot) => slots.includes(slot));
+  if (found.length === 0) return qada;
+  const owed = { ...qada.owed };
+  for (const slot of found) {
+    const prayer = slot.split(":")[1] as FardKey;
+    owed[prayer] = Math.max(0, (owed[prayer] ?? 0) - 1);
+  }
+  return { ...qada, owed, fromTracker: without(qada.fromTracker, found) };
+}
+
+/** Undo of taking off: the prayers as they were `before`; what else changed since (a fast) stays. */
+export const putBackOnQada = (qada: QadaStore, before: QadaStore): QadaStore => ({
+  ...qada,
+  owed: before.owed,
+  fromTracker: before.fromTracker,
+});
+
+/**
+ * Once something was made up, nobody knows whether it was this prayer. Lowering the counter by itself
+ * could then hide one that is still owed, so Orbit asks first.
+ */
+export const mustAskQada = (qada: QadaStore) => qada.madeUp > 0;
+
+/**
  * Marks prayers as prayed. Without a `quality`, a new mark counts as on time whenever it is made:
  * forgetting to tap is not the same as praying late. A prayer that was already added to qaḍāʾ as
- * unmarked is taken off again, since it turns out it was prayed.
+ * unmarked is taken off again, since it turns out it was prayed (`returned`). If something was made
+ * up already, it stays on and is in `asked` instead.
  */
 export function markPrayers(
   record: DayRecord,
@@ -57,23 +86,22 @@ export function markPrayers(
   day: Date,
   prayers: FardKey[],
   quality?: PrayerQuality
-): { record: DayRecord; qada: QadaStore; added: FardKey[]; returned: FardKey[] } {
+): { record: DayRecord; qada: QadaStore; added: FardKey[]; returned: FardKey[]; asked: string[] } {
   const added = without(prayers, record.done);
   const q = { ...record.q };
   for (const prayer of quality ? prayers : added) {
     if (quality && quality !== "ontime") q[prayer] = quality;
     else delete q[prayer];
   }
-  const returned = added.filter((prayer) => qada.fromTracker.includes(`${dayKey(day)}:${prayer}`));
-  const owed = { ...qada.owed };
-  for (const prayer of returned) owed[prayer] = Math.max(0, (owed[prayer] ?? 0) - 1);
+  const slotOf = (prayer: FardKey) => `${dayKey(day)}:${prayer}`;
+  const listed = added.filter((prayer) => qada.fromTracker.includes(slotOf(prayer)));
+  const ask = mustAskQada(qada);
   return {
     record: { done: [...record.done, ...added], q, n: without(record.n, prayers) },
-    qada: returned.length
-      ? { ...qada, owed, fromTracker: without(qada.fromTracker, returned.map((prayer) => `${dayKey(day)}:${prayer}`)) }
-      : qada,
+    qada: ask ? qada : takeOffQada(qada, listed.map(slotOf)),
     added,
-    returned,
+    returned: ask ? [] : listed,
+    asked: ask ? listed.map(slotOf) : [],
   };
 }
 
