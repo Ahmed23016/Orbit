@@ -217,7 +217,7 @@ export function HorizonToday({
           </div>
           {/* On a phone on its side there is width instead of height, so the words stand next to each other. */}
           <div key={`${ahead.kind}${ahead.name}`} className={cn("orbit-fade", beside && tight && "flex flex-wrap items-baseline gap-x-4 [&>*]:mt-0")}>
-            <p className={cn("text-[0.9375rem] leading-snug opacity-90 lg:text-[1.0625rem]", roomy ? "mt-5" : "mt-1.5")}>{tomorrow ? t("Tomorrow") : t("Next")}</p>
+            <p data-sample-extra className={cn("text-[0.9375rem] leading-snug opacity-90 lg:text-[1.0625rem]", roomy ? "mt-5" : "mt-1.5")}>{tomorrow ? t("Tomorrow") : t("Next")}</p>
             <h1
               className={cn(
                 "font-medium tracking-[-0.035em] lg:text-[6.25rem] rtl:tracking-normal",

@@ -146,7 +146,8 @@ export function Segmented<T extends string>({
 }: {
   value: T;
   onChange: (value: T) => void;
-  options: Array<{ value: T; label: string }>;
+  /** With an icon, it stands in for the word where the nearest container is narrow. */
+  options: Array<{ value: T; label: string; icon?: LucideIcon }>;
   className?: string;
   /** What is chosen here, for screen readers. */
   label?: string;
@@ -174,7 +175,8 @@ export function Segmented<T extends string>({
           )}
         >
           {mark && value === option.value ? <Check className="me-1 inline h-3.5 w-3.5 align-[-0.125em]" strokeWidth={2.6} /> : null}
-          {t(option.label)}
+          {option.icon ? <option.icon aria-hidden className="inline h-[1.125rem] w-[1.125rem] align-[-0.25em] @min-[21rem]:hidden" /> : null}
+          {option.icon ? <span className="@max-[21rem]:sr-only">{t(option.label)}</span> : t(option.label)}
         </button>
       ))}
     </div>

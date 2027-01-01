@@ -291,6 +291,66 @@ body:has([data-reader]) [data-tab-bar] {
   }
 }
 
+/* Little room for the sample (a small phone, the largest text, a phone on its side): the prayer, its time, the
+   horizon and the first times come before the place and the date. Only the prayer's name gets smaller. */
+.orbit-editor-stage {
+  container: orbit-stage / size;
+}
+
+@container orbit-stage (max-height: 18rem) {
+  [data-sample-extra] {
+    display: none;
+  }
+
+  .orbit-horizon {
+    min-height: 0;
+  }
+
+  .orbit-horizon > .orbit-page {
+    padding-block: 0.25rem 0;
+  }
+
+  .orbit-horizon h1 {
+    margin-top: 0;
+    font-size: 2.625rem;
+    line-height: 1;
+  }
+
+  .orbit-horizon h1:lang(ar) {
+    line-height: 1.15;
+  }
+
+  .orbit-horizon h1 + p {
+    margin-top: 0;
+    line-height: 1.25;
+  }
+
+  /* The sun and the mountains are drawn in pixels: this keeps them clear of the words at every text size. */
+  [data-ground] {
+    height: 58px;
+  }
+
+  [data-preview="horizon"] .orbit-horizon > .orbit-page {
+    padding-bottom: 0.5rem;
+  }
+
+  [data-preview="horizon"] .orbit-horizon {
+    min-height: calc(5.25rem + 112px);
+  }
+
+  [data-preview] .orbit-horizon + .orbit-page {
+    padding-top: 0;
+  }
+
+  [data-preview] li > * {
+    min-height: 2.25rem;
+  }
+
+  [data-preview] li > :is(button, span) {
+    height: 2.25rem;
+  }
+}
+
 .orbit-reveal {
   display: grid;
   grid-template-rows: 0fr;
