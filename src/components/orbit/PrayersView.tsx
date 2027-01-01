@@ -10,8 +10,18 @@ import { useNow } from "@/hooks/orbit/useNow";
 import { useWide } from "@/hooks/orbit/useScene";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { isRtl, t, tn } from "@/lib/i18n";
-import type { Pause } from "@/lib/orbit/pause";
-import { addMissedPrayers, EMPTY_QADA, ramadanDaysOf, unmarkedPrayers, type QadaStore } from "@/lib/orbit/qada";
+import type { Pause, PausePoint } from "@/lib/orbit/pause";
+import {
+  countGroups,
+  daysSince,
+  daysWithoutRecords,
+  leastLogged,
+  markedOf,
+  sortPrayers,
+  type PrayerGroup,
+  type SortedPrayer,
+} from "@/lib/orbit/prayerGroups";
+import { addMissedPrayers, EMPTY_QADA, ramadanDaysOf, type MissedSlot, type QadaStore } from "@/lib/orbit/qada";
 import { COMBINES } from "@/lib/orbit/record";
 import {
   dayKey,
@@ -34,6 +44,7 @@ import {
   type PrayerQuality,
   type SunnahKey,
 } from "@/lib/orbit/trackerStats";
+import { stateText } from "@/lib/orbit/todayState";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { useBackHandler } from "@/services/native";
@@ -53,6 +64,8 @@ export type TrackerActions = {
   toggleSunnah: (day: Date, sunnah: SunnahKey) => void;
   /** The prayers of a day that fall in a pause (days someone doesn't pray). */
   getPaused: (day: Date) => FardKey[];
+  /** The first prayer ever recorded: what came before it says nothing. */
+  first: PausePoint | null;
   pauses: Pause[];
   /** Replaces the pauses, with Undo; `text` says what happened. */
   savePauses: (next: Pause[], text: string) => void;
@@ -85,6 +98,8 @@ type PrayersViewProps = {
 };
 
 const WEEKS = 12;
+/** The days the statistics count over; fewer for someone who began later. */
+const PERIOD_DAYS = 30;
 /** How far back unmarked prayers are still brought up. */
 const UNMARKED_DAYS = 35;
 const HEADING = "whitespace-nowrap text-[1.25rem] font-medium tracking-tight lg:text-[1.375rem]";
@@ -130,11 +145,22 @@ const rangeLabel = (from: Date, to: Date) =>
     ? `${formatDay(from, { day: "numeric" })} – ${formatDay(to, { day: "numeric", month: "short" })}`
     : `${formatDay(from, { day: "numeric", month: "short" })} – ${formatDay(to, { day: "numeric", month: "short" })}`;
 
-/** One prayer: filled when prayed, half when late, ringed when prayed in congregation, a cross when you said it wasn't prayed. */
-function PrayerDot({ state }: { state: PrayerQuality | "open" | "missed" | "coming" | "paused" }) {
+type DotState = PrayerQuality | "open" | "now" | "missed" | "coming" | "paused";
+
+/**
+ * One prayer: filled when prayed, half when late, ringed when prayed in congregation, a cross when you said it
+ * wasn't prayed, a dot while it is still to come. The prayer it is time for has that dot in a ring.
+ */
+function PrayerDot({ state }: { state: DotState }) {
   if (state === "coming") return <span className="h-1 w-1 rounded-full bg-o-faint/60" />;
   if (state === "paused") return <span className="h-0.5 w-3 rounded-full bg-o-faint" />;
   if (state === "open") return <span className="h-3 w-3 rounded-full border-[1.5px] border-o-faint" />;
+  if (state === "now")
+    return (
+      <span className="grid h-3.5 w-3.5 place-items-center rounded-full border-[1.5px] border-o-accent">
+        <span className="h-1 w-1 rounded-full bg-o-accent" />
+      </span>
+    );
   if (state === "missed") return <X className="h-3.5 w-3.5 text-o-muted" strokeWidth={2.4} />;
   if (state === "late")
     return (
@@ -149,6 +175,52 @@ function PrayerDot({ state }: { state: PrayerQuality | "open" | "missed" | "comi
         state === "jamaah" && "ring-[1.5px] ring-o-accent ring-offset-2 ring-offset-o-bg",
       )}
     />
+  );
+}
+
+/** What stands beside the marked prayers at the top, with the symbol it has in the grid. */
+const OTHER_GROUPS: Array<{ group: PrayerGroup; dot: DotState; label: () => string }> = [
+  { group: "notMarked", dot: "open", label: () => t("Not marked") },
+  { group: "notPrayed", dot: "missed", label: () => t("Not prayed") },
+  { group: "paused", dot: "paused", label: () => stateText("paused") },
+  { group: "coming", dot: "coming", label: () => t("Still to come") },
+];
+
+/** A symbol, a number and a word. */
+function Count({ dot, value, label }: { dot: DotState; value: number; label: string }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <dt className="order-2 first-letter:uppercase">{label}</dt>
+      <dd className="order-1 flex items-center gap-1.5 font-medium text-o-text tabular-nums">
+        <span className="grid h-4 w-4 shrink-0 place-items-center" aria-hidden="true">
+          <PrayerDot state={dot} />
+        </span>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+/** Offers to put prayers on the qaḍāʾ list. Nothing goes on it without this button. */
+function QadaOffer({ id, title, hint, count, onAdd }: { id: string; title: string; hint?: string; count: number; onAdd: () => void }) {
+  return (
+    <section className="border-t border-o-line pt-5" aria-labelledby={id}>
+      <h2 id={id} className="text-base font-medium">
+        {title}
+      </h2>
+      {hint ? <p className="mt-1 text-[0.9375rem] leading-relaxed text-o-muted">{hint}</p> : null}
+      <button
+        type="button"
+        aria-describedby={id}
+        onClick={onAdd}
+        className={cn(
+          "orbit-touch mt-3 h-10 rounded-[0.625rem] bg-o-accent-soft px-4 text-sm font-medium text-o-accent transition active:scale-[0.98]",
+          FOCUS,
+        )}
+      >
+        {tn("Add {n} to qaḍāʾ", "Add {n} to qaḍāʾ", count)}
+      </button>
+    </section>
   );
 }
 
@@ -189,30 +261,49 @@ export function PrayersView({
   const selected = week.find((day) => isSameDay(day, picked.day)) ?? weekEnd;
   const done = getDone(selected);
   const focus = isSameDay(selected, picked.day) && picked.prayer && done.includes(picked.prayer) ? picked.prayer : null;
-  const total = week.reduce((sum, day) => sum + getDone(day).length, 0);
   // A traveller may pray Asr in Dhuhr's time and Isha in Maghrib's.
   const beginsWith = (prayer: FardKey) =>
     (tracker.combining && FARD_KEYS.find((key) => COMBINES[key] === prayer)) || prayer;
   const isComing = (day: Date, prayer: FardKey) =>
     isSameDay(day, prayerDay) && calc(day)[beginsWith(prayer)].getTime() > now.getTime();
-  const pausedInWeek = week.reduce(
-    (sum, day) => sum + getPaused(day).filter((prayer) => !getDone(day).includes(prayer)).length,
-    0
-  );
+  /** The last `count` days up to `end`, each prayer in its group. */
+  const sorted = (end: Date, count: number) =>
+    sortPrayers(Array.from({ length: count }, (_, index) => shiftDay(end, index - count + 1)), tracker, now, calc);
+  const weekPrayers = sorted(weekEnd, 7);
+  const groups = countGroups(weekPrayers);
+  const groupOf = new Map(weekPrayers.map(({ key, group }) => [key, group]));
+  const hasRecords = groups.marked + groups.paused + groups.notPrayed > 0;
+  const emptyDays = hasRecords ? daysWithoutRecords(weekPrayers) : 0;
   const running = getPrayerTimeline(now, today, calc);
   const currentPrayer: FardKey = running.current.key === "sunrise" ? "dhuhr" : running.current.key;
-  const qualities = week.flatMap((day) => getDone(day).map((prayer) => getQuality(day, prayer)));
+  const marked = weekPrayers.filter(({ group }) => group === "marked");
+  const withQuality = (quality: PrayerQuality) => marked.filter(({ day, prayer }) => getQuality(day, prayer) === quality).length;
+  const late = withQuality("late");
+  const jamaah = withQuality("jamaah");
 
   const [qada, setQada] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const owed = FARD_KEYS.reduce((sum, key) => sum + (qada.owed[key] ?? 0), 0);
-  // Prayers left unmarked while the tracker was in use: prayed and not ticked, or missed.
-  const unmarked = unmarkedPrayers(getDone, prayerDay, now, calc, qada.fromTracker, UNMARKED_DAYS, {
-    getPaused,
-    combining: tracker.combining,
-  });
-  // Those of the week in view, and a way to the ones before it.
-  const missed = unmarked.filter((slot) => week.some((day) => isSameDay(day, slot.day)));
-  const before = unmarked.filter((slot) => slot.day.getTime() < week[0].getTime() && !isSameDay(slot.day, week[0]));
+  // What isn't on the qaḍāʾ list yet: prayers nobody marked, and those answered "not prayed".
+  const offered = sorted(prayerDay, UNMARKED_DAYS).filter(({ key }) => !qada.fromTracker.includes(key));
+  const offer = (group: PrayerGroup) => {
+    const slots = offered.filter((slot) => slot.group === group);
+    return {
+      // Those of the week in view, and a way to the ones before it.
+      inWeek: slots.filter((slot) => groupOf.has(slot.key)),
+      before: slots.filter((slot) => !groupOf.has(slot.key) && slot.day.getTime() < week[0].getTime()),
+    };
+  };
+  const notPrayed = offer("notPrayed");
+  const notMarked = offer("notMarked");
+  const addToQada = (slots: MissedSlot[]) => {
+    const before = qada;
+    setQada((current) => addMissedPrayers(current, slots));
+    showToast({
+      text: tn("{n} prayer added to qaḍāʾ", "{n} prayers added to qaḍāʾ", slots.length),
+      actionLabel: t("Undo"),
+      onAction: () => setQada(before),
+    });
+  };
 
   // Marking the whole day leaves out prayers whose time hasn't come.
   const markable = FARD_KEYS.filter(
@@ -245,16 +336,27 @@ export function PrayersView({
 
       <div className="orbit-page grid grid-cols-1 items-start gap-10 pt-2 lg:grid-cols-[1.25fr_1fr] lg:gap-24 lg:pt-4">
         <div className="grid grid-cols-1 gap-6">
-          <dl className="flex flex-wrap items-baseline gap-x-10 gap-y-2">
-            <Figure value={total} label={
-                pausedInWeek
-                  ? t("of {total}, the rest paused", { total: 35 - pausedInWeek })
-                  : weeksBack
-                    ? t("of 35 that week")
-                    : t("of 35 this week")
-              } />
-            {owed > 0 ? <Figure value={owed} label={t("qaḍāʾ left")} /> : null}
-          </dl>
+          <div className="grid gap-3">
+            {hasRecords ? null : (
+              <p className="text-[1.25rem] font-medium tracking-tight">{weeksBack ? t("No records that week") : t("No records this week")}</p>
+            )}
+            {hasRecords || owed > 0 ? (
+              <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-2 lg:gap-x-10">
+                {hasRecords ? <Figure value={groups.marked} label={weeksBack ? t("marked that week") : t("marked this week")} /> : null}
+                {owed > 0 ? <Figure value={owed} label={t("qaḍāʾ left")} /> : null}
+              </dl>
+            ) : null}
+            <dl className="flex flex-wrap gap-x-5 gap-y-1 text-[0.9375rem] text-o-muted empty:hidden">
+              {OTHER_GROUPS.map(({ group, dot, label }) =>
+                groups[group] ? <Count key={group} dot={dot} value={groups[group]} label={label()} /> : null
+              )}
+            </dl>
+            {emptyDays ? (
+              <p className="text-sm text-o-muted">
+                {tn("No records on {n} of these days", "No records on {n} of these days", emptyDays)}
+              </p>
+            ) : null}
+          </div>
 
           <section ref={table} className="scroll-mt-4" aria-labelledby="prayers-week">
             <div className="flex flex-wrap items-center justify-between gap-x-3">
@@ -281,7 +383,7 @@ export function PrayersView({
                           type="button"
                           onClick={() => setPicked({ day, prayer: null })}
                           aria-pressed={active}
-                          aria-label={t("{day}: {count} of 5 prayed", {
+                          aria-label={t("{day}: {count} of 5 marked", {
                             day: formatDay(day, { weekday: "long", day: "numeric", month: "long" }),
                             count: getDone(day).length,
                           })}
@@ -305,15 +407,25 @@ export function PrayersView({
                       {prayerLabel(prayer)}
                     </th>
                     {week.map((day) => {
-                      const prayed = getDone(day).includes(prayer);
+                      const group = groupOf.get(`${dayKey(day)}:${prayer}`)!;
+                      const prayed = group === "marked";
+                      const quality = getQuality(day, prayer);
                       const coming = !prayed && isComing(day, prayer);
-                      const paused = !prayed && !coming && getPaused(day).includes(prayer);
-                      const missed = !prayed && !coming && !paused && tracker.saidNo(day, prayer);
                       const active = isSameDay(day, selected);
+                      const dot: DotState = prayed
+                        ? quality
+                        : group === "coming"
+                          ? coming ? "coming" : "now"
+                          : group === "paused" ? "paused" : group === "notPrayed" ? "missed" : "open";
+                      const state = prayed
+                        ? quality === "ontime" ? "" : stateText("done", quality)
+                        : dot === "now"
+                          ? t("its time is now")
+                          : group === "noRecord" ? t("no record") : stateText(dot as "coming" | "paused" | "missed" | "open");
                       const name = `${t("{prayer}, {day}", {
                         prayer: prayerLabel(prayer, day),
                         day: formatDay(day, { weekday: "long" }),
-                      })}${paused || missed ? `${t(", ")}${paused ? t("paused") : t("not prayed")}` : ""}`;
+                      })}${state ? `${t(", ")}${state}` : ""}`;
                       return (
                         <td key={dayKey(day)} className="p-0">
                           <button
@@ -334,7 +446,7 @@ export function PrayersView({
                               !coming && "active:scale-90",
                             )}
                           >
-                            <PrayerDot state={prayed ? getQuality(day, prayer) : coming ? "coming" : paused ? "paused" : missed ? "missed" : "open"} />
+                            <PrayerDot state={dot} />
                           </button>
                         </td>
                       );
@@ -343,15 +455,14 @@ export function PrayersView({
                 ))}
               </tbody>
             </table>
-            {qualities.some((quality) => quality !== "ontime") ? (
-              <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-o-muted">
-                <span className="flex items-center gap-2">
-                  <PrayerDot state="late" /> {t("Late")}
-                </span>
-                <span className="flex items-center gap-2.5 ps-0.5">
-                  <PrayerDot state="jamaah" /> {t("Jamāʿah")}
-                </span>
-              </p>
+            {late || jamaah ? (
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-o-muted">
+                <p>{t("Of the marked prayers:")}</p>
+                <dl className="flex flex-wrap gap-x-5 gap-y-1">
+                  {late ? <Count dot="late" value={late} label={t("Late")} /> : null}
+                  {jamaah ? <Count dot="jamaah" value={jamaah} label={t("Jamāʿah")} /> : null}
+                </dl>
+              </div>
             ) : null}
           </section>
 
@@ -393,43 +504,49 @@ export function PrayersView({
             )}
           </section>
 
-          {missed.length > 0 ? (
-            <section className="border-t border-o-line pt-5">
-              <h2 className="text-base font-medium">
-                {weeksBack
-                  ? tn("{n} prayer that week isn't marked", "{n} prayers that week aren't marked", missed.length)
-                  : tn("{n} prayer this week isn't marked", "{n} prayers this week aren't marked", missed.length)}
-              </h2>
-              <p className="mt-1 text-[0.9375rem] leading-relaxed text-o-muted">
-                {t("Tap the ones you prayed. If you missed them, add them to your qaḍāʾ.")}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  const before = qada;
-                  setQada((current) => addMissedPrayers(current, missed));
-                  showToast({
-                    text: tn("{n} prayer added to qaḍāʾ", "{n} prayers added to qaḍāʾ", missed.length),
-                    actionLabel: t("Undo"),
-                    onAction: () => setQada(before),
-                  });
-                }}
-                className={cn(
-                  "orbit-touch mt-3 h-10 rounded-[0.625rem] bg-o-accent-soft px-4 text-sm font-medium text-o-accent transition active:scale-[0.98]",
-                  FOCUS,
-                )}
-              >
-                {tn("Add {n} to qaḍāʾ", "Add {n} to qaḍāʾ", missed.length)}
-              </button>
-            </section>
+          {notMarked.inWeek.length > 0 ? (
+            <QadaOffer
+              id="prayers-not-marked"
+              title={
+                weeksBack
+                  ? tn("{n} prayer that week isn't marked", "{n} prayers that week aren't marked", notMarked.inWeek.length)
+                  : tn("{n} prayer this week isn't marked", "{n} prayers this week aren't marked", notMarked.inWeek.length)
+              }
+              hint={t("Tap the ones you prayed. If you missed them, add them to your qaḍāʾ.")}
+              count={notMarked.inWeek.length}
+              onAdd={() => addToQada(notMarked.inWeek)}
+            />
+          ) : null}
+          {notPrayed.inWeek.length > 0 ? (
+            <QadaOffer
+              id="prayers-not-prayed"
+              title={
+                weeksBack
+                  ? tn("{n} prayer that week was not prayed", "{n} prayers that week were not prayed", notPrayed.inWeek.length)
+                  : tn("{n} prayer this week was not prayed", "{n} prayers this week were not prayed", notPrayed.inWeek.length)
+              }
+              count={notPrayed.inWeek.length}
+              onAdd={() => addToQada(notPrayed.inWeek)}
+            />
           ) : null}
 
-          {before.length > 0 ? (
-            <LinkRow
-              title={t("Not marked in earlier weeks")}
-              value={tn("{n} prayer", "{n} prayers", before.length)}
-              onClick={() => openDay(before[before.length - 1].day)}
-            />
+          {notMarked.before.length + notPrayed.before.length > 0 ? (
+            <div>
+              {([
+                [t("Not marked in earlier weeks"), notMarked.before],
+                [t("Not prayed in earlier weeks"), notPrayed.before],
+              ] as const).map(([title, slots]) =>
+                slots.length > 0 ? (
+                  <LinkRow
+                    key={title}
+                    title={title}
+                    value={tn("{n} prayer", "{n} prayers", slots.length)}
+                    whole
+                    onClick={() => openDay(slots[slots.length - 1].day)}
+                  />
+                ) : null
+              )}
+            </div>
           ) : null}
 
           <section aria-labelledby="prayers-sunnah" className="border-t border-o-line pt-5">
@@ -469,6 +586,7 @@ export function PrayersView({
             <LinkRow
               title={t("Make up a missed prayer")}
               value={owed ? t("{n} left", { n: owed }) : undefined}
+              whole
               onClick={onOpenQada}
             />
           </div>
@@ -503,25 +621,28 @@ export function PrayersView({
                   }
                   const count = getDone(day).length;
                   const size = count ? 0.3125 + count * 0.125 : 0.25;
+                  const allPaused = count === 0 && getPaused(day).length === FARD_KEYS.length;
+                  const date = formatDay(day, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
                   return (
                     <button
                       key={dayKey(day)}
                       type="button"
                       onClick={() => openDay(day)}
-                      aria-label={t("{day}: {count} of 5 prayed", {
-                        day: formatDay(day, { weekday: "short", day: "numeric", month: "short", year: "numeric" }),
-                        count,
-                      })}
+                      aria-label={allPaused ? t("{day}: all five paused", { day: date }) : t("{day}: {count} of 5 prayed", { day: date, count })}
                       className={cn(
                         "grid h-7 place-items-center rounded-md lg:h-8",
                         FOCUS,
                         isSameDay(day, selected) && "bg-o-surface-2",
                       )}
                     >
-                      <span
-                        className={cn("rounded-full", count ? "bg-o-accent" : "bg-o-faint/60")}
-                        style={{ width: `${size}rem`, height: `${size}rem`, opacity: count ? 0.5 + count * 0.1 : 1 }}
-                      />
+                      {allPaused ? (
+                        <PrayerDot state="paused" />
+                      ) : (
+                        <span
+                          className={cn("rounded-full", count ? "bg-o-accent" : "bg-o-faint/60")}
+                          style={{ width: `${size}rem`, height: `${size}rem`, opacity: count ? 0.5 + count * 0.1 : 1 }}
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -534,6 +655,7 @@ export function PrayersView({
             <Statistics
               tracker={tracker}
               today={prayerDay}
+              prayers={sorted(prayerDay, Math.min(PERIOD_DAYS, daysSince(tracker.first, prayerDay)))}
               hijriMethod={hijriMethod}
               hijriAdjustment={hijriAdjustment}
             />
@@ -569,59 +691,79 @@ function Line({ label, value }: { label: ReactNode; value: ReactNode }) {
 function Statistics({
   tracker,
   today,
+  prayers,
   hijriMethod,
   hijriAdjustment,
 }: {
   tracker: TrackerActions;
   today: Date;
+  /** The prayers of the period, each in its group. */
+  prayers: SortedPrayer[];
   hijriMethod: HijriMethodKey;
   hijriAdjustment: number;
 }) {
-  const { getDone, getQuality, getSunnah, getPaused, alerts } = tracker;
+  const { getDone, getQuality, getSunnah, getPaused, pauses, alerts } = tracker;
   // The day object is new on every render; its time isn't.
   const day = today.getTime();
   const stats = useMemo(
     () => getTrackerStats(getDone, new Date(day), { getQuality, getSunnah, getPaused }),
     [getDone, getQuality, getSunnah, getPaused, day],
   );
-  if (stats.days === 0) return null;
-  const { weakest } = stats;
+  if (prayers.length === 0) return null;
+  const least = leastLogged(prayers);
+  const leftOut = daysWithoutRecords(prayers);
+  // A streak runs on over a pause, so with pauses "all five" alone wouldn't be true.
+  const pausing = pauses.length > 0;
 
   return (
     <>
       <section aria-labelledby="prayers-30">
         <h2 id="prayers-30" className={HEADING}>
-          {tn("Last {n} day", "Last {n} days", stats.days)}
+          {tn("Last {n} day", "Last {n} days", prayers.length / FARD_KEYS.length)}
         </h2>
         <dl className="mt-3 grid gap-2.5">
           {FARD_KEYS.map((key) => {
-            const percent = Math.round(stats.perPrayer[key].rate * 100);
+            const { marked, total } = markedOf(prayers, key);
             return (
-              <div key={key} className="grid grid-cols-[4.75rem_1fr_3rem] items-center gap-3 text-[0.9375rem]">
+              <div key={key} className="grid grid-cols-[4.75rem_1fr_4.5rem] items-center gap-3 text-[0.9375rem]">
                 <dt>{prayerLabel(key)}</dt>
                 <span className="h-1 overflow-hidden rounded-full bg-o-surface-2" aria-hidden="true">
-                  <span className="block h-full rounded-full bg-o-accent" style={{ width: `${percent}%` }} />
+                  <span className="block h-full rounded-full bg-o-accent" style={{ width: `${total ? (marked / total) * 100 : 0}%` }} />
                 </span>
-                <dd className="text-end text-o-muted tabular-nums">{percent}%</dd>
+                <dd className="text-end text-o-muted tabular-nums">
+                  {total ? (
+                    t("{n} of {total}", { n: marked, total })
+                  ) : (
+                    <>
+                      <span aria-hidden="true">–</span>
+                      <span className="sr-only">{t("nothing to count")}</span>
+                    </>
+                  )}
+                </dd>
               </div>
             );
           })}
         </dl>
-        {weakest ? (
+        {leftOut ? (
+          <p className="mt-3 text-sm text-o-muted">
+            {tn("{n} day without records is left out.", "{n} days without records are left out.", leftOut)}
+          </p>
+        ) : null}
+        {least ? (
           <div className="mt-4">
             <p className="text-[0.9375rem] leading-relaxed text-o-muted">
-              {alerts?.isOn(weakest)
+              {alerts?.isOn(least)
                 ? t("{prayer} is the prayer you log least. Its alert is on; a jamāʿah alert can help too.", {
-                    prayer: prayerLabel(weakest),
+                    prayer: prayerLabel(least),
                   })
                 : t("{prayer} is the prayer you log least. An alert for it can help.", {
-                    prayer: prayerLabel(weakest),
+                    prayer: prayerLabel(least),
                   })}
             </p>
-            {alerts && !alerts.isOn(weakest) ? (
+            {alerts && !alerts.isOn(least) ? (
               <button
                 type="button"
-                onClick={() => alerts.turnOn(weakest)}
+                onClick={() => alerts.turnOn(least)}
                 className={cn(
                   "orbit-touch mt-2 h-10 rounded-[0.625rem] bg-o-surface-2 px-3.5 text-sm font-medium transition active:scale-95",
                   FOCUS,
@@ -633,10 +775,10 @@ function Statistics({
           </div>
         ) : null}
         <dl className="mt-4 border-t border-o-line">
-          <Line label={t("Days in a row with all five")} value={stats.currentStreak} />
-          <Line label={t("Longest run of full days")} value={stats.bestStreak} />
-          <Line label={t("Days in a row with Fajr")} value={stats.fajrStreak} />
-          <Line label={t("Prayed on time")} value={`${Math.round(stats.onTimeRate * 100)}%`} />
+          <Line label={pausing ? t("Days in a row with all five, pauses aside") : t("Days in a row with all five")} value={stats.currentStreak} />
+          <Line label={pausing ? t("Longest run of full days, pauses aside") : t("Longest run of full days")} value={stats.bestStreak} />
+          <Line label={pausing ? t("Days in a row with Fajr, pauses aside") : t("Days in a row with Fajr")} value={stats.fajrStreak} />
+          <Line label={t("Marked late")} value={stats.late} />
           <Line label={t("Prayed in jamāʿah")} value={stats.jamaah} />
           <Line label={t("Sunnah prayers, last 7 days")} value={stats.sunnahWeek} />
         </dl>

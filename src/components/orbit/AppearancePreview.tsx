@@ -53,6 +53,7 @@ const sampleTracker = (enabled: boolean, done: FardKey[]): TrackerActions & { en
   getSunnah: () => [],
   toggleSunnah: nothing,
   getPaused: () => [],
+  first: null,
   pauses: [],
   savePauses: nothing,
   resume: nothing,

@@ -77,8 +77,14 @@ limit. A website can only alert while it is open.
 
 - Each prayer can be marked as prayed (on time, late or in jamāʿah), along with the sunnah prayers.
   Stats show streaks, a 12-week overview and a summary of the current Hijri year and of Ramadan.
-- Prayers that were not marked on days the tracker was used can be added to the qaḍāʾ list. They
-  stay in view for five weeks. One that is marked as prayed afterwards, or falls in a pause entered later,
+- Your prayers sorts every prayer of the week into one group: marked, not marked, not prayed (your own
+  answer), paused, still to come (its time isn't over yet), or without a record. Without a record are the
+  prayers from before you began and those in a gap, from the fourth day after the last thing recorded.
+- The last 30 days count, for each prayer, how many were marked of those that were marked, not marked or
+  not prayed. The rest is left out. The prayer you log least is only named when it is missing at least
+  three more times than every other. In the streaks, paused prayers are passed over.
+- Prayers that were not marked on days the tracker was used, and those answered "not prayed", can be added
+  to the qaḍāʾ list, each with their own button. They stay in view for five weeks. One that is marked as prayed afterwards, or falls in a pause entered later,
   comes off the list again. Once you have made up any prayer, Orbit can't know whether it was that one: it
   then stays on the list, and the message offers to take it off.
 - A pause covers days someone doesn't pray, such as during menstruation: from one prayer to the first

@@ -34,6 +34,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { AR } from "../src/lib/i18n-ar";
 import { ensureLanguage, setLanguage, t as translate } from "../src/lib/i18n";
 import { getTrackerStats, heatWeeks } from "../src/lib/orbit/trackerStats";
+import { countGroups, daysSince, daysWithoutRecords, firstRecord, leastLogged, markedOf, sortPrayers, type PrayerGroup } from "../src/lib/orbit/prayerGroups";
+import { pausedOn, type Pause } from "../src/lib/orbit/pause";
 import { recommendMethod } from "../src/lib/orbit/constants";
 import { getCombinedWindows, getTravelInfo } from "../src/lib/orbit/insights";
 import { DEFAULT_SETTINGS, elevationMinutes, inQuietHours } from "../src/lib/orbit/settings";
@@ -336,10 +338,16 @@ for (const [name, lat, lng, bearing, km] of [
   check("stats: best streak", stats.bestStreak === 5, String(stats.bestStreak));
   check("stats: Fajr streak includes today", stats.fajrStreak === 10, String(stats.fajrStreak));
   check("stats: only days since logging began count", stats.days === 10, String(stats.days));
-  check("stats: weakest prayer is Asr", stats.weakest === "asr", String(stats.weakest));
-  check("stats: totals", stats.prayed === 45 && stats.possible === 50 && stats.fullDays === 8, `${stats.prayed}/${stats.possible} ${stats.fullDays}`);
+  check("stats: full days", stats.fullDays === 8, String(stats.fullDays));
+  // Seen after today's Isha is over: 50 prayers, of which one Asr and today's other four weren't marked.
+  const calcS = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const first = firstRecord(log as never, {}, []);
+  const ten = Array.from({ length: 10 }, (_, i) => shiftDay(today, i - 9));
+  const sorted = sortPrayers(ten, { getDone: (d) => (log[key(d)] ?? []) as never, getPaused: () => [], saidNo: () => false, first, combining: false }, calcS(shiftDay(today, 1)).fajr, calcS);
+  check("stats: totals", countGroups(sorted).marked === 45 && countGroups(sorted).notMarked === 5 && sorted.length === 50, JSON.stringify(countGroups(sorted)));
+  check("stats: Asr is missing most, but one time more is no pattern", markedOf(sorted, "asr").marked === 8 && markedOf(sorted, "dhuhr").marked === 9 && leastLogged(sorted) === null);
   const empty = getTrackerStats(() => [], today);
-  check("stats: empty log", empty.days === 0 && empty.currentStreak === 0 && empty.rate === 0 && empty.weakest === null);
+  check("stats: empty log", empty.days === 0 && empty.currentStreak === 0 && empty.late === 0);
 }
 
 // ---------- Arabic UI ----------
@@ -429,7 +437,7 @@ for (const [name, lat, lng, bearing, km] of [
     getQuality: (d, p) => (p === "fajr" ? "jamaah" : p === "asr" && k(d) === k(today) ? "late" : "ontime"),
     getSunnah: (d) => (k(d) === k(today) ? ["witr", "duha"] : ["fajr2"]),
   });
-  check("stats: on-time rate", Math.abs(rich.onTimeRate - 9 / 10) < 1e-9, String(rich.onTimeRate));
+  check("stats: marked late", rich.late === 1, String(rich.late));
   check("stats: jamāʿah count", rich.jamaah === 2, String(rich.jamaah));
   check("stats: sunnah this week", rich.sunnahWeek === 8, String(rich.sunnahWeek));
 
@@ -887,7 +895,13 @@ for (const [name, lat, lng, bearing, km] of [
   const stats = getTrackerStats(history, day, { getPaused: paused });
   // 21 days, 4 of them fully paused.
   check("pause: the streak carries over it", stats.currentStreak === 17 && stats.bestStreak === 17, `${stats.currentStreak} / ${stats.bestStreak}`);
-  check("pause: doesn't lower the figures", stats.rate === 1 && ALL.every((prayer) => stats.perPrayer[prayer].rate === 1) && stats.weakest === null);
+  const month = sortPrayers(
+    Array.from({ length: 21 }, (_, i) => shiftDay(start, i)),
+    { getDone: history, getPaused: paused, saidNo: () => false, first: { day: dayKey(start), prayer: "fajr" }, combining: false },
+    calcR(shiftDay(day, 1)).fajr,
+    calcR
+  );
+  check("pause: doesn't lower the figures", ALL.every((prayer) => markedOf(month, prayer).marked === markedOf(month, prayer).total && markedOf(month, prayer).total > 0) && leastLogged(month) === null);
   check("pause: without it the same record is broken", getTrackerStats(history, day).currentStreak < 3);
   const broken = getTrackerStats((date) => (dayKey(date) === dayKey(shiftDay(day, -8)) ? [] : history(date)), day, { getPaused: paused });
   check("pause: a day missed outside it still breaks the streak", broken.currentStreak === 4, String(broken.currentStreak));
@@ -923,6 +937,139 @@ for (const [name, lat, lng, bearing, km] of [
   const shawwal = new Date(2026, 3, 1, 12);
   const year = getHijriParts(shawwal, "ummalqura", 0).year;
   check("fast: only \"no\" answers still count as using the tracker", unmarkedRamadanFasts(shawwal, [], [], "ummalqura", 0, [`${year}:2026-3-1`])!.days >= 29);
+}
+
+// ---------- Each prayer in one group: the week and the last 30 days ----------
+{
+  const calcG = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const ALL: FardKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+  const day = new Date(2026, 11, 22, 12); // a Tuesday in Amsterdam
+  const back = (days: number) => dayKey(shiftDay(day, -days));
+  const but = (...left: FardKey[]) => ALL.filter((prayer) => !left.includes(prayer));
+  const at = (date: Date, minutes = 0) => new Date(date.getTime() + minutes * 60000);
+  const times = calcG(day);
+  const morning = at(times.fajr, 45);
+  type Log = Record<string, FardKey[]>;
+  type Detail = Parameters<typeof firstRecord>[1];
+  const fullDays = (from: number, to: number): Log => Object.fromEntries(Array.from({ length: from - to + 1 }, (_, i) => [back(to + i), ALL]));
+  const sort = ({ log = {}, detail = {}, pauses = [], now = morning, days = 7, end, combining = false }: { log?: Log; detail?: Detail; pauses?: Pause[]; now?: Date; days?: number; end?: Date; combining?: boolean }) => {
+    const last = end ?? getPrayerDay(now, getDateInTimeZone(now, "Europe/Amsterdam"), calcG);
+    return sortPrayers(
+      Array.from({ length: days }, (_, i) => shiftDay(last, i - days + 1)),
+      {
+        getDone: (d) => log[dayKey(d)] ?? [],
+        getPaused: (d) => pausedOn(pauses, d),
+        saidNo: (d, prayer) => detail[dayKey(d)]?.n?.includes(prayer) ?? false,
+        first: firstRecord(log, detail, pauses),
+        combining,
+      },
+      now,
+      calcG
+    );
+  };
+  const expect = (name: string, prayers: ReturnType<typeof sort>, wanted: Partial<Record<PrayerGroup, number>>) => {
+    const counts = countGroups(prayers);
+    const all = { marked: 0, paused: 0, notPrayed: 0, coming: 0, noRecord: 0, notMarked: 0, ...wanted };
+    const sum = Object.values(counts).reduce((a, b) => a + b, 0);
+    check(`groups: ${name}`, JSON.stringify(counts) === JSON.stringify(all) && sum === prayers.length, JSON.stringify(counts));
+  };
+  const groupOf = (prayers: ReturnType<typeof sort>, days: number, prayer: FardKey) => prayers.find((item) => item.key === `${back(days)}:${prayer}`)?.group;
+
+  // The morning it was about: "24 of 33, the rest paused".
+  const mixed = {
+    log: { ...fullDays(40, 1), [back(5)]: but("dhuhr", "asr"), [back(4)]: but("dhuhr"), [back(3)]: but("isha"), [back(2)]: but("maghrib", "isha"), [back(1)]: but("fajr"), [back(0)]: ["fajr"] } as Log,
+    detail: { [back(3)]: { n: ["isha"] } } as Detail,
+    pauses: [{ from: { day: back(2), prayer: "maghrib" }, until: { day: back(1), prayer: "fajr" } }] as Pause[],
+  };
+  expect("24 marked, 4 not marked, 1 not prayed, 2 paused, 4 still to come", sort(mixed), { marked: 24, notMarked: 4, notPrayed: 1, paused: 2, coming: 4 });
+  expect("a full week", sort({ log: fullDays(30, 0), now: at(times.isha, 30) }), { marked: 35 });
+  expect("an empty week says nothing about 31 prayers", sort({ now: at(times.dhuhr, -5) }), { noRecord: 31, coming: 4 });
+  check("groups: an empty week has no record and no days to judge", firstRecord({}, {}, []) === null && firstRecord({ [back(1)]: [] }, {}, []) === null && daysSince(null, day) === 0);
+  expect("an earlier week", sort({ ...mixed, end: shiftDay(day, -7) }), { marked: 35 });
+
+  // Starting.
+  const firstMorning = sort({ log: { [back(0)]: ["fajr"] } });
+  expect("the first morning after Fajr", firstMorning, { marked: 1, coming: 4, noRecord: 30 });
+  check("groups: a new user isn't shown 0 of something for what hasn't come", ALL.slice(1).every((prayer) => markedOf(firstMorning, prayer).total === 0) && markedOf(firstMorning, "fajr").total === 1);
+  const atMaghrib = sort({ log: { [back(1)]: ["maghrib"] } });
+  expect("started at Maghrib yesterday", atMaghrib, { marked: 1, notMarked: 1, coming: 5, noRecord: 28 });
+  check("groups: what came before the first record isn't missing", ALL.slice(0, 3).every((prayer) => groupOf(atMaghrib, 1, prayer) === "noRecord") && groupOf(atMaghrib, 1, "isha") === "notMarked");
+  check("groups: the day someone began isn't a day without records", daysWithoutRecords(atMaghrib) === 5, String(daysWithoutRecords(atMaghrib)));
+  check("groups: the period starts with the first record", daysSince(firstRecord({ [back(1)]: ["maghrib"] }, {}, []), day) === 2);
+  check("groups: a day key is read as a date, not as text", firstRecord({ "2026-10-2": ["fajr"], "2026-9-30": ["isha"] }, {}, [])?.day === "2026-9-30");
+
+  // Every prayer marked for a month.
+  const month = sort({ log: { ...fullDays(45, 1), [back(0)]: ["fajr"] }, days: 30 });
+  check("groups: a month without a gap is full for every prayer", markedOf(month, "fajr").marked === 30 && markedOf(month, "fajr").total === 30 && ALL.slice(1).every((prayer) => markedOf(month, prayer).marked === 29 && markedOf(month, prayer).total === 29));
+
+  // Ten days without Orbit.
+  const gap = sort({ log: { ...fullDays(30, 11), [back(0)]: ["fajr"] }, days: 11 });
+  expect("a gap of ten days: three not marked, seven without a record", gap, { marked: 1, coming: 4, notMarked: 15, noRecord: 35 });
+  check("groups: the gap is seven days without records", daysWithoutRecords(gap) === 7);
+
+  // Only answers, nothing marked.
+  const answers = { detail: { [back(3)]: { n: ["isha"] }, [back(1)]: { n: ["fajr", "asr"] } } as Detail };
+  expect("only \"not prayed\" answers still count as use", sort(answers), { notPrayed: 3, notMarked: 8, coming: 5, noRecord: 19 });
+  check("groups: and they start the period", daysSince(firstRecord({}, answers.detail, []), day) === 4);
+
+  // Pauses.
+  const whole: Pause[] = [{ from: { day: back(6), prayer: "fajr" }, until: null }];
+  expect("a full pause, also for what is still to come", sort({ log: fullDays(20, 7), pauses: whole }), { paused: 35 });
+  const marked = sort({ log: { ...fullDays(20, 7), [back(2)]: ["asr"] }, pauses: whole });
+  expect("a mark inside a pause wins", marked, { marked: 1, paused: 34 });
+  expect("a partial pause", sort({ log: { ...fullDays(20, 1), [back(3)]: ["fajr", "dhuhr"], [back(0)]: ["fajr"] }, pauses: [{ from: { day: back(3), prayer: "asr" }, until: { day: back(2), prayer: "fajr" } }] }), { marked: 28, paused: 3, coming: 4 });
+  check("groups: a month in a pause has a total of 0", markedOf(sort({ log: fullDays(20, 7), pauses: whole }), "fajr").total === 0);
+
+  // The moment.
+  const upToNow = { log: fullDays(20, 1) };
+  const states = (now: Date, combining = false) => {
+    const prayers = sort({ ...upToNow, now, combining });
+    return prayers.slice(-5).map(({ group }) => group).join();
+  };
+  const night = sort({ log: { ...fullDays(20, 1), [back(1)]: but("isha") }, now: new Date("2026-12-22T01:00:00+01:00") });
+  check("groups: at 01:00 it is still yesterday, and its Isha is still to come", night.at(-1)!.key === `${back(1)}:isha` && night.at(-1)!.group === "coming");
+  check("groups: a minute before Fajr too", dayKey(sort({ ...upToNow, now: at(times.fajr, -1) }).at(-1)!.day) === back(1));
+  const dawn = sort({ log: { ...fullDays(20, 1), [back(1)]: but("isha") }, now: times.fajr });
+  check("groups: exactly at Fajr the day begins and last night's Isha is over", groupOf(dawn, 1, "isha") === "notMarked" && groupOf(dawn, 0, "fajr") === "coming");
+  check("groups: during its time a prayer is still to come", states(at(times.dhuhr, 10)) === "notMarked,coming,coming,coming,coming");
+  check("groups: a second before its end too", states(new Date(times.asr.getTime() - 1000)) === "notMarked,coming,coming,coming,coming");
+  check("groups: exactly when it ends it isn't", states(times.asr) === "notMarked,notMarked,coming,coming,coming");
+  check("groups: travelling, Dhuhr lasts as long as Asr", states(at(times.asr, 5), true) === "notMarked,coming,coming,coming,coming" && states(times.maghrib, true) === "notMarked,notMarked,notMarked,coming,coming");
+  check("groups: travelling, Maghrib lasts as long as Isha", states(at(times.isha, 5), true).endsWith("coming,coming") && states(at(times.isha, 5)).endsWith("notMarked,coming"));
+
+  // Put right later: the week and the 30 days read the same record.
+  const forgot = { done: but("dhuhr"), q: {}, n: [] as FardKey[] };
+  const later = markPrayers(forgot, EMPTY_QADA, shiftDay(day, -3), ["dhuhr"]).record;
+  const withDay = (done: FardKey[]) => ({ log: { ...fullDays(40, 1), [back(3)]: done, [back(0)]: ["fajr"] } as Log });
+  const figures = (done: FardKey[]) => [countGroups(sort(withDay(done))).marked, markedOf(sort({ ...withDay(done), days: 30 }), "dhuhr").marked].join();
+  check("groups: marked three days later is marked, not late", later.q.dhuhr === undefined && groupOf(sort(withDay(later.done)), 3, "dhuhr") === "marked");
+  check("groups: a correction changes the week and the 30 days together", figures(forgot.done) === "30,28" && figures(later.done) === "31,29", `${figures(forgot.done)} / ${figures(later.done)}`);
+  const taken = unmarkPrayers(later, ["dhuhr"], true);
+  check("groups: taken back as not prayed, it is an answer", groupOf(sort({ ...withDay(taken.done), detail: { [back(3)]: { n: taken.n } } }), 3, "dhuhr") === "notPrayed");
+
+  // An old backup has no details and no pauses.
+  const old = parseBackup(JSON.stringify({ app: "orbit", version: 1, data: { "orbit:tracker": { ...fullDays(10, 1), [back(0)]: ["fajr"] } } }));
+  expect("an old backup without details", sort({ log: old.data["orbit:tracker"] as Log, detail: (old.data["orbit:tracker-detail"] ?? {}) as Detail, pauses: (old.data["orbit:pauses"] ?? []) as Pause[] }), { marked: 31, coming: 4 });
+
+  // The prayer that is logged least.
+  const without = (...gaps: number[]) => sort({ log: { ...fullDays(45, 1), ...Object.fromEntries(gaps.map((n) => [back(n), but("dhuhr")])), [back(0)]: ["fajr"] }, days: 30 });
+  check("least: one forgotten tap names no prayer", leastLogged(without(4)) === null && leastLogged(without(4, 9)) === null);
+  check("least: a clear pattern does", leastLogged(without(4, 9, 15)) === "dhuhr");
+  const alsoAsr = sort({ log: { ...fullDays(45, 1), ...Object.fromEntries([4, 9, 15].map((n) => [back(n), but("dhuhr")])), [back(20)]: but("asr") }, days: 30 });
+  check("least: it has to be missing three times more than every other", leastLogged(alsoAsr) === null);
+  const said = sort({ log: { ...fullDays(45, 1), ...Object.fromEntries([4, 9, 15].map((n) => [back(n), but("asr")])) }, detail: { [back(4)]: { n: ["asr"] } }, days: 30 });
+  check("least: an answer \"not prayed\" counts as missing too", leastLogged(said) === "asr");
+
+  // Today asks what it asked before: an answer alone doesn't make it ask about other prayers.
+  check("groups: Today's question is left as it was", unmarkedPrayers(() => [], day, at(times.isha, 30), calcG, [], 2).length === 0);
+
+  // Far north, where the sun doesn't set or rise: nothing of an earlier day stays "to come".
+  const north = createPrayerCalculator(69.65, 18.96, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  for (const date of [new Date(2026, 5, 21, 12), new Date(2026, 11, 21, 12)]) {
+    const week = Array.from({ length: 6 }, (_, i) => shiftDay(date, i - 6));
+    const counts = countGroups(sortPrayers(week, { getDone: () => [], getPaused: () => [], saidNo: () => false, first: null, combining: false }, north(date).fajr, north));
+    check(`groups: earlier days are over in Tromsø, ${dayKey(date)}`, counts.coming === 0, JSON.stringify(counts));
+  }
 }
 
 // ---------- No dead ends: zakāt year, fasts on any day, older gaps ----------

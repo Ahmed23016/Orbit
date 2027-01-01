@@ -91,13 +91,24 @@ export function Fold({
 }
 
 /** The same row, but it goes to another screen. */
-export function LinkRow({ title, value, onClick }: { title: string; value?: string; onClick: () => void }) {
+export function LinkRow({
+  title,
+  value,
+  whole = false,
+  onClick,
+}: {
+  title: string;
+  value?: string;
+  /** A short value, such as a count, that is never cut: the title wraps instead. */
+  whole?: boolean;
+  onClick: () => void;
+}) {
   return (
     <div className="border-b border-o-line">
       <button type="button" onClick={onClick} className={LINE_ROW}>
         <span className="text-base font-medium">{title}</span>
-        <span className="flex min-w-0 items-center gap-2 text-[0.9375rem] text-o-muted">
-          <span className="truncate tabular-nums">{value}</span>
+        <span className={cn("flex min-w-0 items-center gap-2 text-[0.9375rem] text-o-muted", whole && "shrink-0")}>
+          <span className={cn("tabular-nums", whole ? "whitespace-nowrap" : "truncate")}>{value}</span>
           <ChevronRight className="h-4 w-4 shrink-0" />
         </span>
       </button>
