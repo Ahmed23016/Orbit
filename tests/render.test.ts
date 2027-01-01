@@ -408,22 +408,20 @@ for (const [name, element, expect] of screens()) renders(`${name} (English)`, el
     type Scene = { log?: Record<string, FardKey[]>; no?: string[]; paused?: string[]; quality?: Record<string, "late" | "jamaah">; first: { day: string; prayer: FardKey } | null };
     const keyOf = (day: Date) => `${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`;
     const december = (from: number, to: number) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [`2026-12-${from + i}`, ALL]));
-    const page = ({ log = {}, no = [], paused = [], quality = {}, first }: Scene, simple = false) => {
-      const html = renderAt("2026-12-22T07:30:00+01:00", () =>
-        h(PrayersView, {
-          ...prayersProps(),
-          tracker: {
-            ...tracker,
-            simple,
-            first,
-            getDone: (day: Date) => log[keyOf(day)] ?? [],
-            saidNo: (day: Date, prayer: FardKey) => no.includes(`${keyOf(day)}:${prayer}`),
-            getPaused: (day: Date) => ALL.filter((prayer) => paused.includes(`${keyOf(day)}:${prayer}`)),
-            getQuality: (day: Date, prayer: FardKey) => quality[`${keyOf(day)}:${prayer}`] ?? "ontime",
-          } as never,
-        })
-      );
-      return { html, text: html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ") };
+    const records = ({ log = {}, no = [], paused = [], quality = {}, first }: Scene, simple = false) => ({
+      ...tracker,
+      simple,
+      first,
+      getDone: (day: Date) => log[keyOf(day)] ?? [],
+      saidNo: (day: Date, prayer: FardKey) => no.includes(`${keyOf(day)}:${prayer}`),
+      getPaused: (day: Date) => ALL.filter((prayer) => paused.includes(`${keyOf(day)}:${prayer}`)),
+      getQuality: (day: Date, prayer: FardKey) => quality[`${keyOf(day)}:${prayer}`] ?? "ontime",
+    });
+    const textOf = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+    const MORNING = "2026-12-22T07:30:00+01:00";
+    const page = (scene: Scene, simple = false, iso = MORNING) => {
+      const html = renderAt(iso, () => h(PrayersView, { ...prayersProps(), tracker: records(scene, simple) as never }));
+      return { html, text: textOf(html) };
     };
     const has = (name: string, text: string, ...parts: string[]) => check(`Your prayers, ${name}`, parts.every((part) => text.includes(part)), parts.filter((part) => !text.includes(part)).join(" / "));
     const lacks = (name: string, text: string, ...parts: string[]) => check(`Your prayers, ${name}`, parts.every((part) => !text.includes(part)), parts.filter((part) => text.includes(part)).join(" / "));
@@ -457,6 +455,31 @@ for (const [name, element, expect] of screens()) renders(`${name} (English)`, el
     has("only \"not prayed\" answers", answers, "marked this week 0", "Not prayed 2", "2 prayers this week were not prayed", "Fajr 0 of 1");
     const away = ["2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22"].flatMap((day) => ALL.map((prayer) => `${day}:${prayer}`));
     const pause = page({ log: december(1, 18), paused: away, first: mixed.first });
+
+    // The row on Today says the same as the page it opens, in every layout, also before Fajr.
+    const NIGHT = "2026-12-23T01:00:00+01:00"; // still Tuesday's prayer day
+    const isToday = [
+      ["a mixed week", mixed, MORNING, 24],
+      ["a mixed week at 01:00", mixed, NIGHT, 24],
+      // The eighth day back is full: counting from Wednesday, or eight days, would give another number.
+      ["a full week at 01:00", { log: { ...december(1, 21), "2026-12-22": but("isha") }, first: mixed.first }, NIGHT, 34],
+      ["nothing recorded", { first: null }, MORNING, null],
+      ["nothing recorded at 01:00", { first: null }, NIGHT, null],
+      ["records from before this week only", { log: december(1, 10), first: mixed.first }, MORNING, null],
+      ["only \"not prayed\" answers", { no: ["2026-12-21:fajr"], first: { day: "2026-12-21", prayer: "fajr" } }, MORNING, 0],
+      ["only a pause", { paused: away, first: { day: "2026-12-19", prayer: "fajr" } }, MORNING, 0],
+      ["marked inside a pause", { log: { "2026-12-20": ["fajr"] }, paused: away, first: { day: "2026-12-19", prayer: "fajr" } }, MORNING, 1],
+    ] as Array<[string, Scene, string, number | null]>;
+    for (const [name, scene, iso, count] of isToday) {
+      const opened = page(scene, false, iso).text;
+      const onPage = opened.match(/marked this week (\d+)/)?.[1] ?? (opened.includes("No records this week") ? "none" : "missing");
+      for (const [layout, simple] of [["horizon", false], ["timetable", false], ["horizon", true]] as const) {
+        const html = renderAt(iso, () => h(TodayView, { ...todayProps(), layout, simple, tracker: { ...records(scene, simple), enabled: true } as never }));
+        const row = textOf(html).match(/Your prayers (No records this week|\d+ [a-z ]+)/)?.[1]?.trim() ?? "no row";
+        const wanted = count === null ? "No records this week" : `${count} marked this week`;
+        check(`Today and Your prayers say the same, ${name}, ${simple ? "simple" : layout}`, row === wanted && onPage === (count === null ? "none" : String(count)), `"${row}", on the page ${onPage}`);
+      }
+    }
     check("Your prayers, 12 weeks: a paused day has the line and says so", (pause.html.match(/: all five paused"/g) ?? []).length === 4 && /aria-label="[^"]*Dec[^"]*: all five paused"[^>]*><span class="h-0\.5 w-3/.test(pause.html));
   }
 

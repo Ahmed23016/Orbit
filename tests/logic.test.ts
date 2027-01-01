@@ -726,6 +726,12 @@ for (const [name, lat, lng, bearing, km] of [
   const newest = takeOffQada(later, marked.asked);
   check("qaḍāʾ take off: works on the counter as it is now", newest.owed.fajr === 6 && newest.owed.asr === 2 && newest.madeUp === 4);
 
+  // What is asked, in Arabic: the pronoun follows how many are asked about.
+  const forms = (key: string) => [1, 2, 3, 11].map((n) => { const all = AR_PLURALS[key] ?? {}; return all[new Intl.PluralRules("ar").select(n)] ?? all.other; });
+  check("qaḍāʾ question: Arabic for 1, 2, 3 and 11", same(forms("Did you already make them up?"), ["هل سبق أن قضيتها؟", "هل سبق أن قضيتهما؟", "هل سبق أن قضيتها؟", "هل سبق أن قضيتها؟"]) && same(forms("No, take them off"), ["لا، احذفها من القضاء", "لا، احذفهما من القضاء", "لا، احذفها من القضاء", "لا، احذفها من القضاء"]));
+  const unused = ["Take them off", "They are still on your qaḍāʾ.", "{n} of them are still on your qaḍāʾ.", "{n} prayers in this pause are still on your qaḍāʾ.", "of 35 this week", "of {total}, the rest paused"];
+  check("qaḍāʾ question and week total: the old texts are gone", unused.every((key) => !(key in AR_PLURALS) && !(key in AR)));
+
   // Marked, unmarked, marked again: asked again while it is on the list, never after it was taken off.
   const unmarkedAgain = unmarkPrayers(marked.record, ["fajr"]);
   check("qaḍāʾ made up: unmarking leaves the counter, marking again asks again", same(unmarkedAgain, none) && markPrayers(unmarkedAgain, marked.qada, dayX, ["fajr"]).asked.join() === keyX);

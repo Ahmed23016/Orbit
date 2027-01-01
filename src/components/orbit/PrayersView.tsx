@@ -14,6 +14,7 @@ import type { Pause, PausePoint } from "@/lib/orbit/pause";
 import {
   countGroups,
   daysSince,
+  anyRecorded,
   daysWithoutRecords,
   leastLogged,
   markedOf,
@@ -272,7 +273,7 @@ export function PrayersView({
   const weekPrayers = sorted(weekEnd, 7);
   const groups = countGroups(weekPrayers);
   const groupOf = new Map(weekPrayers.map(({ key, group }) => [key, group]));
-  const hasRecords = groups.marked + groups.paused + groups.notPrayed > 0;
+  const hasRecords = anyRecorded(groups);
   const emptyDays = hasRecords ? daysWithoutRecords(weekPrayers) : 0;
   const running = getPrayerTimeline(now, today, calc);
   const currentPrayer: FardKey = running.current.key === "sunrise" ? "dhuhr" : running.current.key;
