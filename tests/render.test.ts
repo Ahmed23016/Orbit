@@ -212,6 +212,8 @@ const editors = (): Array<[string, ReactElement, RegExp?]> => [
       ),
     ),
   ),
+  // On a small phone the place and the date give way (App.css), so the prayer and its time are in view at once. The icons keep their words.
+  ["Sample, what gives way where there is little room", h(AppearanceEditor, { settings: { ...settings, simpleMode: false, todayLayout: "timetable" as const }, dark: false, onSave: async () => "saved" as const, onClose: noop }), /<span class="[^"]*sr-only">Daytime<[\s\S]*orbit-editor-stage[\s\S]*<div data-sample-extra="true"[^>]*>[\s\S]*Example place[\s\S]*<h1[\s\S]*at 16:35[\s\S]*data-ground/],
   ["Sample, simple", h(AppearanceEditor, { settings: { ...settings, simpleMode: true, todayLayout: "timetable" as const }, dark: false, onSave: async () => "saved" as const, onClose: noop }), /data-preview="simple"/],
   ["Sample, Auto shows the day light", h(AppearanceEditor, { settings, dark: false, onSave: async () => "saved" as const, onClose: noop }), new RegExp(`--o-bg:${paletteFor("sand").light.bg}`)],
   ["Sample, Auto shows the night dark", h(AppearanceEditor, { settings, dark: true, onSave: async () => "saved" as const, onClose: noop }), new RegExp(`--o-bg:${paletteFor("sand").dark.bg}`)],

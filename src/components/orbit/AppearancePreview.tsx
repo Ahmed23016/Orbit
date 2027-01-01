@@ -95,7 +95,7 @@ export function AppearancePreview({
   const timetable = !simple && layout === "timetable";
   const afterMaghrib = now >= calc(TODAY).maghrib;
   const header = (
-    <div className="flex min-h-11 items-start justify-between gap-2 lg:justify-end lg:gap-6">
+    <div data-sample-extra className="flex min-h-11 items-start justify-between gap-2 lg:justify-end lg:gap-6">
       <p className="flex min-h-10 max-w-[62%] shrink-0 items-center gap-1.5 text-[0.9375rem]">
         <MapPin className="h-3.5 w-3.5 shrink-0" />
         <span>{t("Example place")}</span>

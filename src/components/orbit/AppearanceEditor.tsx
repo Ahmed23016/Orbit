@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Moon, Sun, X } from "lucide-react";
 
 import { AppearancePreview, type PreviewScene } from "@/components/orbit/AppearancePreview";
 import { changeLook, saveProblem } from "@/components/orbit/changeLook";
@@ -104,9 +104,9 @@ export function AppearanceEditor({
         </button>
       </header>
 
-      <section aria-label={t("Sample preview")} className="orbit-editor-sample flex min-h-0 min-w-0 flex-col">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 px-[1.375rem] py-1.5">
-          <p className="min-w-0 flex-1 basis-32 text-[0.8125rem] leading-snug text-o-muted">
+      <section aria-label={t("Sample preview")} className="orbit-editor-sample @container flex min-h-0 min-w-0 flex-col">
+        <div className="flex items-center justify-between gap-x-2 px-[1.375rem] py-1.5">
+          <p className="min-w-0 flex-1 text-[0.8125rem] leading-snug text-o-muted">
             <span className="font-medium text-o-text">{t("Sample preview")}</span>
             <span className="block">{t("Example times")}</span>
           </p>
@@ -116,10 +116,10 @@ export function AppearanceEditor({
             value={scene}
             onChange={setScene}
             options={[
-              { value: "day", label: t("Daytime") },
-              { value: "night", label: t("Night") },
+              { value: "day", label: t("Daytime"), icon: Sun },
+              { value: "night", label: t("Night"), icon: Moon },
             ]}
-            className="w-44"
+            className="w-[7.25rem] shrink-0 @min-[21rem]:w-44"
           />
         </div>
         <p className="sr-only">
@@ -128,7 +128,7 @@ export function AppearanceEditor({
             look: [palette, horizon, t(showsDark ? "Dark" : "Light")].join(t(", ")),
           })}
         </p>
-        <div tabIndex={0} role="group" aria-label={t("Sample, scrolls")} className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-y border-o-line outline-none focus-visible:ring-2 focus-visible:ring-o-accent focus-visible:ring-inset">
+        <div tabIndex={0} role="group" aria-label={t("Sample, scrolls")} className="orbit-editor-stage min-h-0 flex-1 overflow-y-auto overscroll-contain border-y border-o-line outline-none focus-visible:ring-2 focus-visible:ring-o-accent focus-visible:ring-inset">
           <AppearancePreview
             appearance={draft}
             dark={showsDark}

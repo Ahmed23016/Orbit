@@ -122,11 +122,11 @@ export function HorizonHero({
           {ahead ? (ahead.before ?? t("in")) : next.key === "sunrise" ? `${t("Fajr ends")} ${t("in")}` : t("in")}{" "}
           <span>{still ? formatCountdown(target, now) : <LiveCountdown target={target} />}</span>
           {ahead ? ahead.after : t(", at {time}", { time: formatClock(next.time, timeZone, hour12) })}
-          {rolledOver ? t(" · tomorrow") : ""}
+          {rolledOver ? <span data-sample-extra>{t(" · tomorrow")}</span> : null}
         </p>
         {quietLine ? <p className="mt-1 text-[0.9375rem] font-medium tabular-nums">{quietLine}</p> : null}
       </div>
-      <div className="h-[4.5rem] lg:h-[9rem]" />
+      <div data-ground className="h-[4.5rem] lg:h-[9rem]" />
     </section>
   );
 }
