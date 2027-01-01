@@ -126,6 +126,8 @@ limit. A website can only alert while it is open.
 ### Appearance
 
 - Five horizon styles (clear sky, sea, dunes, mountains and plain) for the view at the top of the screen.
+- The light of the sky follows the real height of the sun at the chosen place, not the prayer times. While the
+  real sun is more than about 3° below the horizon, a ring marks the time instead of the sun, as in the far north in winter.
 - Six colour palettes, each with a light and dark version.
 - The theme, colours and horizon are chosen together, with a sample of Today above them (by day and at
   night, with example times). Nothing changes until Apply, and Undo puts it back. "Use defaults" chooses

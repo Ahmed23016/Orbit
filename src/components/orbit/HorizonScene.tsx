@@ -12,9 +12,10 @@ import {
   LABEL_PLACES,
   mix,
   scenePaint,
-  skyAt,
   skyColorAt,
+  sunInSight,
   type HorizonKey,
+  type SkyState,
 } from "@/lib/orbit/horizon";
 import type { PaletteTokens } from "@/lib/orbit/palettes";
 import { FARD_KEYS, prayerLabel, type FardKey } from "@/lib/orbit/schedule";
@@ -29,6 +30,8 @@ type HorizonSceneProps = {
   tokens: PaletteTokens;
   dark: boolean;
   now: Date;
+  /** The light of this moment and place (`skyAt`). */
+  sky: SkyState;
   times: PrayerSet;
   day?: Date;
   width: number;
@@ -59,6 +62,7 @@ export function HorizonScene({
   tokens,
   dark,
   now,
+  sky,
   times,
   day,
   width,
@@ -81,7 +85,6 @@ export function HorizonScene({
   const depth = height - horizon;
   const rtl = isRtl();
 
-  const sky = skyAt(now, times);
   const { colors, night } = sky;
   const paint = scenePaint(style, tokens, dark, sky);
   const curve = getDayCurve(now, times, { width, horizon, up, down, rtl });
@@ -122,12 +125,12 @@ export function HorizonScene({
   const dotScale = Math.min(1.25, scale);
 
   const time = now.getTime();
-  const sun = curve?.sunUp ? { x: curve.x(time), y: curve.y(time) } : null;
+  const sun = curve?.sunUp && (plain || sunInSight(sky)) ? { x: curve.x(time), y: curve.y(time) } : null;
   const elevation = sun ? (horizon - sun.y) / up : 0;
   const low = 1 - Math.min(1, elevation * 1.6);
   const sunColor = mix("#fffdf4", "#ffe9c4", low);
   const sunRadius = (bare ? 5 : 7) * Math.min(1.35, scale);
-  // Behind the hills the sun can't be seen, so a ring marks the time instead.
+  // Behind the hills or far below the horizon the sun can't be seen, so a ring marks the time instead.
   const sunHidden = !sun || horizon - sun.y < landHeightAt(land, sun.x);
 
   const moonAt =

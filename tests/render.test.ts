@@ -179,7 +179,6 @@ const prayersProps = () => ({
 });
 const qiblaProps = () => ({
   look: look("clear"),
-  calc,
   latitude: place.latitude,
   longitude: place.longitude,
   timeZone: place.timeZone,
@@ -333,6 +332,92 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
 ];
 
 for (const [name, element, expect] of screens()) renders(`${name} (English)`, element, expect);
+
+// Every sky in the app is that of the real sun: the same whatever decides the prayer times.
+{
+  const { withTimetable } = await import("../src/lib/orbit/timetable");
+  const { skyAt, PICTURE_SKY } = await import("../src/lib/orbit/horizon");
+  const { HorizonPicker } = await import("../src/components/orbit/HorizonPicker");
+  const RealDate = Date;
+  /** Renders as if it were another moment. */
+  const renderAt = (iso: string, element: () => ReactElement) => {
+    const moment = new RealDate(iso).getTime();
+    globalThis.Date = new Proxy(RealDate, {
+      construct: (target, args) => Reflect.construct(target, args.length ? args : [moment]),
+      get: (target, key) => (key === "now" ? () => moment : Reflect.get(target, key)),
+    });
+    try {
+      return renderToString(element());
+    } finally {
+      globalThis.Date = RealDate;
+    }
+  };
+  const skiesIn = (html: string) =>
+    [...html.matchAll(/<linearGradient id="[^"]*sky"[^>]*>(.*?)<\/linearGradient>/g)].map(([, stops]) => [...stops.matchAll(/stop-color="([^"]+)"/g)].map(([, color]) => color).join());
+  const check = (name: string, ok: boolean, detail = "") => {
+    if (ok) passes += 1;
+    else {
+      failures += 1;
+      console.log(`FAIL  ${name}  — ${detail}`);
+    }
+  };
+  const spots = [
+    { name: "Arnhem", latitude: 51.98, longitude: 5.91, timeZone: "Europe/Amsterdam", iso: "2026-06-21T21:10:00Z" },
+    { name: "Tromsø", latitude: 69.65, longitude: 18.96, timeZone: "Europe/Oslo", iso: "2026-06-21T22:20:00Z" },
+    { name: "Makkah", latitude: 21.42, longitude: 39.83, timeZone: "Asia/Riyadh", iso: "2026-03-21T16:32:00Z" },
+    { name: "Cape Town", latitude: -33.92, longitude: 18.42, timeZone: "Africa/Johannesburg", iso: "2026-09-21T04:20:00Z" },
+  ];
+  for (const { name, iso, ...spot } of spots) {
+    const calcs = [
+      createPrayerCalculator(spot.latitude, spot.longitude, "mwl", "shafi"),
+      createPrayerCalculator(spot.latitude, spot.longitude, "umm", "hanafi"),
+      createPrayerCalculator(spot.latitude, spot.longitude, "mwl", "shafi", undefined, undefined, { fajr: -20, sunrise: 15, dhuhr: 10, asr: 0, maghrib: 25, isha: 40 }),
+    ];
+    const rows = Object.fromEntries([20, 21, 22].flatMap((date) => [3, 6, 9].map((month) => [`2026-${month}-${date}`, { fajr: "04:30", sunrise: "06:40", dhuhr: "13:10", asr: "16:20", maghrib: "19:30", isha: "21:40" }])));
+    calcs.push(withTimetable(calcs[0], { name: "Mosque", enabled: true, rows }, spot.timeZone));
+    const { colors } = skyAt(new Date(iso), spot.latitude, spot.longitude);
+    const expected = colors.join();
+    const shown = calcs.map((own) => {
+      const here = { ...setting, ...spot, calc: own };
+      const today = { ...todayProps(), ...spot, calc: own, altAsrCalc: own };
+      return {
+        Today: h(TodayView, today),
+        "Today, timetable": h(TodayView, { ...today, layout: "timetable" as const }),
+        "Today, simple": h(TodayView, { ...today, simple: true }),
+        "Your prayers": h(PrayersView, { ...prayersProps(), ...spot, calc: own }),
+        Worship: h(PracticeView, { ...worshipProps("home"), setting: here }),
+        Settings: h(SettingsView, { ...settingsProps(), calc: own, location: { ...place, ...spot } }),
+        Qibla: h(QiblaView, { ...qiblaProps(), ...spot }),
+        Tasbih: h(PracticeView, { ...worshipProps("tasbih"), setting: here }),
+      };
+    });
+    for (const screen of Object.keys(shown[0]) as Array<keyof (typeof shown)[0]>) {
+      const skies = shown.map((screens) => skiesIn(renderAt(iso, () => screens[screen]))[0] ?? "none");
+      // The counter tones down its lowest strip for the beads.
+      const wanted = screen === "Tasbih" ? colors.slice(0, 3).join() : expected;
+      check(`${screen} in ${name}: the sky of the real sun, for every method and timetable`, skies.every((sky) => sky.startsWith(wanted)) && new Set(skies).size === 1, `${[...new Set(skies)].join(" / ")} instead of ${wanted}`);
+    }
+  }
+
+  const sample = (dark: boolean) => h(AppearanceEditor, { settings: { ...settings, horizon: "clear" as const }, dark, onSave: async () => "saved" as const, onClose: noop });
+  for (const dark of [false, true]) {
+    const skies = spots.map(({ iso }) => skiesIn(renderAt(iso, () => sample(dark))).join("|"));
+    check(`Sample ${dark ? "at night" : "by day"}: its own sky, whatever the time is`, new Set(skies).size === 1 && skies[0].includes("#"));
+  }
+  const pictures = skiesIn(renderToString(h(HorizonPicker, { value: "clear" as const, palette: settings.palette, dark: false, onChange: noop })));
+  const layouts = skiesIn(renderToString(h(LayoutPicker, { value: "horizon" as const, look: look("clear"), onChange: noop })));
+  check("Pictures of the pickers: one fixed sky", [...pictures, ...layouts].length >= 6 && [...pictures, ...layouts].every((sky) => sky === PICTURE_SKY.colors.join()), [...pictures, ...layouts].join(" / "));
+
+  // December in Tromsø: the borrowed times say day, but the sun stays down. Then the plain ring, as at night.
+  const tromso = { ...spots[1], calc: createPrayerCalculator(69.65, 18.96, "mwl", "shafi") };
+  for (const style of ["clear", "sea", "dunes", "mountains"]) {
+    const today = (iso: string) => renderAt(iso, () => h(TodayView, { ...todayProps(), ...tromso, altAsrCalc: tromso.calc, look: look(style) }));
+    const sunIn = (html: string) => /<ellipse/.test(html) || /r="91"/.test(html);
+    const [dark, light] = [today("2026-12-21T10:43:00Z"), today("2026-03-21T10:52:00Z")];
+    check(`Polar night, ${style}: a ring instead of the sun`, !sunIn(dark) && /<title>Now<\/title>/.test(dark));
+    check(`March in Tromsø, ${style}: the sun`, sunIn(light) && !/<title>Now<\/title>/.test(light));
+  }
+}
 
 await ensureLanguage("ar");
 setLanguage("ar");

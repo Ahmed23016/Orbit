@@ -7,7 +7,7 @@ import { LiveCountdown } from "@/components/orbit/primitives";
 import { useSize, useSkyAtTop } from "@/hooks/orbit/useScene";
 import { isRtl, t } from "@/lib/i18n";
 import { moonPhaseAngle, moonPosition } from "@/lib/orbit/celestial";
-import { getDayCurve } from "@/lib/orbit/horizon";
+import { getDayCurve, skyAt } from "@/lib/orbit/horizon";
 import { FARD_KEYS, type FardKey, type PrayerKey } from "@/lib/orbit/schedule";
 import { lineFits, pointAt, skyLayout, type Ahead, type RowState } from "@/lib/orbit/todayState";
 import { formatCountdown } from "@/lib/orbit/time";
@@ -169,6 +169,7 @@ export function HorizonToday({
           tokens={look.tokens}
           dark={look.dark}
           now={now}
+          sky={skyAt(now, latitude, longitude)}
           times={times}
           day={day}
           width={width}

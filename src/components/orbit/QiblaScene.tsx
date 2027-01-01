@@ -13,20 +13,18 @@ import {
   landHeightAt,
   mix,
   scenePaint,
-  skyAt,
   skyColorAt,
+  type SkyState,
 } from "@/lib/orbit/horizon";
 import { normalizeDegrees } from "@/lib/orbit/math";
-import type { PrayerSet } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 
 type InSky = { altitude: number; azimuth: number };
 
 type QiblaSceneProps = {
   look: HorizonLook;
-  now: Date;
-  /** Today's times, for the colour of the sky. */
-  times: PrayerSet;
+  /** The light of this moment and place (`skyAt`). */
+  sky: SkyState;
   width: number;
   height: number;
   horizon: number;
@@ -52,8 +50,7 @@ const BEAM = "#fff3d6";
 /** The view around you: the real sky at its real compass directions, with the Qibla marked on it. */
 export function QiblaScene({
   look,
-  now,
-  times,
+  sky,
   width,
   height,
   horizon,
@@ -72,7 +69,6 @@ export function QiblaScene({
   const { style, tokens, dark } = look;
   const plain = style === "plain";
   const depth = height - horizon;
-  const sky = skyAt(now, times);
   const paint = scenePaint(style, tokens, dark, sky);
   const outlook = { width, center, span };
   const x = (bearing: number) => bearingX(bearing, outlook);

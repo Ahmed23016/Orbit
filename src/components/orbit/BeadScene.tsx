@@ -3,14 +3,12 @@ import { useId, useMemo } from "react";
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { LandShapes, PaintDefs } from "@/components/orbit/HorizonPaint";
 import { isRtl } from "@/lib/i18n";
-import { beadArc, getGlitter, getLand, getStars, mix, scenePaint, skyAt, type SkyColors } from "@/lib/orbit/horizon";
-import type { PrayerSet } from "@/lib/orbit/types";
+import { beadArc, getGlitter, getLand, getStars, mix, scenePaint, type SkyColors, type SkyState } from "@/lib/orbit/horizon";
 
 /** Counting as a day: every bead is a step of the sun's way from one horizon to the other. */
 export function BeadScene({
   look,
-  now,
-  times,
+  sky,
   width,
   height,
   horizon,
@@ -21,8 +19,8 @@ export function BeadScene({
   scale,
 }: {
   look: HorizonLook;
-  now: Date;
-  times: PrayerSet;
+  /** The light of this moment and place (`skyAt`). */
+  sky: SkyState;
   width: number;
   height: number;
   horizon: number;
@@ -37,7 +35,6 @@ export function BeadScene({
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const { style, tokens, dark } = look;
   const plain = style === "plain";
-  const sky = skyAt(now, times);
   // The palest strip of sky is toned down, so white beads stay clear all the way to the horizon.
   const colors: SkyColors = [sky.colors[0], sky.colors[1], sky.colors[2], mix(sky.colors[2], sky.colors[3], 0.62)];
   const paint = scenePaint(style, tokens, dark, { ...sky, colors });
