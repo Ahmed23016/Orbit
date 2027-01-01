@@ -74,6 +74,8 @@ export function HorizonHero({
   const quietLine = ahead ? aside : [jamaah ? `${t("Jamāʿah")} ${formatClock(jamaah, timeZone, hour12)}` : null, season?.label].filter(Boolean).join(" · ");
   const plain = look.style === "plain";
   const horizon = height - (wide ? 52 : 26);
+  /** A preview with little room (App.css): the sun and the mountains stay lower, clear of the words. */
+  const low = still && height < 200;
 
   const minute = Math.floor(now.getTime() / 60000);
   const moon = useMemo(() => {
@@ -96,9 +98,9 @@ export function HorizonHero({
         width={width}
         height={height}
         horizon={horizon}
-        up={wide ? 96 : 36}
+        up={wide ? 96 : low ? 24 : 36}
         down={24}
-        scale={wide ? 1.2 : 0.72}
+        scale={wide ? 1.2 : low ? 0.45 : 0.72}
         moon={moon}
       />
 
@@ -122,11 +124,11 @@ export function HorizonHero({
           {ahead ? (ahead.before ?? t("in")) : next.key === "sunrise" ? `${t("Fajr ends")} ${t("in")}` : t("in")}{" "}
           <span>{still ? formatCountdown(target, now) : <LiveCountdown target={target} />}</span>
           {ahead ? ahead.after : t(", at {time}", { time: formatClock(next.time, timeZone, hour12) })}
-          {rolledOver ? t(" · tomorrow") : ""}
+          {rolledOver ? <span data-sample-extra>{t(" · tomorrow")}</span> : null}
         </p>
         {quietLine ? <p className="mt-1 text-[0.9375rem] font-medium tabular-nums">{quietLine}</p> : null}
       </div>
-      <div className="h-[4.5rem] lg:h-[9rem]" />
+      <div data-ground className="h-[4.5rem] lg:h-[9rem]" />
     </section>
   );
 }

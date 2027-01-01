@@ -212,6 +212,21 @@ const editors = (): Array<[string, ReactElement, RegExp?]> => [
       ),
     ),
   ),
+  // On a small phone these give way (App.css), so the prayer and its time are in view at once. The icons keep their words.
+  ...(["timetable", "horizon"] as const).map((todayLayout): [string, ReactElement, RegExp] => [
+    `Sample, what gives way where there is little room, ${todayLayout}`,
+    h(AppearanceEditor, { settings: { ...settings, simpleMode: false, todayLayout }, dark: true, onSave: async () => "saved" as const, onClose: noop }),
+    new RegExp(
+      [
+        'aria-checked="false"[^>]*><svg[^>]*lucide-sun[^>]*aria-hidden="true"[\\s\\S]*?sr-only">Daytime</span>',
+        'aria-checked="true"[^>]*><svg[^>]*lucide-check[\\s\\S]*?lucide-moon[^>]*aria-hidden="true"[\\s\\S]*?sr-only">Night</span>',
+        "orbit-editor-stage",
+        '<div data-sample-extra="true"[^>]*>[\\s\\S]*?Example place[\\s\\S]*?29 September[\\s\\S]*?</div>',
+        todayLayout === "horizon" ? '<p data-sample-extra="true"[^>]*>Tomorrow</p><h1[^>]*>Fajr</h1>' : "<h1[^>]*>Fajr</h1>",
+        todayLayout === "horizon" ? "at 05:40" : 'at 05:40<span data-sample-extra="true"> · tomorrow</span>[\\s\\S]*?<div data-ground="true"',
+      ].join("[\\s\\S]*?"),
+    ),
+  ]),
   ["Sample, simple", h(AppearanceEditor, { settings: { ...settings, simpleMode: true, todayLayout: "timetable" as const }, dark: false, onSave: async () => "saved" as const, onClose: noop }), /data-preview="simple"/],
   ["Sample, Auto shows the day light", h(AppearanceEditor, { settings, dark: false, onSave: async () => "saved" as const, onClose: noop }), new RegExp(`--o-bg:${paletteFor("sand").light.bg}`)],
   ["Sample, Auto shows the night dark", h(AppearanceEditor, { settings, dark: true, onSave: async () => "saved" as const, onClose: noop }), new RegExp(`--o-bg:${paletteFor("sand").dark.bg}`)],
