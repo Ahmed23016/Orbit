@@ -413,15 +413,16 @@ export default function App() {
   const dismissAfterPrayer = useCallback(() => setAfterPrayer(null), []);
 
   /**
-   * Something was made up before, so these prayers stay on qaḍāʾ until the person takes them off.
+   * Something was made up before, and only the person knows whether it was one of these prayers. They
+   * stay on qaḍāʾ unless the answer is no: then they are no longer owed, and come off.
    * Undo goes back one step at a time: first to this question, then to before the mark or the pause.
    */
   const askQada = (text: string, slots: string[], undo: () => void) => {
     showToast({
-      text,
+      text: `${text} ${tn("Did you already make it up?", "Did you already make them up?", slots.length)}`,
       wrap: true,
       choice: {
-        label: tn("Take it off", "Take them off", slots.length),
+        label: tn("No, take it off", "No, take them off", slots.length),
         onAction: () => {
           const before = latestQada.current;
           const taken = before.fromTracker.length - takeOffQada(before, slots).fromTracker.length;
@@ -474,11 +475,11 @@ export default function App() {
         ? t("{prayer} marked as prayed", { prayer: prayerLabel(first, day) })
         : tn("{n} prayer marked as prayed", "{n} prayers marked as prayed", added.length);
     if (asked.length > 0) {
-      const still =
-        asked.length === added.length
-          ? tn("It is still on your qaḍāʾ.", "They are still on your qaḍāʾ.", asked.length)
-          : tn("{n} of them is still on your qaḍāʾ.", "{n} of them are still on your qaḍāʾ.", asked.length);
-      askQada(`${text}. ${still}`, asked, () => {
+      const which =
+        asked.length < added.length
+          ? ` ${tn("{n} of them is on your qaḍāʾ.", "{n} of them are on your qaḍāʾ.", asked.length)}`
+          : "";
+      askQada(`${text}.${which}`, asked, () => {
         tracker.setDay(day, before.record);
         setAfterPrayer(null);
       });
@@ -526,8 +527,8 @@ export default function App() {
     if (released !== qada) setQada(released);
     const asked = askedByPause(qada, pauses, next);
     if (asked.length > 0) {
-      const still = tn("{n} prayer in this pause is still on your qaḍāʾ.", "{n} prayers in this pause are still on your qaḍāʾ.", asked.length);
-      askQada(`${text}. ${still}`, asked, () => setPauses(before.pauses));
+      const which = tn("{n} prayer in this pause is on your qaḍāʾ.", "{n} prayers in this pause are on your qaḍāʾ.", asked.length);
+      askQada(`${text}. ${which}`, asked, () => setPauses(before.pauses));
       return;
     }
     showToast({

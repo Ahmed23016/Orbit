@@ -69,6 +69,9 @@ export function countGroups(prayers: SortedPrayer[]): Record<PrayerGroup, number
   return counts;
 }
 
+/** Whether anything was recorded: marked, paused or answered "not prayed". Otherwise there is no number to show. */
+export const anyRecorded = ({ marked, paused, notPrayed }: Record<PrayerGroup, number>) => marked + paused + notPrayed > 0;
+
 /** Days on which nothing was recorded while Orbit wasn't in use. The day someone began isn't one. */
 export function daysWithoutRecords(prayers: SortedPrayer[]): number {
   const days = new Map<string, PrayerGroup[]>();

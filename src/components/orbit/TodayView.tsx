@@ -37,6 +37,7 @@ import {
   shiftDay,
 } from "@/lib/orbit/schedule";
 import type { AdhkarSession } from "@/lib/orbit/adhkar";
+import { anyRecorded, countGroups, sortPrayers } from "@/lib/orbit/prayerGroups";
 import { EMPTY_QADA, openPrayers, type QadaStore } from "@/lib/orbit/qada";
 import { orderReminders } from "@/lib/orbit/reminderOrder";
 import { isPrayerOver, prayerStart } from "@/lib/orbit/record";
@@ -211,10 +212,8 @@ export function TodayView({
 
   const currentDone = currentIsFard && doneToday.includes(current.key as FardKey);
   const week = Array.from({ length: 7 }, (_, index) => shiftDay(prayerDay, index - 6));
-  const pausedInWeek = week.reduce(
-    (sum, onDay) => sum + tracker.getPaused(onDay).filter((prayer) => !tracker.getDone(onDay).includes(prayer)).length,
-    0,
-  );
+  // Counted as on Your prayers, which this row opens.
+  const weekGroups = countGroups(sortPrayers(week, tracker, now, calc));
   const paused = tracker.enabled && currentIsFard && !currentDone && tracker.getPaused(prayerDay).includes(current.key as FardKey);
 
   const placeButton = (
@@ -387,8 +386,7 @@ export function TodayView({
       <span className="min-w-0 flex-1">
         <span className="block text-[1.0625rem] font-medium">{t("Your prayers")}</span>
         <span className="block text-sm text-o-muted tabular-nums">
-          {week.reduce((sum, onDay) => sum + tracker.getDone(onDay).length, 0)}{" "}
-          {pausedInWeek ? t("of {total}, the rest paused", { total: 35 - pausedInWeek }) : t("of 35 this week")}
+          {anyRecorded(weekGroups) ? `${weekGroups.marked} ${t("marked this week")}` : t("No records this week")}
         </span>
       </span>
       <WeekDots small week={week} getDone={tracker.getDone} getPaused={tracker.getPaused} />
