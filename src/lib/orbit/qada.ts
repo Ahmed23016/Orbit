@@ -33,6 +33,10 @@ export type MissedSlot = { day: Date; prayer: FardKey; key: string };
 /** A day with nothing marked still counts when the tracker was used this many days before it. */
 const IN_USE_DAYS = 3;
 
+/** Whether the tracker was in use on `day`: something was `recorded` on it or just before it. */
+export const inUse = (day: Date, recorded: (day: Date) => boolean) =>
+  Array.from({ length: IN_USE_DAYS + 1 }, (_, back) => shiftDay(day, -back)).some(recorded);
+
 /**
  * Prayers in the last `days` days whose time is fully over and that were never marked. A day with
  * nothing marked counts too if the tracker was in use just before it (a whole day was forgotten);
@@ -53,10 +57,7 @@ export function unmarkedPrayers(
   for (let offset = days - 1; offset >= 0; offset -= 1) {
     const day = shiftDay(prayerDay, -offset);
     const done = getDone(day);
-    const inUse = Array.from({ length: IN_USE_DAYS + 1 }, (_, back) => shiftDay(day, -back)).some(
-      (near) => getDone(near).length > 0 || getPaused(near).length > 0
-    );
-    if (!inUse) continue;
+    if (!inUse(day, (near) => getDone(near).length > 0 || getPaused(near).length > 0)) continue;
     const paused = getPaused(day);
     for (const prayer of FARD_KEYS) {
       if (done.includes(prayer) || paused.includes(prayer)) continue;

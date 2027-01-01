@@ -58,6 +58,7 @@ import { formatClock, formatCountdown, getDateInTimeZone, setAppDayStart, setApp
 import type { LocationPreset, PresetKey } from "@/lib/orbit/types";
 import { applyNativeTheme, hideSplash, installBackButton } from "@/services/native";
 import { applyPalette, paletteFor } from "@/lib/orbit/palettes";
+import { firstRecord } from "@/lib/orbit/prayerGroups";
 import { horizonFor, skyAt } from "@/lib/orbit/horizon";
 import { useAlertSync, useLocator, useMovedPrompt } from "@/hooks/orbit/useAppServices";
 import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, setShowPronunciation, t, tn } from "@/lib/i18n";
@@ -162,6 +163,7 @@ export default function App() {
   }, [qada]);
   const [pauses, setPauses] = useStoredState<Pause[]>("orbit:pauses", NO_PAUSES);
   const getPaused = useCallback((day: Date) => pausedOn(pauses, day), [pauses]);
+  const first = useMemo(() => firstRecord(tracker.log, tracker.detail, pauses), [tracker.log, tracker.detail, pauses]);
   const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
   // Changes to bring the open tab back to its first page.
   const [tabVisit, setTabVisit] = useState(0);
@@ -747,6 +749,7 @@ export default function App() {
     getSunnah: tracker.getSunnah,
     toggleSunnah: tracker.toggleSunnah,
     getPaused,
+    first,
     pauses,
     savePauses,
     resume: resumePrayers,

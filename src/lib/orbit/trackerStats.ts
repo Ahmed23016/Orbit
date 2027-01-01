@@ -28,18 +28,11 @@ export type TrackerStats = {
   fajrStreak: number;
   /** Days counted in the period (shorter for a new user, so they are not judged on days before they started). */
   days: number;
-  prayed: number;
-  possible: number;
-  /** 0–1. */
-  rate: number;
-  perPrayer: Record<FardKey, { done: number; rate: number }>;
-  /** The prayer logged least often, when there is a clear one. */
-  weakest: FardKey | null;
   fullDays: number;
   /** One entry per day, oldest first, for a heatmap. */
   heatmap: Array<{ day: Date; count: number }>;
-  /** Share of logged prayers that were on time (not marked late), 0–1. */
-  onTimeRate: number;
+  /** Prayers marked as late, and as prayed in congregation, in the period. */
+  late: number;
   jamaah: number;
   /** Sunnah prayers logged over the last 7 days. */
   sunnahWeek: number;
@@ -57,7 +50,7 @@ const runBack = (from: Date, test: (day: Date) => boolean | "skip", limit: numbe
 };
 
 /**
- * Summarises the prayer log over the last `periodDays` days, ending on `today` (a local-noon day).
+ * Streaks and totals of the prayer log over the last `periodDays` days, ending on `today` (a local-noon day).
  * `historyDays` bounds how far back streaks and the start of logging are searched.
  */
 export function getTrackerStats(
@@ -114,23 +107,16 @@ export function getTrackerStats(
     bestStreak = Math.max(bestStreak, run);
   }
 
-  // Judge only the days since logging began.
+  // Only the days since logging began.
   const days = firstLogged < 0 ? 0 : Math.min(periodDays, firstLogged + 1);
-  const perPrayer = Object.fromEntries(FARD_KEYS.map((key) => [key, { done: 0, rate: 0 }])) as TrackerStats["perPrayer"];
-  const expected = Object.fromEntries(FARD_KEYS.map((key) => [key, days])) as Record<FardKey, number>;
-  let prayed = 0;
   let fullDays = 0;
   let late = 0;
   let jamaah = 0;
   for (let index = 0; index < days; index += 1) {
     const day = shiftDay(today, -index);
     const done = getDone(day);
-    prayed += done.length;
-    const free = excused(day);
-    for (const key of free) expected[key] -= 1;
     if (isFull(day) === true) fullDays += 1;
     for (const key of done) {
-      perPrayer[key].done += 1;
       const quality = getQuality(day, key);
       if (quality === "late") late += 1;
       if (quality === "jamaah") jamaah += 1;
@@ -138,30 +124,20 @@ export function getTrackerStats(
   }
   let sunnahWeek = 0;
   for (let index = 0; index < 7; index += 1) sunnahWeek += getSunnah(shiftDay(today, -index)).length;
-  for (const key of FARD_KEYS) perPrayer[key].rate = expected[key] ? perPrayer[key].done / expected[key] : 0;
-
-  const sorted = FARD_KEYS.filter((key) => expected[key] >= 3).sort((a, b) => perPrayer[a].rate - perPrayer[b].rate);
-  const weakest = sorted.length > 1 && perPrayer[sorted[0]].rate < perPrayer[sorted[1]].rate ? sorted[0] : null;
 
   const heatmap = Array.from({ length: heatmapDays }, (_, index) => {
     const day = shiftDay(today, index - heatmapDays + 1);
     return { day, count: count(day) };
   });
 
-  const possible = FARD_KEYS.reduce((sum, key) => sum + expected[key], 0);
   return {
     currentStreak,
     bestStreak,
     fajrStreak,
     days,
-    prayed,
-    possible,
-    rate: possible ? prayed / possible : 0,
-    perPrayer,
-    weakest,
     fullDays,
     heatmap,
-    onTimeRate: prayed ? (prayed - late) / prayed : 0,
+    late,
     jamaah,
     sunnahWeek,
   };

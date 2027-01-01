@@ -119,6 +119,7 @@ const tracker = {
   getSunnah: () => [],
   toggleSunnah: noop,
   getPaused: () => [] as FardKey[],
+  first: null as { day: string; prayer: FardKey } | null,
   pauses: [],
   savePauses: noop,
   resume: noop,
@@ -131,6 +132,7 @@ const busyTracker = {
   getDone: (day: Date) => (["fajr", "dhuhr", "asr", "maghrib", "isha"] as const).slice(0, day.getDate() % 6) as FardKey[],
   getQuality: (_day: Date, prayer: FardKey) => (prayer === "dhuhr" ? ("late" as const) : prayer === "asr" ? ("jamaah" as const) : ("ontime" as const)),
   getSunnah: () => ["witr" as const],
+  first: { day: "2026-1-1", prayer: "fajr" as const },
   alerts: { isOn: () => false, turnOn: noop },
 };
 
@@ -254,7 +256,7 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
     }),
     /Paused since/,
   ],
-  ["Your prayers, nothing marked", h(PrayersView, { ...prayersProps(), tracker })],
+  ["Your prayers, nothing marked", h(PrayersView, { ...prayersProps(), tracker }), /No records this week/],
   // Right by the Kaʿbah, in the far north (no sunset in summer) and just east of the date line.
   ["Qibla, in words", h(QiblaView, qiblaProps()), /<span aria-live="polite">South-east<\/span>/],
   ["Qibla, somewhere else than the chosen place", h(QiblaView, { ...qiblaProps(), here: { latitude: 41.01, longitude: 28.98 } }), /This direction is for/],
@@ -397,6 +399,65 @@ for (const [name, element, expect] of screens()) renders(`${name} (English)`, el
       const wanted = screen === "Tasbih" ? colors.slice(0, 3).join() : expected;
       check(`${screen} in ${name}: the sky of the real sun, for every method and timetable`, skies.every((sky) => sky.startsWith(wanted)) && new Set(skies).size === 1, `${[...new Set(skies)].join(" / ")} instead of ${wanted}`);
     }
+  }
+
+  // Your prayers says what was recorded: a Tuesday in December in Amsterdam, after Fajr.
+  {
+    const ALL: FardKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+    const but = (...left: FardKey[]) => ALL.filter((prayer) => !left.includes(prayer));
+    type Scene = { log?: Record<string, FardKey[]>; no?: string[]; paused?: string[]; quality?: Record<string, "late" | "jamaah">; first: { day: string; prayer: FardKey } | null };
+    const keyOf = (day: Date) => `${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`;
+    const december = (from: number, to: number) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [`2026-12-${from + i}`, ALL]));
+    const page = ({ log = {}, no = [], paused = [], quality = {}, first }: Scene, simple = false) => {
+      const html = renderAt("2026-12-22T07:30:00+01:00", () =>
+        h(PrayersView, {
+          ...prayersProps(),
+          tracker: {
+            ...tracker,
+            simple,
+            first,
+            getDone: (day: Date) => log[keyOf(day)] ?? [],
+            saidNo: (day: Date, prayer: FardKey) => no.includes(`${keyOf(day)}:${prayer}`),
+            getPaused: (day: Date) => ALL.filter((prayer) => paused.includes(`${keyOf(day)}:${prayer}`)),
+            getQuality: (day: Date, prayer: FardKey) => quality[`${keyOf(day)}:${prayer}`] ?? "ontime",
+          } as never,
+        })
+      );
+      return { html, text: html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ") };
+    };
+    const has = (name: string, text: string, ...parts: string[]) => check(`Your prayers, ${name}`, parts.every((part) => text.includes(part)), parts.filter((part) => !text.includes(part)).join(" / "));
+    const lacks = (name: string, text: string, ...parts: string[]) => check(`Your prayers, ${name}`, parts.every((part) => !text.includes(part)), parts.filter((part) => text.includes(part)).join(" / "));
+    const mixed: Scene = {
+      log: { ...december(1, 21), "2026-12-17": but("dhuhr", "asr"), "2026-12-18": but("dhuhr"), "2026-12-19": but("isha"), "2026-12-20": but("maghrib", "isha"), "2026-12-21": but("fajr"), "2026-12-22": ["fajr"] },
+      no: ["2026-12-19:isha"],
+      paused: ["2026-12-20:maghrib", "2026-12-20:isha"],
+      quality: { "2026-12-16:asr": "late", "2026-12-16:isha": "jamaah", "2026-12-18:fajr": "jamaah" },
+      first: { day: "2026-12-1", prayer: "fajr" },
+    };
+    for (const simple of [false, true]) {
+      const { html, text } = page(mixed, simple);
+      has(`the week in numbers${simple ? ", simple" : ""}`, text, "marked this week 24", "Not marked 4", "Not prayed 1", "paused 2", "Still to come 4", "Late 1", "Jamāʿah 2");
+      has(`qaḍāʾ is offered apart${simple ? ", simple" : ""}`, text, "4 prayers this week aren't marked Tap the ones you prayed.", "Add 4 to qaḍāʾ", "1 prayer this week was not prayed Add 1 to qaḍāʾ");
+      lacks(`no percentage and no on-time figure${simple ? ", simple" : ""}`, text, "%", "on time", "of 33", "No records");
+      has(`each dot says what it is${simple ? ", simple" : ""}`, html, 'aria-label="Isha, Saturday, not prayed"', 'aria-label="Isha, Sunday, paused"', 'aria-label="Dhuhr, Thursday, not marked"', 'aria-label="Dhuhr, Tuesday, still to come"', 'aria-label="Asr, Wednesday, prayed late"');
+    }
+    has("counts for each prayer", page(mixed).text, "Last 22 days", "Fajr 21 of 22", "Dhuhr 19 of 21", "Isha 19 of 20", "Marked late 1");
+    lacks("two forgotten taps name no prayer", page(mixed).text, "log least");
+    const pattern = { log: { ...december(1, 21), "2026-12-3": but("dhuhr"), "2026-12-8": but("dhuhr"), "2026-12-12": but("dhuhr") }, first: mixed.first };
+    has("a clear pattern names the prayer", page(pattern).text, "Dhuhr is the prayer you log least.");
+
+    const empty = page({ first: null }).text;
+    has("nothing recorded", empty, "No records this week", "Still to come 5");
+    lacks("nothing recorded isn't called missed", empty, "marked this week", "Not marked", "Not prayed", "qaḍāʾ.", "Days in a row", "left out");
+    const started = page({ log: { "2026-12-21": ["maghrib"] }, first: { day: "2026-12-21", prayer: "maghrib" } }).text;
+    has("started at Maghrib yesterday", started, "marked this week 1", "Not marked 1", "No records on 5 of these days", "Add 1 to qaḍāʾ", "Last 2 days", "Maghrib 1 of 1", "– nothing to count");
+    const gap = page({ log: { ...december(1, 11), "2026-12-22": ["fajr"] }, first: mixed.first }).text;
+    has("after a gap", gap, "marked this week 1", "No records on 6 of these days", "7 days without records are left out.", "Fajr 12 of 15");
+    const answers = page({ no: ["2026-12-20:isha", "2026-12-21:fajr"], first: { day: "2026-12-20", prayer: "isha" } }).text;
+    has("only \"not prayed\" answers", answers, "marked this week 0", "Not prayed 2", "2 prayers this week were not prayed", "Fajr 0 of 1");
+    const away = ["2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22"].flatMap((day) => ALL.map((prayer) => `${day}:${prayer}`));
+    const pause = page({ log: december(1, 18), paused: away, first: mixed.first });
+    check("Your prayers, 12 weeks: a paused day has the line and says so", (pause.html.match(/: all five paused"/g) ?? []).length === 4 && /aria-label="[^"]*Dec[^"]*: all five paused"[^>]*><span class="h-0\.5 w-3/.test(pause.html));
   }
 
   const sample = (dark: boolean) => h(AppearanceEditor, { settings: { ...settings, horizon: "clear" as const }, dark, onSave: async () => "saved" as const, onClose: noop });
