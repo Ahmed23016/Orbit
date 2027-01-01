@@ -5,6 +5,7 @@ What changed for people who use Orbit. The newest version is on top. Downloads a
 ## Unreleased
 
 - The sky in the app follows the real sun at your place, so another method or correction no longer changes it. Summer evenings keep their dusk, the midnight sun gives daylight, and the polar night has twilight; while the sun is well below the horizon, a ring takes its place.
+- Fixed: the qaḍāʾ counter could show 0 while a prayer was still owed. Once you have made up a prayer, marking one that is on the list, or entering a pause over it, asks before taking it off.
 
 ## [2.11.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.11.0) · 2026-12-27
 

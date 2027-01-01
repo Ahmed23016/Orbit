@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 type Toast = {
   id: number;
@@ -9,6 +10,8 @@ type Toast = {
   onAction?: () => void;
   /** A second choice, shown before the action ("It was late", next to "Undo"). */
   choice?: { label: string; onAction: () => void };
+  /** For a longer message: the buttons go under it when they don't fit beside it. */
+  wrap?: boolean;
 };
 
 let nextId = 1;
@@ -44,8 +47,8 @@ export function ToastHost() {
       aria-live="polite"
       className="pointer-events-none fixed inset-x-0 top-[var(--orbit-toast-top,auto)] bottom-[var(--orbit-toast,calc(env(safe-area-inset-bottom)+84px))] z-50 flex justify-center px-3"
     >
-      {toast ? <div key={toast.id} className="orbit-fade pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-o-text px-4 py-3 text-sm text-o-bg shadow-xl">
-        <span className="min-w-0 flex-1">{toast.text}</span>
+      {toast ? <div key={toast.id} className={cn("orbit-fade pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-o-text px-4 py-3 text-sm text-o-bg shadow-xl", toast.wrap && "flex-wrap justify-end gap-x-5")}>
+        <span className={cn("min-w-0 flex-1", toast.wrap && "basis-48")}>{toast.text}</span>
         {toast.choice ? (
           <button
             type="button"
@@ -62,8 +65,9 @@ export function ToastHost() {
           <button
             type="button"
             onClick={() => {
-              toast.onAction?.();
+              // First away with this one: what it does may show the next.
               setToast(null);
+              toast.onAction?.();
             }}
             className="orbit-touch -my-2 min-h-10 shrink-0 font-semibold underline underline-offset-4"
           >

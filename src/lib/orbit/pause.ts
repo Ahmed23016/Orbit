@@ -4,6 +4,7 @@
  * is added to qaḍāʾ, and streaks carry over it. It can be entered or corrected afterwards.
  */
 import type { QadaStore } from "./qada";
+import { mustAskQada, takeOffQada } from "./record";
 import { FARD_KEYS, dayKey, type FardKey } from "./schedule";
 
 export type PausePoint = { day: string; prayer: FardKey };
@@ -43,18 +44,23 @@ export function latestPause(pauses: Pause[]): Pause | null {
   );
 }
 
-/** Prayers already added to qaḍāʾ that turn out to fall in a pause are not owed: they come off. */
-export function releasePaused(qada: QadaStore, pauses: Pause[]): QadaStore {
-  const inPause = (slot: string) => {
+/** The prayers on qaḍāʾ, added from the tracker, that fall in one of these pauses. */
+const pausedOnQada = (qada: QadaStore, pauses: Pause[]) =>
+  qada.fromTracker.filter((slot) => {
     const [day, prayer] = slot.split(":");
     return isPaused(pauses, { day, prayer: prayer as FardKey });
-  };
-  const released = qada.fromTracker.filter(inPause);
-  if (released.length === 0) return qada;
-  const owed = { ...qada.owed };
-  for (const slot of released) {
-    const prayer = slot.split(":")[1] as FardKey;
-    owed[prayer] = Math.max(0, (owed[prayer] ?? 0) - 1);
-  }
-  return { ...qada, owed, fromTracker: qada.fromTracker.filter((slot) => !inPause(slot)) };
-}
+  });
+
+/**
+ * Prayers already added to qaḍāʾ that turn out to fall in a pause are not owed: they come off. Not
+ * once something was made up: then it is asked first (`askedByPause`).
+ */
+export const releasePaused = (qada: QadaStore, pauses: Pause[]): QadaStore =>
+  mustAskQada(qada) ? qada : takeOffQada(qada, pausedOnQada(qada, pauses));
+
+/**
+ * The prayers to ask about after saving `next`: those in the pause that was entered or changed. An
+ * older pause was asked about when it was saved itself.
+ */
+export const askedByPause = (qada: QadaStore, before: Pause[], next: Pause[]): string[] =>
+  mustAskQada(qada) ? pausedOnQada(qada, next.filter((pause) => !before.includes(pause))) : [];
