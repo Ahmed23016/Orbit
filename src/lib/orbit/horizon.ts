@@ -2,6 +2,7 @@
  * The Horizon: the sky, land and sun path at the top of Today. This file is the drawing's logic
  * (colours, curve, land shapes) without any React, so it can be tested on its own.
  */
+import { sunPosition } from "./celestial";
 import { shortestAngleDelta } from "./math";
 import { contrastRatio, type PaletteTokens } from "./palettes";
 import { isValidTime, type PrayerKey } from "./schedule";
@@ -55,40 +56,50 @@ export type SkyState = {
   colors: SkyColors;
   /** 0 by day, 1 at night: how visible the stars are. */
   night: number;
+  /** The sun's real height in degrees, below 0 under the horizon. */
+  altitude: number;
 };
 
-/** The sky at a moment, blended between the hours so it changes slowly rather than in jumps. */
-export function skyAt(now: Date, times: PrayerSet): SkyState {
-  const at = (time: Date, minutes: number) => time.getTime() + minutes * MINUTE;
-  const twilight = times.sunrise.getTime() - times.fajr.getTime();
-  const planned: Array<[number, SkyColors, number]> = [
-    [at(times.fajr, -30), NIGHT, 1],
-    [times.fajr.getTime() + twilight * 0.55, DAWN, 0.35],
-    [at(times.sunrise, 5), GOLDEN, 0],
-    [at(times.sunrise, 80), MORNING, 0],
-    [times.dhuhr.getTime(), NOON, 0],
-    [at(times.maghrib, -110), NOON, 0],
-    [at(times.maghrib, -30), GOLDEN, 0],
-    [at(times.maghrib, 14), DUSK, 0.1],
-    [at(times.isha, 5), NIGHT, 1],
+const blend = (from: SkyColors, to: SkyColors, amount: number) =>
+  from.map((color, index) => mix(color, to[index], amount)) as SkyColors;
+
+/**
+ * The sky at a moment and a place. It follows the sun's real height and nothing else: prayer times differ
+ * per method, correction and timetable, the light doesn't. In whole minutes, so everything that shows
+ * the sky at the same time shows the same one.
+ */
+export function skyAt(now: Date, latitude: number, longitude: number): SkyState {
+  const minute = new Date(Math.floor(now.getTime() / MINUTE) * MINUTE);
+  const { altitude, azimuth } = sunPosition(minute, latitude, longitude);
+  const rad = Math.PI / 180;
+  // 1 while the sun climbs in the east, 0 while it sinks in the west. Within about two hours of its highest
+  // and lowest point it is in between, so a twilight that lasts through them turns from dawn to dusk slowly.
+  const east = Math.sin(azimuth * rad) * Math.cos(altitude * rad);
+  const part = Math.min(1, Math.max(0, east + 0.5));
+  const rising = part * part * (3 - 2 * part);
+  const frames: Array<[number, SkyColors, number]> = [
+    [-18, NIGHT, 1],
+    [-5, blend(DUSK, DAWN, rising), 0.1],
+    [2, GOLDEN, 0],
+    [12, MORNING, 0],
+    [40, NOON, 0],
   ];
-  // Very short days squeeze the hours together: a moment that falls out of order is skipped.
-  const frames = planned.reduce<typeof planned>((kept, frame) => {
-    const last = kept[kept.length - 1];
-    return Number.isFinite(frame[0]) && (!last || frame[0] > last[0]) ? [...kept, frame] : kept;
-  }, []);
-  const time = now.getTime();
-  if (frames.length === 0 || time <= frames[0][0] || time >= frames[frames.length - 1][0]) {
-    return { colors: NIGHT, night: 1 };
-  }
-  const next = frames.findIndex((frame) => frame[0] > time);
+  if (!(altitude > frames[0][0])) return { colors: NIGHT, night: 1, altitude };
+  const next = frames.findIndex(([height]) => height > altitude);
+  if (next < 0) return { colors: NOON, night: 0, altitude };
   const [from, to] = [frames[next - 1], frames[next]];
-  const amount = (time - from[0]) / (to[0] - from[0]);
-  return {
-    colors: from[1].map((color, index) => mix(color, to[1][index], amount)) as SkyColors,
-    night: from[2] + (to[2] - from[2]) * amount,
-  };
+  const amount = (altitude - from[0]) / (to[0] - from[0]);
+  return { colors: blend(from[1], to[1], amount), night: from[2] + (to[2] - from[2]) * amount, altitude };
 }
+
+/** The same late afternoon in every small picture of the pickers, so only what you choose between differs. */
+export const PICTURE_SKY: SkyState = { colors: blend(NOON, GOLDEN, 0.5), night: 0, altitude: 20 };
+
+/**
+ * Whether the sun can be drawn where the path has it. Where it doesn't rise (the far north in winter) the times
+ * are borrowed, and the path says day while the real sun stays well below the horizon.
+ */
+export const sunInSight = (sky: SkyState) => sky.altitude >= -3;
 
 /** The sky's colour at a height: 0 is the top, 1 the horizon. */
 export function skyColorAt(colors: SkyColors, height: number): string {

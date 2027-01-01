@@ -2,6 +2,10 @@
 
 What changed for people who use Orbit. The newest version is on top. Downloads are under [Releases](https://github.com/Ahmed23016/Orbit/releases).
 
+## Unreleased
+
+- The sky in the app follows the real sun at your place, so another method or correction no longer changes it. Summer evenings keep their dusk, the midnight sun gives daylight, and the polar night has twilight; while the sun is well below the horizon, a ring takes its place.
+
 ## [2.11.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.11.0) · 2026-12-27
 
 - Worship opens with what fits now: the morning or evening adhkār, or the tasbīḥ after a prayer you just marked.

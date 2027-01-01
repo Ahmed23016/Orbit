@@ -4,6 +4,7 @@ import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { HorizonScene } from "@/components/orbit/HorizonScene";
 import { SAMPLE, SAMPLE_NOW } from "@/components/orbit/HorizonPicker";
 import { t } from "@/lib/i18n";
+import { PICTURE_SKY } from "@/lib/orbit/horizon";
 import type { TodayLayout } from "@/lib/orbit/settings";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +24,7 @@ function Drawing({ layout, look }: { layout: TodayLayout; look: HorizonLook }) {
   return (
     <span aria-hidden="true" className="block overflow-hidden rounded-xl bg-o-bg ring-1 ring-o-line">
       <span className={cn("relative block [&_svg]:h-full [&_svg]:w-full", path ? "h-[4.75rem]" : "h-[2.125rem]")}>
-        <HorizonScene bare style={look.style} tokens={look.tokens} dark={look.dark} now={SAMPLE_NOW} times={SAMPLE} width={120} height={height} horizon={horizon} up={path ? 44 : 20} down={8} scale={0.42} />
+        <HorizonScene bare style={look.style} tokens={look.tokens} dark={look.dark} now={SAMPLE_NOW} sky={PICTURE_SKY} times={SAMPLE} width={120} height={height} horizon={horizon} up={path ? 44 : 20} down={8} scale={0.42} />
         {path ? (
           <svg viewBox="0 0 120 76" preserveAspectRatio="none" className={cn("absolute inset-0", look.style === "plain" ? "text-o-text" : "text-white")}>
             <path d="M8 56 Q60 -28 112 56" fill="none" stroke="currentColor" strokeOpacity="0.75" vectorEffect="non-scaling-stroke" />

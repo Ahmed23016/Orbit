@@ -1,7 +1,7 @@
 // Logic checks for Orbit's prayer, calendar and astronomy code. Run with:
 //   npm test
 import { contrastRatio } from "../src/lib/orbit/palettes";
-import { getDayCurve, getLand, landHeightAt, LABEL_PLACES, getLandRing, bearingX, altitudeHeight, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt } from "../src/lib/orbit/horizon";
+import { getDayCurve, getLand, landHeightAt, LABEL_PLACES, getLandRing, bearingX, altitudeHeight, horizonFor, HORIZONS, inkOn, skyAt, skyColorAt, sunInSight } from "../src/lib/orbit/horizon";
 import { FARD_KEYS as FARD, createPrayerCalculator, dayKey, getPrayerTimeline, getPrayerDay, getNightTimes, shiftDay, PRAYER_KEYS, isValidTime } from "../src/lib/orbit/schedule";
 import { getDateInTimeZone, formatClock, getHijriParts, formatHijri } from "../src/lib/orbit/time";
 import { getUpcomingEvents } from "../src/lib/orbit/events";
@@ -1404,7 +1404,7 @@ for (const [name, lat, lng, bearing, km] of [
       let last: string[] | null = null;
       for (let minute = 0; minute < 1440; minute += 5) {
         const now = new Date(times.dhuhr.getTime() + (minute - 720) * 60000);
-        const { colors } = skyAt(now, times);
+        const { colors } = skyAt(now, latitude, longitude);
         for (let y = 0; y <= 0.46; y += 0.02) heading = Math.min(heading, contrastRatio("#ffffff", skyColorAt(colors, y)));
         for (let y = 0.4; y <= 1; y += 0.02) {
           const background = skyColorAt(colors, y);
@@ -1443,6 +1443,79 @@ for (const [name, lat, lng, bearing, km] of [
   }
 }
 
+// The sky follows the real sun: the same for every method, never black by day, and without jumps.
+{
+  const MIN = 60000;
+  const white = "#ffffff";
+  const channel = (hex: string, index: number) => parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16);
+  // With the prayer times (UTC) of the 21st of March, June, September and December: the sky may never change them.
+  const spots: Array<[string, number, number, string[]]> = [
+    ["Arnhem", 51.98, 5.91, ["03:56 05:37 11:45 15:03 17:51 19:32", "02:14 03:16 11:39 16:02 20:00 21:02", "03:40 05:21 11:30 14:47 17:37 19:18", "05:36 07:42 11:35 13:11 15:27 17:26"]],
+    ["Makkah", 21.42, 39.83, ["02:10 03:24 09:29 12:53 15:32 16:42", "01:14 02:39 09:23 12:42 16:06 17:26", "01:55 03:09 09:15 12:38 15:18 16:28", "02:34 03:54 09:20 12:23 14:44 15:59"]],
+    ["Cape Town", -33.92, 18.42, ["03:27 04:50 10:54 14:19 16:56 18:15", "04:22 05:51 10:49 13:27 15:45 17:09", "03:14 04:37 10:40 14:06 16:42 18:00", "01:47 03:32 10:45 14:30 17:57 19:35"]],
+    ["Tromsø", 69.65, 18.96, ["03:01 04:39 10:52 13:41 17:06 18:44", "22:52 23:05 10:52 15:37 21:57 22:10", "02:41 04:20 10:38 13:24 16:52 18:31", "06:00 08:55 10:43 10:56 12:30 15:25"]],
+  ];
+  const night = skyAt(new Date("2026-12-21T00:00:00Z"), 51.98, 5.91).colors;
+  const minuteAt = (start: number, minute: number) => new Date(start + minute * MIN);
+  const zone = process.env.TZ;
+  for (const [name, latitude, longitude, expected] of spots) {
+    const calc = createPrayerCalculator(latitude, longitude, "mwl", "shafi");
+    let jump = 0;
+    let words = 21;
+    let label = 21;
+    const black: string[] = [];
+    const hidden = new Set<number>();
+    const times: string[] = [];
+    for (const month of [2, 5, 8, 11]) {
+      const start = Date.UTC(2026, month, 21);
+      let last: string[] | null = null;
+      for (let minute = 0; minute <= 1440; minute += 5) {
+        const now = minuteAt(start, minute);
+        const { altitude } = sunPosition(now, latitude, longitude);
+        const sky = skyAt(now, latitude, longitude);
+        // The sun's edge shows from about 0.8° below the horizon. By then the horizon is bright and the stars are gone.
+        if (altitude > -0.833 && (contrastRatio(sky.colors[3], "#000000") < 7 || contrastRatio(sky.colors[0], night[0]) < 1.1 || sky.night > 0.05)) black.push(now.toISOString());
+        for (let y = 0; y <= 0.7; y += 0.02) words = Math.min(words, contrastRatio(white, skyColorAt(sky.colors, y)));
+        for (let y = 0.4; y <= 1; y += 0.02) label = Math.min(label, contrastRatio(inkOn(skyColorAt(sky.colors, y)), skyColorAt(sky.colors, y)));
+        if (last) sky.colors.forEach((color, at) => [0, 1, 2].forEach((c) => (jump = Math.max(jump, Math.abs(channel(color, c) - channel(last![at], c))))));
+        last = sky.colors;
+      }
+      const set = calc(new Date(2026, month, 21, 12));
+      times.push(PRAYER_KEYS.map((key) => set[key].toISOString().slice(11, 16)).join(" "));
+      for (let at = +set.sunrise; at <= +set.maghrib; at += 5 * MIN) if (!sunInSight(skyAt(new Date(at), latitude, longitude))) hidden.add(month);
+    }
+    check(`light, ${name}: never black while the sun is up`, black.length === 0, black.slice(0, 3).join());
+    check(`light, ${name}: no jumps`, jump <= 24, `${jump}`);
+    check(`light, ${name}: white words are readable`, words >= 4.5, words.toFixed(2));
+    check(`light, ${name}: labels are readable`, label >= 4.4, label.toFixed(2));
+    check(`light, ${name}: the prayer times are what they were`, times.join() === expected.join(), times.join());
+    check(`light, ${name}: the sun is only left out where it stays down`, [...hidden].join() === (name === "Tromsø" ? "11" : ""), [...hidden].join());
+    const skies = ["Pacific/Auckland", "America/Los_Angeles", "UTC"].map((phone) => {
+      process.env.TZ = phone;
+      // Read back on the phone's own clock, as the app does.
+      const now = new Date(2026, 5, 21, 23, 10);
+      const same = new Date("2026-06-21T21:10:00Z");
+      return [now.getTimezoneOffset(), JSON.stringify(skyAt(same, latitude, longitude))] as const;
+    });
+    check(`light, ${name}: the phone's time zone doesn't matter`, new Set(skies.map(([offset]) => offset)).size === 3 && new Set(skies.map(([, sky]) => sky)).size === 1);
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+
+  const arnhem = skyAt(new Date("2026-06-21T21:10:00Z"), 51.98, 5.91);
+  check("light: dusk remains in Arnhem in June at 23:10", contrastRatio(arnhem.colors[3], night[3]) > 2 && arnhem.night < 0.5, JSON.stringify(arnhem));
+  const midnightSun = skyAt(new Date("2026-06-21T22:20:00Z"), 69.65, 18.96);
+  check("light: Tromsø's midnight sun gives daylight without stars", midnightSun.altitude > 0 && midnightSun.night === 0, JSON.stringify(midnightSun));
+  const polar = Array.from({ length: 289 }, (_, index) => skyAt(minuteAt(Date.UTC(2026, 11, 21), index * 5), 69.65, 18.96));
+  check("light: polar night has twilight at midday and a dark night", Math.max(...polar.map((sky) => contrastRatio(sky.colors[3], night[3]))) > 4 && polar.some((sky) => sky.night === 1));
+  const at = (iso: string) => skyAt(new Date(iso), 51.98, 5.91);
+  // Both about 5° below the horizon: the morning is cooler than the evening.
+  const [dawn, dusk] = [at("2026-03-21T05:09:00Z"), at("2026-03-21T18:19:00Z")];
+  check("light: dawn is not dusk", Math.abs(dawn.altitude - dusk.altitude) < 0.6 && channel(dawn.colors[2], 2) - channel(dusk.colors[2], 2) > 15, `${dawn.altitude} ${dusk.altitude} ${dawn.colors[2]} ${dusk.colors[2]}`);
+  check("light: one sky for a whole minute", JSON.stringify(at("2026-03-21T05:09:00Z")) === JSON.stringify(at("2026-03-21T05:09:59Z")));
+  check("light: an unknown place gives a night sky, not broken colours", skyAt(new Date(), NaN, NaN).colors.join() === night.join());
+}
+
 // The names on a computer's sky (a phone has them in the row below): apart, on the screen and readable.
 {
   const { skyLayout } = await import("../src/lib/orbit/todayState");
@@ -1476,7 +1549,7 @@ for (const [name, lat, lng, bearing, km] of [
             }
           }
           for (let minute = 0; minute < 1440; minute += 15) {
-            const { colors } = skyAt(new Date(times.dhuhr.getTime() + (minute - 720) * 60000), times);
+            const { colors } = skyAt(new Date(times.dhuhr.getTime() + (minute - 720) * 60000), latitude, longitude);
             for (const key of ["dhuhr", "asr", "maghrib"] as const) {
               const behind = skyColorAt(colors, (curve.y(times[key].getTime()) + LABEL_PLACES[key].dy - 4) / horizon);
               ink = Math.min(ink, contrastRatio(inkOn(behind), behind));
@@ -1632,7 +1705,7 @@ for (const [name, lat, lng, bearing, km] of [
     for (let month = 0; month < 12; month += 1) {
       const set = calc(new Date(2026, month, 21, 12));
       for (let minute = -720; minute < 720; minute += 15) {
-        const { colors } = skyAt(new Date(+set.dhuhr + minute * MIN), set);
+        const { colors } = skyAt(new Date(+set.dhuhr + minute * MIN), place.lat, place.lng);
         for (const depth of [0, 0.35, READABLE_SKY]) faint = Math.min(faint, contrastRatio("#ffffff", skyColorAt(colors, depth)));
       }
     }

@@ -287,7 +287,7 @@ export default function App() {
   const [skyAtTop, setSkyAtTop] = useState(false);
   const skyNow = useNow(60000);
   const skyTop =
-    !skyAtTop || !settings.onboarded || horizon === "plain" ? null : tab === "calendar" ? YEAR_NIGHT : skyAt(skyNow, calc(getDateInTimeZone(skyNow, coords.timeZone))).colors[0];
+    !skyAtTop || !settings.onboarded || horizon === "plain" ? null : tab === "calendar" ? YEAR_NIGHT : skyAt(skyNow, coords.latitude, coords.longitude).colors[0];
 
   useEffect(() => {
     const root = document.documentElement;
@@ -940,7 +940,6 @@ export default function App() {
           <QiblaView
             look={look}
             onSkyAtTop={setSkyAtTop}
-            calc={calc}
             onOpenMosques={
               settings.simpleMode
                 ? undefined

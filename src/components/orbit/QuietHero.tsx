@@ -7,6 +7,7 @@ import { useNow } from "@/hooks/orbit/useNow";
 import { useSize, useSkyAtTop } from "@/hooks/orbit/useScene";
 import { t } from "@/lib/i18n";
 import { moonPhaseAngle, moonPosition } from "@/lib/orbit/celestial";
+import { skyAt } from "@/lib/orbit/horizon";
 import { shiftDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import { formatHijri, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
 import type { HijriMethodKey } from "@/lib/orbit/types";
@@ -78,6 +79,7 @@ export function QuietHero({
         tokens={look.tokens}
         dark={look.dark}
         now={now}
+        sky={skyAt(now, latitude, longitude)}
         times={setting.calc(getDateInTimeZone(now, setting.timeZone))}
         width={width}
         height={height}

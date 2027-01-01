@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 
 import { HorizonScene } from "@/components/orbit/HorizonScene";
 import { t } from "@/lib/i18n";
-import { HORIZONS, type HorizonKey } from "@/lib/orbit/horizon";
+import { HORIZONS, PICTURE_SKY, type HorizonKey } from "@/lib/orbit/horizon";
 import { paletteFor, type PaletteKey } from "@/lib/orbit/palettes";
 import type { PrayerSet } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
@@ -62,6 +62,7 @@ export function HorizonPicker({
                   tokens={tokens}
                   dark={dark}
                   now={SAMPLE_NOW}
+                  sky={PICTURE_SKY}
                   times={SAMPLE}
                   width={120}
                   height={76}

@@ -5,7 +5,7 @@ import { LiveCountdown } from "@/components/orbit/primitives";
 import { useSize, useSkyAtTop } from "@/hooks/orbit/useScene";
 import { t } from "@/lib/i18n";
 import { moonPhaseAngle, moonPosition } from "@/lib/orbit/celestial";
-import type { HorizonKey } from "@/lib/orbit/horizon";
+import { skyAt, type HorizonKey } from "@/lib/orbit/horizon";
 import type { PaletteTokens } from "@/lib/orbit/palettes";
 import { prayerLabel, type PrayerMoment } from "@/lib/orbit/schedule";
 import type { Season } from "@/lib/orbit/seasons";
@@ -93,6 +93,7 @@ export function HorizonHero({
         tokens={look.tokens}
         dark={look.dark}
         now={now}
+        sky={skyAt(now, latitude, longitude)}
         times={times}
         day={day}
         width={width}

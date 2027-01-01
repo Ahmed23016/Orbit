@@ -9,9 +9,8 @@ import { useSize, useSkyAtTop, useWide } from "@/hooks/orbit/useScene";
 import { SourceLine } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
 import { worshipStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
-import { beadsFor } from "@/lib/orbit/horizon";
+import { beadsFor, skyAt } from "@/lib/orbit/horizon";
 import { freshTasbih, inMode, type TasbihMode, type TasbihSession } from "@/lib/orbit/tasbihSession";
-import { getDateInTimeZone } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 import { isRtl, showEnglishMeanings, t } from "@/lib/i18n";
 import { countWithVolumeKeys } from "@/services/nativeBridge";
@@ -360,8 +359,7 @@ export function TasbihCounter({
       >
         <BeadScene
           look={look}
-          now={now}
-          times={setting.calc(getDateInTimeZone(now, setting.timeZone))}
+          sky={skyAt(now, setting.latitude, setting.longitude)}
           width={width}
           height={height}
           horizon={horizon}

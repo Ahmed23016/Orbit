@@ -23,11 +23,11 @@ import {
   qiblaDirection,
 } from "@/lib/orbit/astronomy";
 import { moonPhaseAngle, moonPosition, sunPosition } from "@/lib/orbit/celestial";
+import { skyAt } from "@/lib/orbit/horizon";
 import { normalizeDegrees, shortestAngleDelta } from "@/lib/orbit/math";
 import { magneticDeclination, turnFraction } from "@/lib/orbit/qiblaGuide";
 import { qiblaPlace, type Point } from "@/lib/orbit/placeCheck";
-import type { PrayerCalculator } from "@/lib/orbit/schedule";
-import { formatDay, getDateInTimeZone, getTimeZoneOffsetMinutes } from "@/lib/orbit/time";
+import { formatDay, getTimeZoneOffsetMinutes } from "@/lib/orbit/time";
 import { cn } from "@/lib/utils";
 
 const QiblaGlobe = lazy(() =>
@@ -37,7 +37,6 @@ const QiblaGlobe = lazy(() =>
 type QiblaViewProps = {
   look: HorizonLook;
   onSkyAtTop?: (atTop: boolean) => void;
-  calc: PrayerCalculator;
   latitude: number;
   longitude: number;
   timeZone: string;
@@ -65,7 +64,6 @@ type Section = "guide" | "shadow" | "sky" | "globe" | "places";
 export function QiblaView({
   look,
   onSkyAtTop,
-  calc,
   latitude,
   longitude,
   timeZone,
@@ -194,7 +192,6 @@ export function QiblaView({
   const span = live ? (wide ? 180 : 90) : wide ? 360 : 180;
   const nearNorth = qibla < 25 || qibla > 335;
   const center = heading ?? (wide ? (nearNorth ? 0 : 180) : qibla);
-  const today = getDateInTimeZone(now, timeZone);
   const prayers = places.reduce((sum, place) => sum + place.prayers, 0);
 
   return (
@@ -205,8 +202,7 @@ export function QiblaView({
       >
         <QiblaScene
           look={look}
-          now={now}
-          times={calc(today)}
+          sky={skyAt(now, latitude, longitude)}
           width={width}
           height={height}
           horizon={height - (wide ? 96 : 76)}
