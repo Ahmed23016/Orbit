@@ -4,7 +4,7 @@
  */
 import { HORIZONS, horizonFor } from "./horizon";
 import { paletteFor } from "./palettes";
-import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from "./settings";
+import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch, type TodayCards } from "./settings";
 
 export type Appearance = Pick<AppSettings, "theme" | "palette" | "horizon">;
 
@@ -38,14 +38,46 @@ export function changesIn(base: Appearance, draft: Appearance): Partial<Appearan
 }
 
 /** Settings that are chosen by their looks and saved with a confirmation. */
-export type LookPatch = Partial<Appearance & Pick<AppSettings, "todayLayout">>;
+export type LookPatch = Partial<Appearance & Pick<AppSettings, "todayLayout">> & { todayCards?: Partial<TodayCards> };
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+type Fields = Record<string, unknown>;
+// The cards of Today are settings of their own, kept together: each counts by itself, so the others stay out of it.
+const split = (patch: LookPatch): [flat: Fields, cards: Fields | undefined] => {
+  const { todayCards, ...flat } = patch;
+  return [flat, todayCards];
+};
+const pick = (fields: Fields, from: object) => Object.fromEntries(Object.keys(fields).map((field) => [field, (from as Fields)[field]]));
+
+/** Whether applying this would change anything. */
+export function changesAnything(patch: LookPatch, settings: AppSettings): boolean {
+  const [flat, cards = {}] = split(patch);
+  const differs = (fields: Fields, now: object) => Object.keys(fields).some((field) => !same((now as Fields)[field], fields[field]));
+  return differs(flat, settings) || differs(cards, settings.todayCards);
+}
 
 /** The same fields as they are now, to go back to. */
-export const valuesBefore = (patch: LookPatch, settings: AppSettings): LookPatch =>
-  Object.fromEntries((Object.keys(patch) as Array<keyof LookPatch>).map((field) => [field, settings[field]]));
+export function valuesBefore(patch: LookPatch, settings: AppSettings): LookPatch {
+  const [flat, cards] = split(patch);
+  return { ...pick(flat, settings), ...(cards ? { todayCards: pick(cards, settings.todayCards) } : {}) };
+}
 
 /** What Undo has to write: a field that was changed again since stays as it is. Null when nothing is left to put back. */
 export function undoOf(before: LookPatch, applied: LookPatch, latest: AppSettings): SettingsPatch | null {
-  const fields = (Object.keys(applied) as Array<keyof LookPatch>).filter((field) => latest[field] === applied[field] && before[field] !== applied[field]);
-  return fields.length ? Object.fromEntries(fields.map((field) => [field, before[field]])) : null;
+  const back = (from: Fields, to: Fields, now: object) =>
+    Object.fromEntries(Object.keys(to).filter((field) => same((now as Fields)[field], to[field]) && !same(from[field], to[field])).map((field) => [field, from[field]]));
+  const [flatBefore, cardsBefore = {}] = split(before);
+  const [flat, cards = {}] = split(applied);
+  const fields = back(flatBefore, flat, latest);
+  const todayCards = back(cardsBefore, cards, latest.todayCards);
+  const patch = { ...fields, ...(Object.keys(todayCards).length ? { todayCards } : {}) };
+  return Object.keys(patch).length ? patch : null;
 }
+
+/** Colours and a horizon that go well together. Choosing one only fills in those two; which one it was isn't kept. */
+export const COMBINATIONS: Array<Pick<Appearance, "palette" | "horizon">> = [
+  { palette: "sand", horizon: "clear" },
+  { palette: "sage", horizon: "plain" },
+  { palette: "clay", horizon: "dunes" },
+  { palette: "dusk", horizon: "mountains" },
+];

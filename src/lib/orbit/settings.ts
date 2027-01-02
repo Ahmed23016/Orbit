@@ -125,9 +125,42 @@ export const TODAY_LAYOUTS: TodayLayout[] = ["horizon", "timetable"];
 /** A saved value this version doesn't know (or none, from before there was a choice) shows the horizon. */
 export const layoutFor = (value: unknown): TodayLayout => TODAY_LAYOUTS.find((layout) => layout === value) ?? "horizon";
 
-/** Optional cards on Today (the tracker has its own `showTracker`). */
-/** `suggestions`: adhkār, al-Kahf and sunnah fasts when it is their time (on unless switched off). */
-export type TodayCards = { reminder: boolean; insights: boolean; lookUp?: boolean; suggestions?: boolean };
+/** The optional information on Today that can be hidden and arranged, in Orbit's own order. */
+export type TodayModule = "week" | "reminder" | "insights";
+export const TODAY_MODULES: TodayModule[] = ["week", "reminder", "insights"];
+
+/**
+ * Optional cards on Today (the tracker has its own `showTracker`).
+ * `suggestions`: adhkār, al-Kahf and sunnah fasts when it is their time (on unless switched off).
+ * `week`: the summary of the week's prayers; absent (from before there was a choice) means shown.
+ * `order`: an arrangement of someone's own, always of all three; absent or null is Orbit's own composition.
+ */
+export type TodayCards = { reminder: boolean; insights: boolean; lookUp?: boolean; suggestions?: boolean; week?: boolean; order?: TodayModule[] | null };
+
+/**
+ * A saved arrangement made whole: what isn't known or stands there twice goes, what is missing comes after.
+ * Null when that leaves Orbit's own order, so there is one way to say "not arranged".
+ */
+export function orderFor(value: unknown): TodayModule[] | null {
+  if (!Array.isArray(value)) return null;
+  const known = value.filter((item, index): item is TodayModule => TODAY_MODULES.includes(item) && value.indexOf(item) === index);
+  const order = [...known, ...TODAY_MODULES.filter((item) => !known.includes(item))];
+  return order.every((item, index) => item === TODAY_MODULES[index]) ? null : order;
+}
+
+/** Saved cards with what can't be right left out. Someone from before a card could be switched off keeps it. */
+function cardsFor(saved: unknown): TodayCards {
+  const cards = (saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {}) as Partial<TodayCards>;
+  const { week, order, ...rest } = cards;
+  const own = orderFor(order);
+  return {
+    ...rest,
+    reminder: typeof cards.reminder === "boolean" ? cards.reminder : true,
+    insights: typeof cards.insights === "boolean" ? cards.insights : true,
+    ...(typeof week === "boolean" ? { week } : {}),
+    ...(own ? { order: own } : {}),
+  };
+}
 
 /** A named place to switch to with one tap (Home, Work, Mosque…). */
 export type SavedPlace = { name: string; location: LocationPreset };
@@ -354,7 +387,7 @@ export function normalizeSettings(
     DEFAULT_SETTINGS,
     value
       ? // Saved settings from before these options existed: keep the full app as it was.
-        { onboarded: true, simpleMode: false, ...value, todayCards: { reminder: true, insights: true, ...value.todayCards } }
+        { onboarded: true, simpleMode: false, ...value, todayCards: cardsFor(value.todayCards) }
       : {}
   );
 }

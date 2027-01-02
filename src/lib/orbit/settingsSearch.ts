@@ -15,9 +15,12 @@ export type SettingEntry = {
   android?: boolean;
   /** The row on the alerts page it is in, which then stands open. */
   fold?: AlertFold;
-  /** Chosen in the appearance editor, which then opens. */
-  edit?: true;
+  /** Chosen in an editor of its own, which then opens. */
+  edit?: SettingsEditor;
 };
+
+/** The editors that lie over the appearance page. */
+export type SettingsEditor = "appearance" | "information";
 
 /** The rows of the alerts page. */
 export type AlertFold = "checks" | "when" | "sound" | "jamaah" | "unmarked" | "other" | "quiet" | "silence";
@@ -104,18 +107,20 @@ export const SETTINGS_GROUPS: Array<{ key: SettingsPage; title: string; entries:
     key: "appearance",
     title: "Appearance & language",
     entries: [
-      { name: "Theme", words: "dark light night mode auto appearance ليلي داكن", edit: true },
-      { name: "Horizon", words: "sky sea dunes mountains plain picture background", edit: true },
-      { name: "Colours", words: "color colors palette sand sage ocean clay dusk graphite", edit: true },
+      { name: "Theme", words: "dark light night mode auto appearance ليلي داكن", edit: "appearance" },
+      { name: "Horizon", words: "sky sea dunes mountains plain picture background combination", edit: "appearance" },
+      { name: "Colours", words: "color colors palette sand sage ocean clay dusk graphite combination", edit: "appearance" },
       { name: "Today layout", words: "timetable horizon list path arrange view vertical جدول قائمة" },
       { name: "Text size", words: "font bigger larger letters reading خط" },
       { name: "Language", words: "arabic english reading العربية" },
       { name: "Today screen", words: "cards home" },
+      { name: "Information on Today", words: "cards arrange order move hide show optional ترتيب إخفاء", edit: "information" },
+      { name: "Prayer week summary", words: "dots marked count hide tracker", edit: "information" },
       { name: "Prayer tracker", words: "record tick mark streak history" },
       { name: "Simple mode", words: "easy calm hide less" },
       { name: "Suggestions", words: "adhkar kahf fasting reminders today اقتراحات" },
-      { name: "Daily āyah or ḥadīth", words: "verse quran name of the day" },
-      { name: "Day insights", words: "duha tahajjud sun moon" },
+      { name: "Daily āyah or ḥadīth", words: "daily reminder verse quran hadith name of the day", edit: "information" },
+      { name: "Day insights", words: "duha tahajjud sun moon daylight", edit: "information" },
       { name: "Live sky wallpaper", words: "background home screen", android: true },
       { name: "Look up", words: "moon clouds" },
       { name: "Tips", words: "hints help" },

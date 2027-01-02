@@ -23,6 +23,7 @@ const { MonthView } = await import("../src/components/orbit/MonthView");
 const { PracticeView } = await import("../src/components/orbit/PracticeView");
 const { SettingsView } = await import("../src/components/orbit/SettingsView");
 const { AppearanceEditor } = await import("../src/components/orbit/AppearanceEditor");
+const { InformationEditor } = await import("../src/components/orbit/InformationEditor");
 const { LayoutPicker } = await import("../src/components/orbit/LayoutPicker");
 const { ToolsHub } = await import("../src/components/orbit/Tools");
 
@@ -233,6 +234,23 @@ const editors = (): Array<[string, ReactElement, RegExp?]> => [
   ["Sample, Auto shows the night dark", h(AppearanceEditor, { settings, dark: true, onSave: async () => "saved" as const, onClose: noop }), new RegExp(`--o-bg:${paletteFor("sand").dark.bg}`)],
 ];
 
+/** The editor of the information on Today, over each of the screens it can be about. */
+const information = (): Array<[string, ReactElement, RegExp]> =>
+  (
+    [
+      ["horizon", false, { reminder: true, insights: true }, "week"],
+      ["timetable", false, { reminder: true, insights: true, week: false, order: ["insights", "week", "reminder"] }, "insights"],
+      ["timetable", true, { reminder: false, insights: true, order: ["reminder", "insights", "week"] }, "reminder"],
+    ] as const
+  ).flatMap(([todayLayout, simpleMode, todayCards, first]) =>
+    [true, false].map((showTracker): [string, ReactElement, RegExp] => [
+      `Information, ${simpleMode ? "simple" : todayLayout}${showTracker ? "" : " without tracker"}`,
+      h(InformationEditor, { settings: { ...settings, todayLayout, simpleMode, showTracker, todayCards: { ...todayCards, order: "order" in todayCards ? [...todayCards.order] : null } }, dark: false, onSave: async () => "saved" as const, onClose: noop }),
+      // The sample can't be reached; the first row can't go up, the last one can't go down, and both say so.
+      new RegExp(`inert="" aria-hidden="true" data-preview="${simpleMode ? "simple" : todayLayout}"[\\s\\S]*data-sample-information[\\s\\S]*<li data-row="${first}"[\\s\\S]*?data-move="up" aria-disabled="true"[\\s\\S]*?data-move="down" aria-disabled="false"[\\s\\S]*data-move="up" aria-disabled="false"[^>]*>(?:(?!data-move)[\\s\\S])*data-move="down" aria-disabled="true"`),
+    ]),
+  );
+
 const screens = (): Array<[string, ReactElement, RegExp?]> => [
   [
     "Today",
@@ -292,6 +310,7 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ["Settings", h(SettingsView, settingsProps()), /Search settings/],
   ["Layout choice", h(LayoutPicker, { value: "timetable" as const, look: look("clear"), onChange: noop }), /^(?=(?:.*aria-checked="false"){1}).*aria-checked="true"/s],
   ...editors(),
+  ...information(),
   ["Adhkār, one at a time", h(PracticeView, worshipProps("adhkar")), /1 of 9[\s\S]*Āyat al-Kursī[\s\S]*I('|&#x27;)ve said it/],
   ["Adhkār, all on one page", h(AdhkarList, { initialSession: "evening" as const }), /Glory and praise/],
   ["Alerts, off", h(AlertsPage, { settings, location: place, onUpdate: noop, onAllowed: noop, nextAlert: () => null }), /Prayer alerts are off/],
@@ -480,6 +499,36 @@ for (const [name, element, expect] of screens()) renders(`${name} (English)`, el
         check(`Today and Your prayers say the same, ${name}, ${simple ? "simple" : layout}`, row === wanted && onPage === (count === null ? "none" : String(count)), `"${row}", on the page ${onPage}`);
       }
     }
+    // What is optional on Today, in every layout. A Friday, so there is a card that isn't.
+    const FRIDAY = "2026-12-25T10:00:00+01:00";
+    const scene: Scene = { log: december(1, 24), first: mixed.first };
+    for (const [layout, simple] of [["horizon", false], ["timetable", false], ["horizon", true]] as const) {
+      const where = simple ? "simple" : layout;
+      const today = (cards: object, enabled = true) => renderAt(FRIDAY, () => h(TodayView, { ...todayProps(), layout, simple, cards: { reminder: false, insights: true, ...cards } as never, tracker: { ...records(scene, simple), enabled } as never }));
+      const count = (html: string, part: string) => html.split(part).length - 1;
+      const entries = (html: string) => [count(html, ">Your prayers<"), count(html, "See your prayers")].join();
+      const wide = simple ? 0 : 1;
+      const DOTS = " of 5 prayed";
+      const usual = today({});
+      check(`Information, ${where}: not chosen is as it was`, usual === today({ week: true, order: null }) && usual === today({ order: ["week", "reminder", "insights"] }) && !usual.includes("data-arranged") && count(usual, "marked this week") === 1 && count(usual, DOTS) === 7 * (1 + wide));
+      const hidden = today({ week: false });
+      check(`Information, ${where}: without the week the way to Your prayers stays`, entries(hidden) === `${1 + wide},${wide}` && !hidden.includes("this week") && !hidden.includes(">This week<") && count(hidden, DOTS) === 0 && !hidden.includes("data-arranged"));
+      check(`Information, ${where}: and marking stays`, count(hidden, "Mark prayed") === count(usual, "Mark prayed") && count(hidden, 'role="checkbox"') === count(usual, 'role="checkbox"') && count(hidden, "aria-pressed") === count(usual, "aria-pressed"));
+      const own = today({ reminder: true, order: ["insights", "reminder", "week"] });
+      const region = own.indexOf('data-arranged="insights reminder week"');
+      check(`Information, ${where}: an own order stands together, after the way to Your prayers and Friday's card`, region > own.lastIndexOf(">Your prayers<") && region > own.indexOf("Jumuʿah Mubarak") && own.includes("Jumuʿah Mubarak") && own.indexOf("Day insights") > region && own.indexOf("marked this week") > own.indexOf("Day insights"));
+      check(`Information, ${where}: nothing stands there twice`, count(own, "marked this week") === 1 && count(own, DOTS) === 7 && count(own, ">Day insights<") === 1 && entries(own) === `${1 + wide},${wide}`);
+      const off = today({ order: ["insights", "reminder", "week"] }, false);
+      check(`Information, ${where}: without the tracker nothing about prayers is left`, entries(off) === "0,0" && count(off, DOTS) === 0 && off.includes('data-arranged="insights"'));
+      check(`Information, ${where}: with all of it hidden there is no empty place`, !today({ insights: false, week: false, order: ["insights", "reminder", "week"] }).includes("data-arranged"));
+      const none = renderAt(FRIDAY, () => h(TodayView, { ...todayProps(), layout, simple, cards: { reminder: false, insights: false, order: ["insights", "reminder", "week"] } as never, tracker: { ...records({ first: null }, simple), enabled: true } as never }));
+      check(`Information, ${where}: nothing recorded isn't called missed`, count(none, "No records this week") === 1 && !/missed/i.test(textOf(none.slice(none.indexOf("data-arranged")))));
+    }
+
+    const pictures = (palette: string, horizon: string) => renderToString(h(AppearanceEditor, { settings: { ...settings, palette, horizon } as never, dark: false, onSave: async () => "saved" as const, onClose: noop }));
+    const chosen = (html: string) => (html.match(/aria-label="Combinations"[\s\S]*?<\/button><\/div>/)?.[0].match(/aria-checked="(true|false)"/g) ?? []).map((value) => value.includes("true")).join();
+    check("Combinations: the one that is showing is chosen", chosen(pictures("sand", "clear")) === "true,false,false,false" && chosen(pictures("dusk", "mountains")) === "false,false,false,true", chosen(pictures("sand", "clear")));
+    check("Combinations: none with colours and a horizon of one's own", chosen(pictures("sand", "sea")) === "false,false,false,false");
     check("Your prayers, 12 weeks: a paused day has the line and says so", (pause.html.match(/: all five paused"/g) ?? []).length === 4 && /aria-label="[^"]*Dec[^"]*: all five paused"[^>]*><span class="h-0\.5 w-3/.test(pause.html));
   }
 
@@ -530,6 +579,7 @@ for (const [name, element] of screens()) renders(`${name} (Arabic)`, element);
     ["Today, timetable", h(TodayView, { ...todayProps(), layout: "timetable" as const })],
     ["Layout choice", h(LayoutPicker, { value: "horizon" as const, look: look("clear"), onChange: noop })],
     ...editors().slice(-5).map(([name, element]) => [name, element] as [string, ReactElement]),
+    ...information().map(([name, element]) => [name, element] as [string, ReactElement]),
     ["Your prayers", h(PrayersView, prayersProps())],
     ["Qibla", h(QiblaView, qiblaProps())],
     ["Calendar", h(MonthView, monthProps())],

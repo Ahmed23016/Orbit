@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Download, Upload } from "lucide-react";
+import { ChevronRight, Download, Upload } from "lucide-react";
 
 import { Panel, Row, SectionLabel, Segmented, Switch } from "@/components/orbit/primitives";
 import { JAMAAH_LABELS } from "@/lib/orbit/jamaah";
+import { informationOf, MODULE_TEXT, shownModules } from "@/lib/orbit/information";
 import { elevationMinutes, type AppSettings, type JamaahKey, type SettingsPatch } from "@/lib/orbit/settings";
 import { getSilentAccess, openSilentAccessSettings, pinWidget, supportsNativeExtras, type WidgetName } from "@/services/nativeBridge";
 import { requestNotificationPermission } from "@/services/prayerNotifications";
@@ -892,16 +893,32 @@ export function TimetableSettings({
 export function TodayScreenSettings({
   settings,
   onUpdate,
+  onInformation,
   location,
 }: {
   settings: AppSettings;
   onUpdate: (patch: SettingsPatch) => void;
+  /** Opens the editor for the optional information on Today. */
+  onInformation: () => void;
   location?: LocationPreset;
 }) {
+  const shown = shownModules(informationOf(settings.todayCards), settings.showTracker).map((module) => t(MODULE_TEXT[module].name));
   return (
     <div>
       <SectionLabel>{t("Today screen")}</SectionLabel>
       <Panel className="divide-y divide-o-line">
+        <button
+          id="edit-information"
+          type="button"
+          onClick={onInformation}
+          className="flex min-h-[4.25rem] w-full items-center justify-between gap-4 py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70"
+        >
+          <span className="min-w-0">
+            <span className="block text-base">{t("Information on Today")}</span>
+            <span className="mt-0.5 block text-[0.8125rem] leading-snug text-o-muted">{shown.length > 0 ? shown.join(t(", ")) : t("Nothing extra")}</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-o-muted" />
+        </button>
         <Row label={t("Simple mode")} hint={t("Today as a plain list, without the extra tools and statistics. Nothing is deleted.")}>
           <Switch label={t("Simple mode")} checked={settings.simpleMode} onChange={(simpleMode) => onUpdate({ simpleMode })} />
         </Row>
@@ -912,22 +929,8 @@ export function TodayScreenSettings({
             onChange={(suggestions) => onUpdate({ todayCards: { suggestions } })}
           />
         </Row>
-        <Row label={t("Daily āyah or ḥadīth")} hint={t("With the Name of the day.")}>
-          <Switch
-            label={t("Daily āyah or ḥadīth")}
-            checked={settings.todayCards.reminder}
-            onChange={(reminder) => onUpdate({ todayCards: { reminder } })}
-          />
-        </Row>
         <Row label={t("Prayer tracker")} hint={t("Tick off prayers and see your week.")}>
           <Switch label={t("Prayer tracker")} checked={settings.showTracker} onChange={(showTracker) => onUpdate({ showTracker })} />
-        </Row>
-        <Row label={t("Day insights")} hint={t("Ḍuḥā, tahajjud, the sun and the moon.")}>
-          <Switch
-            label={t("Day insights")}
-            checked={settings.todayCards.insights}
-            onChange={(insights) => onUpdate({ todayCards: { insights } })}
-          />
         </Row>
         {(Capacitor.getPlatform() === "android" || import.meta.env.DEV) && location ? (
           <div className="px-4 py-3.5">

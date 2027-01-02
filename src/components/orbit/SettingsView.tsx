@@ -33,10 +33,11 @@ import type { HijriMethodKey, LocationPreset, MethodKey, PresetKey } from "@/lib
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
 import { supportsNativeExtras } from "@/services/nativeBridge";
-import { searchSettings, SETTINGS_GROUPS, type AlertFold, type OtherPlace, type SettingsPage } from "@/lib/orbit/settingsSearch";
+import { searchSettings, SETTINGS_GROUPS, type AlertFold, type OtherPlace, type SettingsEditor, type SettingsPage } from "@/lib/orbit/settingsSearch";
 import { isElsewhere, isTuned, settingsHere } from "@/lib/orbit/localTuning";
 import { useBackHandler } from "@/services/native";
 
+const InformationEditor = lazy(() => import("@/components/orbit/InformationEditor").then((m) => ({ default: m.InformationEditor })));
 const AppearanceEditor = lazy(() => import("@/components/orbit/AppearanceEditor").then((m) => ({ default: m.AppearanceEditor })));
 
 type SettingsViewProps = {
@@ -140,7 +141,7 @@ function SettingsNav({
 }: {
   /** The open page, marked in the list on a wide screen. */
   page: SettingsPage | null;
-  onOpen: (page: SettingsPage, fold?: AlertFold | null, edit?: boolean) => void;
+  onOpen: (page: SettingsPage, fold?: AlertFold | null, edit?: SettingsEditor) => void;
   onLeaveFor: (place: OtherPlace) => void;
   settings: AppSettings;
   location: LocationPreset;
@@ -243,18 +244,19 @@ export function SettingsView({
   const page = picked ?? (wide ? "location" : null);
   /** The row on the alerts page that was looked for. */
   const [alertFold, setAlertFold] = useState<AlertFold | null>(null);
-  /** The appearance editor lies over the page. */
-  const [editing, setEditing] = useState(false);
-  const setPage = (next: SettingsPage | null, fold: AlertFold | null = null, edit = false) => {
+  /** An editor lies over the page. */
+  const [editing, setEditing] = useState<SettingsEditor | null>(null);
+  const setPage = (next: SettingsPage | null, fold: AlertFold | null = null, edit: SettingsEditor | null = null) => {
     setAlertFold(fold);
     setEditing(edit);
     setPageState(next);
     window.scrollTo({ top: 0 });
   };
   const closeEditor = () => {
-    setEditing(false);
+    const row = `edit-${editing}`;
+    setEditing(null);
     // Also when the search opened it, whose result is gone by now.
-    window.setTimeout(() => document.getElementById("edit-appearance")?.focus());
+    window.setTimeout(() => document.getElementById(row)?.focus());
   };
   useBackHandler(editing ? closeEditor : picked && !wide ? () => setPage(null) : null);
   const layout = layoutFor(settings.todayLayout);
@@ -639,7 +641,7 @@ export function SettingsView({
                     <button
                       id="edit-appearance"
                       type="button"
-                      onClick={() => setEditing(true)}
+                      onClick={() => setEditing("appearance")}
                       className={cn(NAV_ROW, "flex min-h-[4.25rem] items-center justify-between gap-4 py-3")}
                     >
                       <span className="min-w-0">
@@ -707,7 +709,7 @@ export function SettingsView({
                   </Panel>
                 </div>
 
-                <TodayScreenSettings settings={settings} onUpdate={onUpdate} location={location} />
+                <TodayScreenSettings settings={settings} onUpdate={onUpdate} onInformation={() => setEditing("information")} location={location} />
                 <WidgetSettings />
               </>
             ) : null}
@@ -744,7 +746,11 @@ export function SettingsView({
     </div>
     {editing ? (
       <Suspense fallback={null}>
-        <AppearanceEditor settings={settings} dark={look.dark} onSave={onSave} onClose={closeEditor} />
+        {editing === "appearance" ? (
+          <AppearanceEditor settings={settings} dark={look.dark} onSave={onSave} onClose={closeEditor} />
+        ) : (
+          <InformationEditor settings={settings} dark={look.dark} onSave={onSave} onClose={closeEditor} />
+        )}
       </Suspense>
     ) : null}
     </>

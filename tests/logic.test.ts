@@ -31,6 +31,7 @@ import { setShowMeanings, showEnglishMeanings, tn } from "../src/lib/i18n";
 import { AR_PLURALS } from "../src/lib/i18n-ar";
 
 import { readFileSync, readdirSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { AR } from "../src/lib/i18n-ar";
 import { ensureLanguage, setLanguage, t as translate } from "../src/lib/i18n";
 import { getTrackerStats, heatWeeks } from "../src/lib/orbit/trackerStats";
@@ -2286,6 +2287,40 @@ for (const [name, lat, lng, bearing, km] of [
   put("orbit:settings", { onboarded: false });
   await restoreBackup(old);
   check("restore: a new phone has nothing to go back to", copies().length === 0 && at("orbit:tracker") !== null);
+
+  // The information on Today goes along in a backup, with the look and everything else.
+  const { createBackup } = await import("../src/services/backup");
+  const { getSettings, saveSettings } = await import("../src/services/settingsStorage");
+  const { informationOf } = await import("../src/lib/orbit/information");
+  const { mergeSettings } = await import("../src/lib/orbit/settings");
+  store.clear();
+  const kept = {
+    "orbit:tracker": { "2026-12-23": ["fajr", "dhuhr"] },
+    "orbit:qada": { counts: { fajr: 3 } },
+    "orbit:pauses": [{ from: { day: "2026-12-1", prayer: "fajr" }, until: { day: "2026-12-5", prayer: "asr" } }],
+    "orbit:adhkar-log": { morning: ["2026-12-22"], evening: [] },
+  };
+  for (const [key, value] of Object.entries(kept)) put(key, value);
+  const chosen = mergeSettings(normalizeSettings({ language: "ar", todayLayout: "timetable", palette: "sage", horizon: "plain" } as never), { todayCards: { week: false, lookUp: true, order: ["insights", "week", "reminder"] } });
+  check("backup: the information is written with the settings", (await saveSettings(chosen)) === "saved");
+  const file = parseBackup(JSON.stringify(await createBackup()));
+  const all = () => Object.keys(kept).map(at).join("|");
+  const records1 = all();
+  store.clear();
+  put("orbit:settings", { onboarded: true, simpleMode: false, todayCards: { reminder: false, insights: false } });
+  put("orbit:tracker", { "2026-12-30": ["isha"] });
+  const here = at("orbit:settings");
+  await restoreBackup(file);
+  check("backup: restored with its order, its look and all records", isDeepStrictEqual(await getSettings(), chosen) && all() === records1);
+  await putBackCopy(copies()[0]);
+  check("backup: undoing that brings back what was here", at("orbit:settings") === here && at("orbit:tracker") === '{"2026-12-30":["isha"]}' && informationOf((await getSettings()).todayCards).order === null);
+  // From before the week could be hidden, and from before there were cards at all.
+  for (const [name, cards, shows] of [["2.11", { reminder: false, insights: true }, [true, false, true]], ["an early version", undefined, [true, true, true]]] as const) {
+    await restoreBackup(parseBackup(JSON.stringify({ app: "orbit", version: 1, createdAt: "2026-06-01T10:00:00.000Z", data: { "orbit:settings": { onboarded: true, language: "ar", palette: "clay", ...(cards ? { todayCards: cards } : {}) }, "orbit:tracker": kept["orbit:tracker"] } })));
+    const read = await getSettings();
+    const { week, reminder, insights, order } = informationOf(read.todayCards);
+    check(`backup: one of ${name} restores as it looked`, JSON.stringify([week, reminder, insights]) === JSON.stringify(shows) && order === null && read.palette === "clay" && read.language === "ar" && at("orbit:tracker") === JSON.stringify(kept["orbit:tracker"]));
+  }
   Object.assign(globalThis, { window: realWindow });
 
   const now = new Date(2026, 11, 24, 12);
@@ -2502,6 +2537,117 @@ for (const [name, lat, lng, bearing, km] of [
     check("undo: puts back only what was changed", JSON.stringify(undoOf(before, patch, mergeSettings(applied, { horizon: "sea", language: "ar" }))) === JSON.stringify({ palette: plain.palette, theme: plain.theme }));
     check("undo: a newer choice stays", JSON.stringify(undoOf(before, patch, mergeSettings(applied, { palette: "ocean" }))) === JSON.stringify({ theme: plain.theme }));
     check("undo: with everything changed since there is nothing to do", undoOf(before, patch, mergeSettings(applied, { palette: "ocean", theme: "light" })) === null);
+  }
+
+  // ---------- Information on Today: what shows, and in which order ----------
+  const { orderFor, DEFAULT_SETTINGS: FRESH } = await import("../src/lib/orbit/settings");
+  const { defaultInformation, informationChanges, informationOf, moveModule, orderOf, shownModules } = await import("../src/lib/orbit/information");
+  const { changesAnything, COMBINATIONS } = await import("../src/lib/orbit/appearance");
+  const text = (value: unknown) => JSON.stringify(value);
+  const infoOf = (cards: unknown) => informationOf(normalizeSettings({ todayCards: cards } as never).todayCards);
+  {
+    const fresh = informationOf(FRESH.todayCards);
+    check("information: a fresh install shows the week and no cards, as before", fresh.week && !fresh.reminder && !fresh.insights && fresh.order === null);
+    const old = informationOf(normalizeSettings({ language: "en" } as never).todayCards);
+    check("information: someone from before the cards keeps everything", old.week && old.reminder && old.insights && old.order === null);
+    const partly = infoOf({ reminder: false, insights: true, lookUp: true, suggestions: false });
+    check("information: saved without the week, it shows", partly.week && !partly.reminder && partly.insights && partly.order === null);
+    check("information: reading adds nothing to what was saved", isDeepStrictEqual(normalizeSettings({ todayCards: { reminder: false, insights: true, lookUp: true, suggestions: false } } as never).todayCards, { reminder: false, insights: true, lookUp: true, suggestions: false }));
+    for (const bad of [null, "no", 7, [], ["week"], true]) {
+      const read = normalizeSettings({ palette: "clay", todayCards: bad } as never);
+      check(`information: cards saved as ${text(bad)} read as before the cards`, text(read.todayCards) === text({ reminder: true, insights: true }) && read.palette === "clay");
+    }
+    const odd = normalizeSettings({ todayCards: { reminder: "false", insights: null, week: "no", order: { 0: "week" }, lookUp: true, suggestions: false } } as never).todayCards;
+    check("information: values that can't be right are left out, the others stay", text(odd) === text({ reminder: true, insights: true, lookUp: true, suggestions: false }));
+  }
+  {
+    const orders: Array<[unknown, unknown]> = [
+      [undefined, null],
+      [null, null],
+      ["insights", null],
+      [[], null],
+      [["week", "reminder", "insights"], null],
+      [["week"], null],
+      [["clock", 4, null], null],
+      [["insights"], ["insights", "week", "reminder"]],
+      [["insights", "insights", "clock", "reminder"], ["insights", "reminder", "week"]],
+      [["reminder", "week", "insights"], ["reminder", "week", "insights"]],
+    ];
+    const wrong = orders.filter(([saved, read]) => text(orderFor(saved)) !== text(read));
+    check("order: made whole, or Orbit's own", wrong.length === 0, text(wrong));
+    check("order: reading it twice gives the same", orders.every(([saved]) => text(orderFor(orderFor(saved))) === text(orderFor(saved))));
+  }
+  {
+    const start = informationOf(plain.todayCards);
+    const up = moveModule(start, "insights", -1);
+    check("order: one place up", text(up.order) === text(["week", "insights", "reminder"]) && start.order === null);
+    check("order: nothing beyond either end", moveModule(start, "week", -1) === start && moveModule(start, "insights", 1) === start);
+    check("order: moved back is Orbit's own composition again", moveModule(up, "insights", 1).order === null);
+    const first = moveModule(up, "insights", -1);
+    const hidden = { ...first, week: false, reminder: true };
+    check("order: a hidden one keeps its place and can still move", text(shownModules(hidden, true)) === text(["insights", "reminder"]) && text(orderOf(hidden)) === text(["insights", "week", "reminder"]) && text(moveModule(hidden, "week", 1).order) === text(["insights", "reminder", "week"]));
+    check("order: shown again it is where it was", text(shownModules({ ...hidden, week: true }, true)) === text(["insights", "week", "reminder"]));
+    check("order: without the tracker the week waits in its place", text(shownModules({ ...first, reminder: true }, false)) === text(["insights", "reminder"]) && first.week);
+    check("information: hiding alone never arranges", !("order" in informationChanges(start, { ...start, week: false, insights: false })));
+    check("information: only what was changed is applied", text(informationChanges(start, { ...start, week: false })) === text({ week: false }) && text(informationChanges(start, start)) === "{}");
+    check("information: the defaults are those of the welcome screens, and not arranged", text(defaultInformation({ simpleMode: true })) === text({ week: true, reminder: false, insights: false, order: null }) && text(defaultInformation({ simpleMode: false })) === text({ week: true, reminder: true, insights: true, order: null }));
+  }
+  {
+    const { state, save } = app(plain); // Suggestions off, no reminder, insights on
+    const draft = { week: false, order: ["insights", "week", "reminder"] as const };
+    const patch = { todayCards: { week: false, order: [...draft.order] } };
+    state.answer = "failed";
+    const before = state.live;
+    check("information: a failed write leaves it as it was", (await save((latest) => (changesAnything(patch, latest) ? patch : null))) === "failed" && state.live === before && state.stored === before);
+    state.answer = "saved";
+    // Meanwhile Suggestions, which are kept with the cards, and the tracker are switched.
+    state.during = () => { state.live = mergeSettings(state.live, { showTracker: false, todayCards: { suggestions: true } }); };
+    let was = {};
+    const result = await save((latest) => { was = valuesBefore(patch, latest); return changesAnything(patch, latest) ? patch : null; });
+    const cards = state.live.todayCards;
+    check("information: trying again works and keeps what was switched meanwhile", result === "saved" && cards.week === false && text(cards.order) === text(draft.order) && cards.suggestions === true && !state.live.showTracker && state.stored === state.live);
+    check("information: it changes nothing but the cards", text({ ...state.live, todayCards: 0, showTracker: 0 }) === text({ ...plain, todayCards: 0, showTracker: 0 }));
+    check("information: applying the same again writes nothing", !changesAnything(patch, state.live));
+    const undo = undoOf(was, patch, state.live);
+    const undone = mergeSettings(state.live, undo ?? {});
+    check("information: undo puts back these fields and leaves Suggestions", text(informationOf(undone.todayCards)) === text(informationOf(plain.todayCards)) && undone.todayCards.suggestions === true);
+    check("information: after undo it is saved as from before the choice", text(Object.keys(JSON.parse(text(undone.todayCards))).sort()) === text(["insights", "reminder", "suggestions"]));
+    const newer = mergeSettings(state.live, { todayCards: { order: ["reminder", "insights", "week"] } });
+    check("information: undo leaves a newer order alone", text(Object.keys(undoOf(was, patch, newer)?.todayCards ?? {})) === text(["week"]));
+    check("information: with both changed since there is nothing to undo", undoOf(was, patch, mergeSettings(newer, { todayCards: { week: true } })) === null);
+  }
+  {
+    const arranged = mergeSettings(plain, { simpleMode: true, todayLayout: "timetable", todayCards: { week: false, reminder: true, order: ["insights", "reminder", "week"] } });
+    const back = informationChanges(informationOf(arranged.todayCards), defaultInformation(arranged));
+    const reset = mergeSettings(arranged, { todayCards: back });
+    check("information: the defaults clear the order too", informationOf(reset.todayCards).order === null && informationOf(normalizeSettings(JSON.parse(text(reset))).todayCards).order === null);
+    check("information: and nothing else", text({ ...reset, todayCards: 0 }) === text({ ...arranged, todayCards: 0 }) && reset.todayCards.suggestions === false);
+    // The defaults differ per mode, but they are only ever for "Use defaults": nothing fills them in by itself.
+    for (const week of [true, false]) for (const reminder of [true, false]) for (const insights of [true, false]) for (const order of [null, ["insights", "reminder", "week"] as never]) {
+      const mine = mergeSettings(plain, { simpleMode: false, todayCards: { week, reminder, insights, order } });
+      let now = mine;
+      const kept = [true, false, true, false].every((simpleMode) => {
+        now = normalizeSettings(JSON.parse(text(mergeSettings(now, { simpleMode }))));
+        const read = informationOf(now.todayCards);
+        // Opening the editor and choosing nothing leaves nothing to apply, in either mode.
+        return now.simpleMode === simpleMode && text(read) === text(informationOf(mine.todayCards)) && Object.keys(informationChanges(read, read)).length === 0;
+      });
+      check(`information: Simple mode on and off, with a restart each time, keeps ${[week, reminder, insights, order !== null].join()}`, kept && text({ ...now, todayCards: 0 }) === text({ ...mine, todayCards: 0 }));
+    }
+    const modes = [{ simpleMode: false }, { todayLayout: "horizon" as const }, { showTracker: false }].reduce((now, patch) => mergeSettings(now, patch), arranged);
+    check("information: it outlasts other modes, layouts and the tracker", text(informationOf(modes.todayCards)) === text(informationOf(arranged.todayCards)));
+  }
+  {
+    const { PALETTES } = await import("../src/lib/orbit/palettes");
+    check("combinations: three or four, of what Orbit has, each its own", COMBINATIONS.length >= 3 && COMBINATIONS.length <= 4 && COMBINATIONS.every(({ palette, horizon }) => PALETTES.some(({ key }) => key === palette) && HORIZONS.some(({ key }) => key === horizon)) && new Set(COMBINATIONS.map(({ palette }) => palette)).size === COMBINATIONS.length && new Set(COMBINATIONS.map(({ horizon }) => horizon)).size === COMBINATIONS.length);
+    const start = mergeSettings(plain, { theme: "dark", palette: "ocean", horizon: "sea" });
+    const from = appearanceOf(start);
+    for (const choice of COMBINATIONS) {
+      const patch = changesIn(from, { ...from, ...choice });
+      const next = mergeSettings(start, patch);
+      check(`combination ${choice.palette}: sets the colours and the horizon only`, text(Object.keys(patch).sort()) === text(["horizon", "palette"]) && text({ ...next, palette: 0, horizon: 0 }) === text({ ...start, palette: 0, horizon: 0 }));
+      check(`combination ${choice.palette}: undo puts both back`, text(appearanceOf(mergeSettings(next, undoOf(valuesBefore(patch, start), patch, next) ?? {}))) === text(from));
+    }
   }
 }
 
