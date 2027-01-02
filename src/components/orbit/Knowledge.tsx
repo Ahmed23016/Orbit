@@ -133,6 +133,12 @@ export function PrayerSheet({
           if (drag > 110) onClose();
           else setDrag(0);
         }}
+        onTouchCancel={() => {
+          // A call, or the edge of the screen: nobody let go of it.
+          setDragging(false);
+          dragStart.current = null;
+          setDrag(0);
+        }}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-o-line" />
         <div className="flex items-start justify-between gap-3">
@@ -338,7 +344,11 @@ export function DuaHits({ duas }: { duas: Dua[] }) {
 export function DuaList() {
   const { favourites, toggle } = useDuaFavourites();
   const all = DUA_GROUPS.flatMap((group) => group.duas);
-  const saved = favourites.flatMap((id) => all.find((dua) => dua.id === id) ?? []);
+  // One that is taken out stays in the list while the page is open, so the next one doesn't come under the finger.
+  const [listed, setListed] = useState<string[]>([]);
+  const added = favourites.filter((id) => !listed.includes(id));
+  if (added.length > 0) setListed([...listed, ...added]);
+  const saved = listed.flatMap((id) => all.find((dua) => dua.id === id) ?? []);
   const [query, setQuery] = useKept("query", "");
   useBackHandler(query ? () => setQuery("") : null);
   const q = query.trim();
@@ -363,7 +373,7 @@ export function DuaList() {
           <SectionLabel>{t("Your favourites")}</SectionLabel>
           <Panel className="divide-y divide-o-line overflow-hidden">
             {saved.map((dua) => (
-              <DuaRow key={dua.id} keep={`saved-${dua.id}`} dua={dua} favourite onFavourite={() => toggle(dua.id)} />
+              <DuaRow key={dua.id} keep={`saved-${dua.id}`} dua={dua} favourite={favourites.includes(dua.id)} onFavourite={() => toggle(dua.id)} />
             ))}
           </Panel>
         </div>
@@ -425,7 +435,8 @@ function NameExplanation({ index }: { index: number }) {
 export function NamesList({ today, atToday = false }: { today: Date; /** Asked for today's Name: it comes into view. */ atToday?: boolean }) {
   const todays = nameFor(today).index;
   const [learned, setLearned] = useStoredState<number[]>("orbit:names-learned", []);
-  const [open, setOpen] = useKept<number | null>("open", todays);
+  // Opening one leaves the others as they are: closing one above it would pull it from under the finger.
+  const [open, setOpen] = useKept<number[]>("open", [todays]);
   const returning = useScreen()?.returning;
 
   useEffect(() => {
@@ -461,9 +472,9 @@ export function NamesList({ today, atToday = false }: { today: Date; /** Asked f
             <div key={name.name} id={`name-${index}`} className={"scroll-mt-24"}>
               <button
                 type="button"
-                onClick={() => setOpen(open === index ? null : index)}
+                onClick={() => setOpen(open.includes(index) ? open.filter((other) => other !== index) : [...open, index])}
                 className="flex w-full items-center gap-3 py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
-                aria-expanded={open === index}
+                aria-expanded={open.includes(index)}
               >
                 <span className="w-6 shrink-0 text-[0.8125rem] text-o-muted tabular-nums">{index + 1}</span>
                 <span className="min-w-0 flex-1">
@@ -478,7 +489,7 @@ export function NamesList({ today, atToday = false }: { today: Date; /** Asked f
                 </span>
                 {isLearned ? <Check className="h-4 w-4 shrink-0 text-o-accent" strokeWidth={3} /> : null}
               </button>
-              {open === index ? (
+              {open.includes(index) ? (
                 <div className="grid gap-3 pb-5 ps-9">
                   <NameExplanation index={index} />
                   <button

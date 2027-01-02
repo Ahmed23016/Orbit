@@ -3,6 +3,7 @@ import { Minus, Plus } from "lucide-react";
 
 import { Panel, Segmented } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
+import { useSteady } from "@/hooks/orbit/useSteady";
 import { todayStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
 import { qadaPlan } from "@/lib/orbit/trackerStats";
@@ -85,7 +86,7 @@ const UNIT_DAYS = { days: 1, months: 30, years: 365 } as const;
 type Unit = keyof typeof UNIT_DAYS;
 
 export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: { hijriMethod?: HijriMethodKey; hijriAdjustment?: number }) {
-  const [store, setStore] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
+  const [store, setStore, loaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   // The plan: how many to make up a day, and how many were made up today.
   const [plan, setPlan] = useStoredState<QadaPlanStore>("orbit:qada-plan", { pace: 5, day: "", done: 0 });
   const doneToday = plan.day === todayStamp() ? plan.done : 0;
@@ -93,6 +94,11 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
   const [correcting, setCorrecting] = useState(false);
   const [unit, setUnit] = useState<Unit>("days");
   const totalOwed = FARD_KEYS.reduce((sum, key) => sum + (store.owed[key] ?? 0), 0);
+  // The plan stands above the counters. It doesn't come or go while someone is counting, only at the next visit.
+  const [planned, setPlanned] = useState<boolean | null>(null);
+  if (loaded && planned === null) setPlanned(totalOwed > 0);
+  const summary = useSteady<HTMLDivElement>();
+  const advice = useSteady<HTMLParagraphElement>();
 
   const addMissed = (key: FardKey) => {
     vibrate(8);
@@ -148,6 +154,7 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
       owed: Object.fromEntries(FARD_KEYS.map((key) => [key, (current.owed[key] ?? 0) + days])) as Record<FardKey, number>,
     }));
     setAmount("");
+    setPlanned(true);
     showToast({
       text: tn("Added {n} day of prayers.", "Added {n} days of prayers.", days),
       actionLabel: t("Undo"),
@@ -159,7 +166,7 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
     <div className="grid grid-cols-1 gap-4">
       <RamadanFastsOffer hijriMethod={hijriMethod} hijriAdjustment={hijriAdjustment} />
 
-      <div>
+      <div ref={summary}>
         <p className="flex items-baseline gap-2.5">
           <span className="text-[3.25rem] leading-none font-medium tracking-[-0.03em] tabular-nums">{totalOwed}</span>
           <span className="text-[1.0625rem] text-o-muted">{t("Prayers to make up")}</span>
@@ -171,7 +178,7 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
         </p>
       </div>
 
-      {totalOwed > 0 ? (
+      {planned ? (
         <Panel className="grid gap-3 p-4">
           <div className="flex items-center justify-between gap-3">
             <span className="text-base font-medium">{t("Your plan")}</span>
@@ -193,11 +200,12 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
           <div className="h-2 overflow-hidden rounded-full bg-o-surface-2">
             <div
               className="h-full rounded-full bg-o-accent transition-[width] duration-500"
-              style={{ width: `${Math.round((store.madeUp / (store.madeUp + totalOwed)) * 100)}%` }}
+              style={{ width: `${totalOwed > 0 ? Math.round((store.madeUp / (store.madeUp + totalOwed)) * 100) : 100}%` }}
             />
           </div>
-          <p className="text-[0.875rem] leading-relaxed text-o-muted">
+          <p ref={advice} className="text-[0.875rem] leading-relaxed text-o-muted">
             {(() => {
+              if (totalOwed === 0) return t("Nothing left to make up.");
               const { days, finish } = qadaPlan(totalOwed, plan.pace, appToday());
               return t("At this pace you finish in {days}, around {date}. Pray them alongside the day's prayers, for example after each farḍ.", {
                 days: tn("{n} day", "{n} days", days),
@@ -215,6 +223,7 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
           onSave={(next) => {
             const before = store;
             setStore((current) => ({ ...current, ...next }));
+            setPlanned(true);
             setCorrecting(false);
             showToast({ text: t("Numbers corrected"), actionLabel: t("Undo"), onAction: () => setStore(before) });
           }}
@@ -263,11 +272,9 @@ export function QadaCounter({ hijriMethod = "ummalqura", hijriAdjustment = 0 }: 
               ? t("{n} remaining · {done} made up", { n: store.fastsOwed, done: store.fastsMadeUp })
               : t("{n} remaining", { n: store.fastsOwed })}
           </div>
-          {store.fastsOwed > 0 ? (
-            <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-o-muted">
-              {t("Or mark the day in Calendar; it is taken off here.")}
-            </div>
-          ) : null}
+          <div className={cn("mt-0.5 text-[0.8125rem] leading-relaxed text-o-muted", store.fastsOwed === 0 && "invisible")}>
+            {t("Or mark the day in Calendar; it is taken off here.")}
+          </div>
         </div>
         <button
           type="button"

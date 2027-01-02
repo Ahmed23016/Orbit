@@ -300,6 +300,8 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ["Today, simple and paused", h(TodayView, { ...todayProps(), simple: true, tracker: { ...tracker, getPaused: () => ["fajr", "dhuhr", "asr", "maghrib", "isha"] as FardKey[] } })],
   ["Today, simple without tracker", h(TodayView, { ...todayProps(), simple: true, tracker: { ...tracker, enabled: false } }), /^(?!.*Mark prayed)/s],
   ["Calendar", h(MonthView, monthProps()), /Islamic midnight/],
+  // On today itself the button isn't there for anyone, but its place is, so nothing beside it moves.
+  ["Calendar, the place of the Today button", h(MonthView, monthProps()), /<button[^>]*class="[^"]*\binvisible\b[^"]*"[^>]*>Today<\/button>/],
   ["Worship", h(PracticeView, worshipProps("home")), /Morning and evening[\s\S]*After the prayer[\s\S]*Duʿāʾs[\s\S]*Tasbīḥ[\s\S]*Qaḍāʾ[\s\S]*The 99 Names[\s\S]*Tools/],
   ["Worship, a prayer just marked", h(PracticeView, { ...worshipProps("home"), marked: { prayer: "dhuhr" as const, at: Date.now() } }), /After (Dhuhr|Jumuʿah)[\s\S]*in 7 steps[\s\S]*Begin/],
   ["Worship, simple", h(PracticeView, { ...worshipProps("home"), simple: true }), /The 99 Names(?![\s\S]*Tools)/],

@@ -9,7 +9,9 @@ import { showToast } from "@/components/orbit/Toast";
 import { useNow } from "@/hooks/orbit/useNow";
 import { useWide } from "@/hooks/orbit/useScene";
 import { useKept, useScreen } from "@/hooks/orbit/useScreen";
+import { useSteady } from "@/hooks/orbit/useSteady";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
+import { pageMoves } from "@/lib/orbit/standStill";
 import { isRtl, t, tn } from "@/lib/i18n";
 import type { Pause, PausePoint } from "@/lib/orbit/pause";
 import {
@@ -258,6 +260,7 @@ export function PrayersView({
   const [picked, setPicked] = useKept<{ day: Date; prayer: FardKey | null }>("picked", { day: prayerDay, prayer: null });
   const [heatBack, setHeatBack] = useKept("heat", 0);
   const table = useRef<HTMLElement>(null);
+  const summary = useSteady<HTMLDivElement>();
 
   const weekEnd = shiftDay(prayerDay, -7 * weeksBack);
   const week = Array.from({ length: 7 }, (_, index) => shiftDay(weekEnd, index - 6));
@@ -323,6 +326,7 @@ export function PrayersView({
     const daysBack = Math.round((prayerDay.getTime() - day.getTime()) / 86400000);
     setWeeksBack(Math.floor(daysBack / 7));
     setPicked({ day, prayer: null });
+    pageMoves();
     if (!wide) table.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
@@ -340,7 +344,7 @@ export function PrayersView({
 
       <div className="orbit-page grid grid-cols-1 items-start gap-10 pt-2 lg:grid-cols-[1.25fr_1fr] lg:gap-24 lg:pt-4">
         <div className="grid grid-cols-1 gap-6">
-          <div className="grid gap-3">
+          <div ref={summary} className="grid content-start gap-3">
             {hasRecords ? null : (
               <p className="text-[1.25rem] font-medium tracking-tight">{weeksBack ? t("No records that week") : t("No records this week")}</p>
             )}

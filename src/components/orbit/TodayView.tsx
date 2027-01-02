@@ -51,6 +51,7 @@ import type { HijriMethodKey, MadhabKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
 import { t, tn } from "@/lib/i18n";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
+import { pageMoves } from "@/lib/orbit/standStill";
 import { Tip, WhatsNew, WhatsNewLines } from "@/components/orbit/Tip";
 
 // Knowledge content (ḥadīth, prayer guide) is a separate chunk.
@@ -491,6 +492,7 @@ export function TodayView({
   const goTo = (id: string) => {
     const place = document.getElementById(id);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    pageMoves();
     place?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
     place?.focus({ preventScroll: true });
   };
@@ -562,6 +564,10 @@ export function TodayView({
           vibrate(12);
           onRefresh?.();
         }
+        setPull(0);
+        pullStart.current = null;
+      }}
+      onTouchCancel={() => {
         setPull(0);
         pullStart.current = null;
       }}

@@ -25,6 +25,13 @@ What changed for people who use Orbit. The newest version is on top. Downloads a
 - Changing the language keeps you on the same page.
 - Back clears a search first, in Settings, Worship and the duʿāʾs. While setting up Orbit it goes one step back, with your answers kept.
 - The 99 Names open at the top from Worship, and at today's Name from Today.
+- What you tap stays under your finger, also when something above it appears or goes away, or the page gets shorter.
+- The questions about unmarked prayers no longer shift while you answer. "Add to qaḍāʾ" stands beside the prayer's name, and your answers stay in view until your next visit instead of disappearing after six seconds.
+- Opening one of the 99 Names, or a part of the alert settings, leaves the others open.
+- The timetable and Ramadan no longer jump to today by themselves. "Today" above the table takes you to today's row.
+- The buttons for the text size stay where they are while the text grows.
+- Fixed: a pull or a swipe that was interrupted, by a call for example, left the sheet half open or the refresh sign on the screen.
+- A duʿāʾ you take out of your favourites, and the qaḍāʾ plan when nothing is left, go away at your next visit, not under your finger.
 
 ## [2.11.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.11.0) · 2026-12-27
 

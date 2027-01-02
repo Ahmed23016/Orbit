@@ -319,8 +319,8 @@ export function SettingsView({
           <div key={visit} className="orbit-flat grid grid-cols-1 gap-9">
             {page === "location" ? (
               <>
-                {locationNotice}
                 <LocationSettings
+                  notice={locationNotice}
                   settings={settings}
                   location={location}
                   onUpdate={onUpdate}
@@ -355,7 +355,13 @@ export function SettingsView({
                     ) : null}
                     <Row
                       label={t("Asr")}
-                      hint={settings.madhab === "hanafi" ? t("Hanafi (later Asr)") : t("Shafi, Maliki, Hanbali")}
+                      hint={
+                        // Both take their room, so choosing one doesn't move the buttons.
+                        <span className="grid *:[grid-area:1/1]">
+                          <span className={cn(settings.madhab === "hanafi" && "invisible")}>{t("Shafi, Maliki, Hanbali")}</span>
+                          <span className={cn(settings.madhab !== "hanafi" && "invisible")}>{t("Hanafi (later Asr)")}</span>
+                        </span>
+                      }
                     >
                       <Segmented
                         value={settings.madhab}
@@ -364,7 +370,7 @@ export function SettingsView({
                           { value: "shafi", label: t("Standard") },
                           { value: "hanafi", label: t("Hanafi") },
                         ]}
-                        className="w-44"
+                        className="w-44 shrink-0"
                       />
                     </Row>
                     <Row label={t("Time format")}>
@@ -694,6 +700,7 @@ export function SettingsView({
                   <SectionLabel>{t("Reading")}</SectionLabel>
                   <Panel className="divide-y divide-o-line">
                     <Row label={t("Text size")}>
+                      <div data-stays className="shrink-0">
                       <Segmented
                         value={settings.textSize}
                         onChange={(textSize) => onUpdate({ textSize })}
@@ -702,8 +709,10 @@ export function SettingsView({
                           { value: "large", label: "A+" },
                           { value: "larger", label: "A++" },
                         ]}
-                        className="w-56"
+                        // In pixels: the buttons don't grow along with the text.
+                        className="w-[192px] *:flex-1"
                       />
+                      </div>
                     </Row>
                     <Row label={t("Language")}>
                       <Segmented

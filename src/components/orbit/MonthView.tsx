@@ -10,7 +10,7 @@ import { PlaceAndDate } from "@/components/orbit/QuietHero";
 import { YEAR_NIGHT, YearBand } from "@/components/orbit/YearBand";
 import { useSize, useSkyAtTop } from "@/hooks/orbit/useScene";
 import { useNow } from "@/hooks/orbit/useNow";
-import { useKept, useScreen } from "@/hooks/orbit/useScreen";
+import { useKept } from "@/hooks/orbit/useScreen";
 import { formatDaysAway, getIslamicEvents, getUpcomingEvents, isRamadan, isWhiteDay } from "@/lib/orbit/events";
 import {
   PRAYER_KEYS,
@@ -34,6 +34,7 @@ import { buildCalendar } from "@/lib/orbit/ics";
 import { shareTextFile } from "@/services/backup";
 import { logError } from "@/services/errorLog";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
+import { pageMoves } from "@/lib/orbit/standStill";
 import { nextKaabaTransits, upcomingEclipses, type VisibleEclipse } from "@/lib/orbit/tools";
 import { isFastForbidden, sunnahFastReason } from "@/lib/orbit/reminders";
 
@@ -108,12 +109,6 @@ function RamadanTimetable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [todayKey, calc, hijriMethod, hijriAdjustment, imsakMinutes],
   );
-  const listRef = useRef<HTMLTableElement>(null);
-
-  useEffect(() => {
-    listRef.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "center" });
-  }, [ramadan]);
-
   if (!ramadan || ramadan.days.length === 0) {
     return (
       <p className="text-[0.9375rem] text-o-muted">
@@ -157,7 +152,7 @@ function RamadanTimetable({
       </div>
 
       <div>
-        <table ref={listRef} className="w-full table-fixed text-center text-[0.875rem] tabular-nums lg:text-base">
+        <table className="w-full table-fixed text-center text-[0.875rem] tabular-nums lg:text-base">
           <thead className="sticky top-0 z-10 bg-o-bg">
             <tr className="border-b border-o-line text-[0.75rem] text-o-muted">
               <th className="w-[26%] py-2.5 text-start font-medium">{t("Day")}</th>
@@ -175,8 +170,9 @@ function RamadanTimetable({
                 <tr
                   key={dayKey(entry.day)}
                   aria-current={isToday ? "date" : undefined}
+                  tabIndex={isToday ? -1 : undefined}
                   className={cn(
-                    "border-b border-o-line last:border-b-0",
+                    "border-b border-o-line outline-none last:border-b-0",
                     isToday && "font-semibold text-o-accent",
                     !isToday && lastTen && "bg-o-surface-2/50",
                   )}
@@ -309,10 +305,8 @@ export function MonthView({
   const [monthStart, setMonthStart] = useKept("month", () => monthStartOf(today));
   const [selected, setSelected] = useKept("day", today);
   const [mode, setMode] = useKept<Mode>("view", "calendar");
-  // Whoever comes back to the timetable is where they were in it, not at today.
-  const returned = useRef(useScreen()?.returning === true);
   const touchStartX = useRef<number | null>(null);
-  const tableRef = useRef<HTMLTableElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const dayRef = useRef<HTMLElement>(null);
 
@@ -327,18 +321,20 @@ export function MonthView({
     const by = Math.min(cell.top - 12, day.top + Math.min(day.height, SHOWN_OF_DAY) - menu);
     if (by <= 0) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    pageMoves();
     window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
   }, [chosen]);
 
+  // Asked for today above a table: its row comes into view. The table never scrolls there by itself.
+  const [askedRow, setAskedRow] = useState(0);
   useEffect(() => {
-    if (returned.current) {
-      returned.current = false;
-      return;
-    }
-    if (mode === "list") {
-      tableRef.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "center" });
-    }
-  }, [mode, monthStart]);
+    const row = askedRow ? tableRef.current?.querySelector<HTMLElement>('[aria-current="date"]') : null;
+    if (!row) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    pageMoves();
+    row.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+    row.focus({ preventScroll: true });
+  }, [askedRow]);
 
   const days = useMemo(
     () =>
@@ -386,11 +382,22 @@ export function MonthView({
     setSelected(day);
     setMode("calendar");
     // From the top: the month and the day are both new.
+    pageMoves();
     window.scrollTo({ top: 0 });
     setChosen((count) => count + 1);
   };
 
-  const goToToday = () => goToDay(today);
+  const todayInRamadan = ramadan.enabled && isRamadan(getHijriParts(today, hijriMethod, hijriAdjustment));
+  const goToToday = () => {
+    if (mode === "calendar") return goToDay(today);
+    if (mode === "list") {
+      setMonthStart(monthStartOf(today));
+      setSelected(today);
+    }
+    setAskedRow((count) => count + 1);
+  };
+  // Its place is always there, so choosing another day or view moves nothing beside it.
+  const todayOffered = mode === "list" || (mode === "ramadan" ? todayInRamadan : !isCurrentMonth || !isSameDay(selected, today));
 
   const todayKey = dayKey(today);
   const upcoming = useMemo(() => {
@@ -520,15 +527,16 @@ export function MonthView({
             ]}
             className="flex-1 lg:w-96 lg:flex-none"
           />
-          {isCurrentMonth && isSameDay(selected, today) ? null : (
-            <button
-              type="button"
-              onClick={goToToday}
-              className="orbit-fade h-11 rounded-xl px-2 text-[0.9375rem] font-medium text-o-accent outline-none focus-visible:ring-2 focus-visible:ring-o-accent"
-            >
-              {t("Today")}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={goToToday}
+            className={cn(
+              "h-11 min-w-11 rounded-xl px-2 text-[0.9375rem] font-medium text-o-accent outline-none focus-visible:ring-2 focus-visible:ring-o-accent",
+              !todayOffered && "invisible",
+            )}
+          >
+            {t("Today")}
+          </button>
         </div>
 
         {mode === "list" ? (
@@ -544,15 +552,17 @@ export function MonthView({
         ) : null}
 
         {mode === "ramadan" && ramadan.enabled ? (
-          <RamadanTimetable
-            calc={calc}
-            today={today}
-            timeZone={timeZone}
-            hour12={hour12}
-            hijriMethod={hijriMethod}
-            hijriAdjustment={hijriAdjustment}
-            imsakMinutes={ramadan.imsakMinutes}
-          />
+          <div ref={tableRef} className="grid grid-cols-1 gap-6 lg:gap-8">
+            <RamadanTimetable
+              calc={calc}
+              today={today}
+              timeZone={timeZone}
+              hour12={hour12}
+              hijriMethod={hijriMethod}
+              hijriAdjustment={hijriAdjustment}
+              imsakMinutes={ramadan.imsakMinutes}
+            />
+          </div>
         ) : mode === "calendar" ? (
           <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1.45fr_1fr] lg:grid-rows-[auto_1fr] lg:gap-x-20 lg:gap-y-10">
             <div
@@ -566,6 +576,9 @@ export function MonthView({
                 touchStartX.current = null;
                 // Swiping towards the start of the line brings the next month (mirrored in Arabic).
                 if (Math.abs(dx) > 60) changeMonth(dx < 0 !== isRtl() ? 1 : -1);
+              }}
+              onTouchCancel={() => {
+                touchStartX.current = null;
               }}
             >
               <div className="grid grid-cols-7">
@@ -758,9 +771,8 @@ export function MonthView({
             ) : null}
           </div>
         ) : (
-          <div>
+          <div ref={tableRef}>
             <table
-              ref={tableRef}
               className="w-full table-fixed text-center text-[min(0.8125rem,3.4vw)] tabular-nums lg:text-base"
             >
               <thead className="sticky top-0 z-10 bg-o-bg">
@@ -782,7 +794,8 @@ export function MonthView({
                     <tr
                       key={dayKey(date)}
                       aria-current={isToday ? "date" : undefined}
-                      className={cn("border-b border-o-line last:border-b-0", isToday && "font-semibold text-o-accent")}
+                      tabIndex={isToday ? -1 : undefined}
+                      className={cn("border-b border-o-line outline-none last:border-b-0", isToday && "font-semibold text-o-accent")}
                     >
                       <td className="py-2 text-start leading-tight">
                         <div className={cn(isFriday && !isToday && "text-o-accent")}>

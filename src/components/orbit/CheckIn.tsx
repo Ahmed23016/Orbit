@@ -6,16 +6,12 @@ import { showToast } from "@/components/orbit/Toast";
 import { useKept } from "@/hooks/orbit/useScreen";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { t, tn } from "@/lib/i18n";
+import { askedPrayers, FOLD_FROM, keepsAnswers } from "@/lib/orbit/checkIn";
 import { addMissedPrayers, EMPTY_QADA, openPrayers, type MissedSlot, type QadaStore } from "@/lib/orbit/qada";
 import { dayKey, FARD_KEYS, isSameDay, prayerLabel, shiftDay, type PrayerCalculator } from "@/lib/orbit/schedule";
 import { formatDay } from "@/lib/orbit/time";
 import type { PrayerQuality } from "@/lib/orbit/trackerStats";
 import { cn } from "@/lib/utils";
-
-/** From this many open prayers, yesterday is one line to answer at once instead of a list. */
-const FOLD_FROM = 3;
-/** Answers stay in view this long after the last question, to see them and change them. */
-const SETTLE_MS = 6000;
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
 const CHIP = "orbit-touch min-h-10 rounded-[0.625rem] px-3 text-sm font-medium transition active:scale-95";
@@ -24,7 +20,8 @@ type Answer = Extract<PrayerQuality, "ontime" | "late"> | "no";
 
 /**
  * Prayers whose time is over and that nobody marked, today's and yesterday's: asks how each was
- * prayed and stays until it is answered. In the evening, when the list below has moved on to
+ * prayed. The answers stay as long as the page is open, to see them and change them, and nothing
+ * moves while answering; at the next visit only what is open is left. In the evening, when the list below has moved on to
  * tomorrow, it also says how today went.
  */
 export function CheckIn({
@@ -48,10 +45,7 @@ export function CheckIn({
   const [unfolded, setUnfolded] = useKept("checkin", false);
 
   const open = openPrayers(tracker, prayerDay, now, calc, qada);
-  const keys = new Set(answered.map((slot) => slot.key));
-  const slots = [...open.filter((slot) => !keys.has(slot.key)), ...answered].sort(
-    (a, b) => a.day.getTime() - b.day.getTime() || FARD_KEYS.indexOf(a.prayer) - FARD_KEYS.indexOf(b.prayer)
-  );
+  const slots = askedPrayers(open, answered);
 
   const answerOf = (slot: MissedSlot): Answer | null => {
     if (tracker.getDone(slot.day).includes(slot.prayer)) {
@@ -59,18 +53,22 @@ export function CheckIn({
     }
     return tracker.saidNo(slot.day, slot.prayer) ? "no" : null;
   };
-  // "Not prayed" still has a question behind it (qaḍāʾ or not), so those rows wait.
-  const waiting = open.length > 0 || answered.some((slot) => answerOf(slot) === "no" && !qada.fromTracker.includes(slot.key));
   useEffect(() => {
-    if (waiting || answered.length === 0) return;
-    const timeoutId = window.setTimeout(() => setAnswered([]), SETTLE_MS);
-    return () => window.clearTimeout(timeoutId);
-  }, [waiting, answered]);
+    let leftAt: number | null = null;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") leftAt = Date.now();
+      else if (!keepsAnswers(leftAt, Date.now())) setAnswered([]);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   if (!loaded) return null;
 
+  const keep = (slots: MissedSlot[]) =>
+    setAnswered((current) => [...current.filter((item) => !slots.some((slot) => slot.key === item.key)), ...slots]);
   const answer = (slot: MissedSlot, value: Answer) => {
-    setAnswered((current) => [...current.filter((item) => item.key !== slot.key), slot]);
+    keep([slot]);
     if (value === "no") tracker.notPrayed(slot.day, [slot.prayer]);
     else tracker.mark(slot.day, [slot.prayer], value);
   };
@@ -89,8 +87,24 @@ export function CheckIn({
     const current = answerOf(slot);
     const name = prayerLabel(slot.prayer, slot.day);
     return (
-      <li key={slot.key} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-1.5">
-        <span className="min-w-[4.5rem] text-[1.0625rem] font-medium">{name}</span>
+      <li key={slot.key} data-folds={current === null ? undefined : ""} className="grid gap-1.5 py-1.5">
+        <div className="flex min-h-9 items-center justify-between gap-3">
+          <span className="text-[1.0625rem] font-medium">{name}</span>
+          {current !== "no" ? null : qada.fromTracker.includes(slot.key) ? (
+            <span className="flex items-center gap-1.5 text-sm text-o-muted">
+              <Check className="h-4 w-4 text-o-accent" />
+              {t("In your qaḍāʾ")}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => addToQada(slot)}
+              className={cn("orbit-touch min-h-9 rounded-lg px-1 text-sm font-medium text-o-accent", FOCUS)}
+            >
+              {t("Add to qaḍāʾ")}
+            </button>
+          )}
+        </div>
         <div role="group" aria-label={t("Did you pray {prayer}?", { prayer: name })} className="flex flex-wrap gap-1.5">
           {(
             [
@@ -115,24 +129,6 @@ export function CheckIn({
             </button>
           ))}
         </div>
-        {current === "no" ? (
-          <div className="flex w-full justify-end">
-            {qada.fromTracker.includes(slot.key) ? (
-              <span className="flex min-h-10 items-center gap-1.5 text-sm text-o-muted">
-                <Check className="h-4 w-4 text-o-accent" />
-                {t("In your qaḍāʾ")}
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => addToQada(slot)}
-                className={cn("orbit-touch min-h-10 rounded-lg px-1 text-sm font-medium text-o-accent", FOCUS)}
-              >
-                {t("Add to qaḍāʾ")}
-              </button>
-            )}
-          </div>
-        ) : null}
       </li>
     );
   };
@@ -141,7 +137,9 @@ export function CheckIn({
   const earlier = slots.filter((slot) => isSameDay(slot.day, yesterday));
   const current = slots.filter((slot) => isSameDay(slot.day, prayerDay));
   const earlierOpen = earlier.filter((slot) => answerOf(slot) === null);
-  const folded = !unfolded && earlierOpen.length >= FOLD_FROM;
+  // Answered at once it stays one line, with the answer in it.
+  const folded = !unfolded && earlier.length >= FOLD_FROM;
+  const allOnTime = earlier.every((slot) => answerOf(slot) === "ontime");
   // Between midnight and Fajr the day being asked about is no longer "today" on the calendar.
   const dayName = (day: Date) =>
     isSameDay(day, today)
@@ -157,7 +155,7 @@ export function CheckIn({
   return (
     <section id="today-unmarked" tabIndex={-1} aria-label={t("Not marked yet")} className="scroll-mt-4 outline-none orbit-fade grid gap-3 border-y border-o-line py-3">
       {earlier.length > 0 ? (
-        <div>
+        <div data-folds={folded && allOnTime ? "" : undefined}>
           <h3 className={title}>
             {dayName(yesterday)}
             {": "}
@@ -169,8 +167,13 @@ export function CheckIn({
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               <button
                 type="button"
-                onClick={() => tracker.mark(yesterday, earlierOpen.map((slot) => slot.prayer), "ontime")}
-                className={cn(CHIP, FOCUS, "bg-o-surface-2 text-o-text")}
+                aria-pressed={allOnTime}
+                onClick={() => {
+                  if (earlierOpen.length === 0) return;
+                  keep(earlierOpen);
+                  tracker.mark(yesterday, earlierOpen.map((slot) => slot.prayer), "ontime");
+                }}
+                className={cn(CHIP, FOCUS, allOnTime ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-text")}
               >
                 {t("I prayed them on time")}
               </button>

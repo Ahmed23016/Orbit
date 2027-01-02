@@ -3016,5 +3016,81 @@ for (const [name, lat, lng, bearing, km] of [
   check("nothing of this is stored", !/Preferences|localStorage|orbit:/.test(["places.ts", "keepPlace.ts"].map((file) => readFileSync(new URL(`../src/lib/orbit/${file}`, import.meta.url), "utf8")).join("")));
 }
 
+// ---------- UX3: nothing moves under your finger ----------
+{
+  const { askedPrayers, keepsAnswers, FOLD_FROM } = await import("../src/lib/orbit/checkIn");
+  const { NEW_VISIT } = await import("../src/lib/orbit/adhkarPlace");
+  const { markPrayers, unmarkPrayers } = await import("../src/lib/orbit/record");
+  const { openPrayers } = await import("../src/lib/orbit/qada");
+  const { FARD_KEYS } = await import("../src/lib/orbit/schedule");
+  const MIN = 60000;
+  type Key = (typeof FARD_KEYS)[number];
+  type Rec = Parameters<typeof markPrayers>[0];
+  const calc = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const day = new Date(2027, 0, 2, 12);
+  const before = shiftDay(day, -1);
+  const slotOf = (on: Date, prayer: Key) => ({ day: on, prayer, key: `${dayKey(on)}:${prayer}` });
+  const ask = (records: Record<string, Rec>, prayerDay: Date, now: Date, qada = EMPTY_QADA) =>
+    openPrayers(
+      { getDone: (on) => records[dayKey(on)]?.done ?? [], getPaused: () => [], saidNo: (on, prayer) => records[dayKey(on)]?.n.includes(prayer) ?? false, combining: false },
+      prayerDay, now, calc, qada,
+    );
+  const none: Rec = { done: [], q: {}, n: [] };
+  const all: Rec = { ...none, done: [...FARD_KEYS] };
+  const names = (slots: Array<{ key: string }>) => slots.map((slot) => slot.key.split(":")[1]).join();
+  const evening = new Date(calc(day).maghrib.getTime() + 20 * MIN);
+
+  // Three prayers, answered in any order: every row keeps its place.
+  const open = ask({ [dayKey(before)]: all }, day, evening);
+  check("questions: three are open in the evening", names(open) === "fajr,dhuhr,asr", names(open));
+  for (const order of [["fajr", "dhuhr", "asr"], ["asr", "fajr", "dhuhr"], ["dhuhr", "asr", "fajr"]] as Key[][]) {
+    for (const how of ["ontime", "late", "no"] as const) {
+      let record = none;
+      const answered: typeof open = [];
+      const seen = order.map((prayer) => {
+        record = how === "no" ? unmarkPrayers(record, [prayer], true) : markPrayers(record, EMPTY_QADA, day, [prayer], how).record;
+        answered.push(slotOf(day, prayer));
+        return names(askedPrayers(ask({ [dayKey(before)]: all, [dayKey(day)]: record }, day, evening), answered));
+      });
+      check(`questions: no row moves, ${how} in the order ${order.join()}`, seen.every((rows) => rows === "fajr,dhuhr,asr"), seen.join(" / "));
+      check(`questions: at the next visit nothing is left, ${how} in the order ${order.join()}`, askedPrayers(ask({ [dayKey(before)]: all, [dayKey(day)]: record }, day, evening), []).length === 0);
+    }
+  }
+  const later = new Date(calc(shiftDay(day, 1)).fajr.getTime() - 60 * MIN);
+  const one = markPrayers(none, EMPTY_QADA, day, ["dhuhr"], "ontime").record;
+  check("questions: after midnight the rows are in the same order", names(askedPrayers(ask({ [dayKey(before)]: all, [dayKey(day)]: one }, day, later), [slotOf(day, "dhuhr")])) === "fajr,dhuhr,asr,maghrib");
+  const yesterday = askedPrayers([slotOf(day, "fajr")], [slotOf(before, "isha"), slotOf(before, "asr")]);
+  check("questions: yesterday stands above today", yesterday.map((slot) => slot.key).join() === [slotOf(before, "asr"), slotOf(before, "isha"), slotOf(day, "fajr")].map((slot) => slot.key).join());
+  check("questions: a prayer is never asked about twice", askedPrayers(open, open).length === 3);
+  check("questions: yesterday is one line from three on", FOLD_FROM === 3);
+
+  // When the answers fold.
+  check("answers stay while the page is open", keepsAnswers(null, Date.now()));
+  check("answers stay after a short look elsewhere", keepsAnswers(0, NEW_VISIT - 1));
+  check("answers fold for whoever comes back after ten minutes", !keepsAnswers(0, NEW_VISIT));
+
+  // What is saved is what 2.11.0 saved.
+  const mark = (record: Rec, how?: "ontime" | "late") => markPrayers(record, EMPTY_QADA, day, ["asr"], how).record;
+  const no = (record: Rec) => unmarkPrayers(record, ["asr"], true);
+  const saved = (record: Rec) => JSON.stringify([record.done, record.q, record.n]);
+  check("saved: on time", saved(mark(none, "ontime")) === '[["asr"],{},[]]', saved(mark(none, "ontime")));
+  check("saved: late", saved(mark(none, "late")) === '[["asr"],{"asr":"late"},[]]', saved(mark(none, "late")));
+  check("saved: not prayed", saved(no(none)) === '[[],{},["asr"]]', saved(no(none)));
+  check("saved: not prayed, then on time", saved(mark(no(none), "ontime")) === '[["asr"],{},[]]');
+  check("saved: late, then on time", saved(mark(mark(none, "late"), "ontime")) === '[["asr"],{},[]]');
+  check("saved: late, then not prayed", saved(no(mark(none, "late"))) === '[[],{},["asr"]]');
+  const owed = addMissedPrayers(EMPTY_QADA, [slotOf(day, "asr")]);
+  check("saved: added to qaḍāʾ", owed.owed.asr === 1 && owed.fromTracker.join() === slotOf(day, "asr").key);
+  check("saved: added, then it was prayed after all", markPrayers(no(none), owed, day, ["asr"], "ontime").qada.owed.asr === 0);
+
+  const source = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+  check("questions: no clock takes the answers away", !/setTimeout|setInterval/.test(source("components/orbit/CheckIn.tsx")));
+  check("every drag ends when the touch is taken away", ["Knowledge", "TodayView", "MonthView"].every((file) => {
+    const text = source(`components/orbit/${file}.tsx`);
+    return text.split("onTouchEnd=").length === text.split("onTouchCancel=").length && text.includes("onTouchCancel=");
+  }));
+  check("nothing of where the page stands is stored", !/Preferences|localStorage|orbit:/.test(source("lib/orbit/standStill.ts") + source("hooks/orbit/useSteady.ts")));
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exitCode = failures ? 1 : 0;
