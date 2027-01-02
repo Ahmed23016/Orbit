@@ -1,7 +1,9 @@
+import { useEffect, useRef } from "react";
+
 import { showToast } from "@/components/orbit/Toast";
 import { todayStamp, useStoredState, vibrate, worshipStamp } from "@/hooks/orbit/useStoredState";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
-import { countDhikr, countsOn, resetCounts, type AdhkarLog, type AdhkarStore } from "@/lib/orbit/adhkarCount";
+import { countDhikr, countsOn, resetCounts, undoReset, type AdhkarLog, type AdhkarStore } from "@/lib/orbit/adhkarCount";
 import { t } from "@/lib/i18n";
 import { cancelTodaysAdhkarAlert } from "@/services/prayerNotifications";
 
@@ -10,11 +12,17 @@ import { cancelTodaysAdhkarAlert } from "@/services/prayerNotifications";
  * a time. `day` is the day it counts for: whoever is still reading at Fajr finishes the evening they began.
  */
 export function useAdhkar(session: AdhkarSession, day = worshipStamp()) {
-  const [store, setStore, loaded] = useStoredState<AdhkarStore>("orbit:adhkar", { day: "", counts: {} });
-  const [log, setLog] = useStoredState<AdhkarLog>("orbit:adhkar-log", { morning: [], evening: [] });
+  const [store, setStore, loaded, changeStore] = useStoredState<AdhkarStore>("orbit:adhkar", { day: "", counts: {} });
+  const [log, setLog, , changeLog] = useStoredState<AdhkarLog>("orbit:adhkar-log", { morning: [], evening: [] });
   const items = adhkarFor(session);
   const counts = countsOn(store, day);
   const countOf = (id: string) => counts[`${session}:${id}`] ?? 0;
+
+  // Undo can come after more was counted, so it asks for what there is by then.
+  const latest = useRef({ store, log });
+  useEffect(() => {
+    latest.current = { store, log };
+  });
 
   const change = (id: string, by: number) => {
     const after = countDhikr(store, log, { session, items, day }, id, by);
@@ -51,7 +59,10 @@ export function useAdhkar(session: AdhkarSession, day = worshipStamp()) {
         text: t("Counting starts again"),
         actionLabel: t("Undo"),
         onAction: () => {
-          setStore(before);
+          const at = { session, items, day };
+          const after = undoReset(latest.current.store, latest.current.log, at, before);
+          changeStore((now) => undoReset(now, latest.current.log, at, before).store);
+          if (after.log !== latest.current.log) changeLog(() => after.log);
           onUndo?.();
         },
       });

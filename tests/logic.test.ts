@@ -2162,6 +2162,142 @@ for (const [name, lat, lng, bearing, km] of [
   check("reading: only the short one said a hundred times follows on at once", quick.join() === "subhan100", quick.join());
 }
 
+// ---------- Undo takes back only its own, and held taps stay with their step ----------
+{
+  const { openRun, runAt, heldHere, tapAfter, countHeldTaps, oneBack, undoBatch } = await import("../src/lib/orbit/afterTaps");
+  const { AFTER_TARGETS, AFTER_STEPS, freshTasbih, inMode, undoStartOver, withAfterPlace, tally, untally } = await import("../src/lib/orbit/tasbihSession");
+  type Run = ReturnType<typeof openRun>;
+  const day = "2027-1-2";
+  let clock = 0;
+  const tap = (run: Run, gap = 1400) => tapAfter(run, { at: (clock += gap), slow: AFTER_TARGETS[run.place.step] === 1 }).run;
+  const many = (run: Run, n: number, gap = 1400) => Array.from({ length: n }).reduce<Run>((now) => tap(now, gap), run);
+  const where = (run: Run) => `${run.place.step}:${run.place.count} held ${heldHere(run)}`;
+  const at = (step: number, count: number) => openRun(day, { step, count });
+  // The first 33 finished and three more: three are held for the next step.
+  const three = many(tap(at(2, 32)), 3, 100);
+  const counted = countHeldTaps(three, clock).run;
+  check("undo: three held taps are counted", where(three) === "3:0 held 3" && where(counted) === "3:3 held 0");
+  const straight = undoBatch(counted);
+  check("undo: and taken back", where(straight.run) === "3:0 held 3" && straight.by === -3);
+
+  const less = undoBatch(oneBack(counted).run);
+  check("undo: one taken back by hand, then Undo: the two that are left, never the finished 33", where(less.run) === "3:0 held 2" && less.by === -2);
+  const none = oneBack(oneBack(oneBack(counted).run).run).run;
+  check("undo: all three taken back by hand: nothing is offered any more", none.batch === null && where(none) === "3:0 held 0" && undoBatch(none).by === 0);
+  const later = many(counted, 2);
+  check("undo: what was counted afterwards stays", where(undoBatch(later).run) === "3:2 held 3" && undoBatch(later).by === -3);
+  const mixed = oneBack(oneBack(oneBack(later).run).run).run;
+  check("undo: back by hand takes the newest first", where(mixed) === "3:2 held 0" && where(undoBatch(mixed).run) === "3:0 held 2" && undoBatch(mixed).by === -2);
+
+  const over = many(tap(at(3, 32)), 35, 100);
+  const filled = countHeldTaps(over, clock).run;
+  check("undo: counting them can finish the step; the rest is held for the one after", where(filled) === "5:0 held 2" && filled.batch?.left === 33);
+  check("undo: that is taken back across the border", where(undoBatch(filled).run) === "4:0 held 35" && undoBatch(filled).by === -33);
+  check("undo: also after one back over the border", where(oneBack(filled).run) === "4:32 held 0" && where(undoBatch(oneBack(filled).run).run) === "4:0 held 34" && undoBatch(oneBack(filled).run).by === -32);
+  const onward = tap(filled);
+  check("undo: once the next step has a count of its own, it isn't offered", onward.batch === null && undoBatch(onward).by === 0 && onward.place.step === 6);
+  const byHand = many(counted, 30);
+  check("undo: finished by hand after it, those thirty stay", where(byHand) === "4:0 held 0" && where(undoBatch(byHand).run) === "3:30 held 3");
+
+  // Held taps belong to the step they ran on into.
+  const back = oneBack(three).run;
+  check("held: back over the border they aren't offered for the step before", where(back) === "2:32 held 0" && countHeldTaps(back, clock).by === 0);
+  const again = tap(back);
+  check("held: finished again, they are there again", where(again) === "3:0 held 3" && where(many(again, 1, 100)) === "3:0 held 4");
+  check("held: they stay on offer while the step goes on, and don't follow into the next", where(many(three, 32)) === "3:32 held 3" && where(many(three, 33)) === "4:0 held 0");
+  check("held: at the end nothing is held or counted", where(many(many(tap(at(6, 0)), 1, 50), 3)) === "7:0 held 0");
+  const moved = [runAt(counted, day, { step: 5, count: 0 }), runAt(counted, day, { step: 0, count: 0 }), runAt(three, day, { step: 4, count: 0 }), runAt(three, "2027-1-3", { step: 3, count: 0 }), runAt(null, day, { step: 3, count: 0 })];
+  check("held: another step, started over or a new day: nothing held and no Undo", moved.every((run) => run.batch === null && heldHere(run) === 0) && runAt(counted, day, { step: 3, count: 3 }) === counted);
+
+  // Any order of taps, back, counting held ones and Undo, next to a list of every single count.
+  let seed = 23;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const start = [0, 0, 0, 0, 0, 0, 0].map((_, step) => AFTER_TARGETS.slice(0, step).reduce((sum, n) => sum + n, 0));
+  const wrong: string[] = [];
+  let undone = 0;
+  for (let round = 0; round < 1000; round += 1) {
+    let run = at(0, 0);
+    let list: number[] = [];
+    let total = 0;
+    for (let move = 1; move <= 150; move += 1) {
+      const which = random();
+      const before = run;
+      if (which < 0.8) {
+        const after = tapAfter(run, { at: (clock += random() < 0.3 ? 2000 : 30 + random() * 400), slow: AFTER_TARGETS[run.place.step] === 1 });
+        ({ run } = after);
+        total += after.by;
+        if (after.by) list.push(0);
+      } else if (which < 0.88) {
+        const after = oneBack(run);
+        ({ run } = after);
+        total += after.by;
+        list.pop();
+      } else if (which < 0.95) {
+        const after = countHeldTaps(run, clock);
+        ({ run } = after);
+        total += after.by;
+        list.push(...Array.from({ length: after.by }, () => move));
+      } else if (run.batch) {
+        const last = Math.max(...list);
+        const after = undoBatch(run);
+        ({ run } = after);
+        total += after.by;
+        list = list.filter((tag) => tag !== last);
+        undone += 1;
+        if (heldHere(run) < -after.by) wrong.push(`${round}.${move} not held again`);
+      }
+      const place = (start[run.place.step] ?? 102 + 3) + run.place.count;
+      if (place !== list.length || total !== list.length) wrong.push(`${round}.${move} ${JSON.stringify(before.place)} ${place} ${total} ${list.length}`);
+      if (run.place.step >= AFTER_STEPS) break;
+    }
+  }
+  check("undo: 1,000 random orders, and it never takes one that isn't its own", wrong.length === 0 && undone > 500, `${undone} ${wrong.slice(0, 3).join(" | ")}`);
+
+  // The day's total.
+  const stats = { day, today: 54, total: 504 };
+  check("undo: the day's total follows", JSON.stringify(untally(stats, day, 2)) === `{"day":"${day}","today":52,"total":502}` && JSON.stringify(tally(stats, day, -1)) === `{"day":"${day}","today":53,"total":503}`);
+  const morning = tally(stats, "2027-1-3", 1);
+  check("undo: after Fajr it leaves the new day's count alone", JSON.stringify(untally(morning, day, 3)) === '{"day":"2027-1-3","today":1,"total":502}');
+
+  // Undo after starting over.
+  const base = { ...freshTasbih(day), step: 3, count: 20, other: { step: 0, count: 57 }, afterAt: 1000 };
+  const place = (session: typeof base | ReturnType<typeof inMode>, mode: "after" | "free") => (({ step, count }) => `${step}:${count}`)(inMode(session, mode));
+  const cleared = { ...base, step: 0, count: 2, afterAt: 2000 };
+  check("start over: Undo brings the place back, with the moment it was at", place(undoStartOver(base, cleared), "after") === "3:20" && undoStartOver(base, cleared).afterAt === 1000);
+  check("start over: the same step counted on since is added", place(undoStartOver({ ...base, step: 0, count: 1 }, { ...cleared, count: 1 }), "after") === "0:2");
+  const ownOpen = { ...inMode(cleared, "free"), count: 60 };
+  const restored = undoStartOver(base, ownOpen);
+  check("start over: Undo while the other count is open leaves that one open and as it is", restored.mode === "free" && place(restored, "free") === "0:60" && place(restored, "after") === "3:20");
+  const free = { ...inMode(base, "free"), freePhrase: "tahlil" };
+  check("start over: a count of your own gets back what it was, and what came since", place(undoStartOver(free, { ...free, count: 4 }), "free") === "0:61");
+  const other = undoStartOver(free, { ...free, count: 4, freePhrase: "hamd" });
+  check("start over: another dhikr's count isn't added to it", place(other, "free") === "0:57" && other.freePhrase === "tahlil");
+  const next = { ...freshTasbih("2027-1-3"), count: 2 };
+  check("start over: an Undo of yesterday doesn't touch the new day", undoStartOver(base, next) === next);
+  check("undo: from another page it changes only the steps after the prayer", (() => { const now = withAfterPlace(ownOpen, { step: 3, count: 0 }); return now.mode === "free" && place(now, "free") === "0:60" && place(now, "after") === "3:0"; })());
+
+  // Reading the adhkār one at a time.
+  const { backFrom } = await import("../src/lib/orbit/adhkarTrail");
+  const trail = [{ id: "a", index: 0, n: 1, held: false }, { id: "b", index: 1, n: 3, held: true }];
+  const whole = backFrom(trail, null)!;
+  check("reading: Undo takes back what was counted in one go, and holds it again", whole.id === "b" && whole.n === 3 && whole.hold === 3 && whole.trail.length === 1);
+  const single = backFrom(trail, null, true)!;
+  check("reading: volume down takes back one of them, and Undo then the two that are left", single.n === 1 && single.hold === 0 && backFrom(single.trail, null)!.n === 2 && backFrom(single.trail, null)!.hold === 2);
+  check("reading: nothing counted here: one of what stands there, or nothing", backFrom([], { id: "c", index: 2, n: 1, held: false })?.id === "c" && backFrom([], null) === null);
+
+  const { undoReset, resetCounts, countDhikr } = await import("../src/lib/orbit/adhkarCount");
+  const set = { session: "morning" as const, items: [{ id: "a", repeat: 1 }, { id: "b", repeat: 3 }], day };
+  const said = { day, counts: { "morning:a": 1, "morning:b": 1, "evening:a": 1 } };
+  const log = { morning: [] as string[], evening: [] as string[] };
+  const fresh = resetCounts(said, set);
+  const since = { day, counts: { ...fresh.counts, "morning:b": 1, "evening:b": 2 } };
+  const merged = undoReset(since, log, set, said);
+  check("adhkār: Undo after starting again adds what was counted since and leaves the evening alone", JSON.stringify(Object.entries(merged.store.counts).sort()) === '[["evening:a",1],["evening:b",2],["morning:a",1],["morning:b",2]]' && merged.log === log);
+  check("adhkār: when the two together finish it, that day is logged", undoReset({ day, counts: { "morning:b": 2 } }, log, set, said).log.morning.join() === day);
+  const tomorrow = countDhikr(fresh, log, { ...set, day: "2027-1-3" }, "b", 1).store;
+  check("adhkār: an Undo of yesterday doesn't touch the new day", undoReset(tomorrow, log, set, said).store === tomorrow);
+}
+
 // ---------- Adhkār one at a time: where someone is ----------
 {
   const { saidOf, leftOf, placeToOpen, placeAfter, isNewVisit, NEW_VISIT, arabicSize, ARABIC_SIZES } = await import("../src/lib/orbit/adhkarPlace");

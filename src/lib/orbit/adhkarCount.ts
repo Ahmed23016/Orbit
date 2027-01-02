@@ -40,6 +40,20 @@ export function resetCounts(store: AdhkarStore, { session, day }: Pick<Session, 
 }
 
 /**
+ * Undo of starting again: `before` is the store at that moment. What was counted since is added to it, and
+ * the other session and a new day stay as they are.
+ */
+export function undoReset(store: AdhkarStore, log: AdhkarLog, at: Session, before: AdhkarStore): { store: AdhkarStore; log: AdhkarLog } {
+  if (store.day !== at.day) return { store, log };
+  const own = (counts: Record<string, number>, mine: boolean) => Object.fromEntries(Object.entries(counts).filter(([key]) => key.startsWith(`${at.session}:`) === mine));
+  const restored = { store: { day: at.day, counts: { ...own(store.counts, false), ...own(countsOn(before, at.day), true) } }, log };
+  return at.items.reduce((now, { id }) => {
+    const since = store.counts[`${at.session}:${id}`] ?? 0;
+    return since > 0 ? countDhikr(now.store, now.log, at, id, since) : now;
+  }, restored);
+}
+
+/**
  * The sessions whose alert isn't needed on `day`. Starting a finished one again leaves it finished for that
  * day, as on Today. Takes what is stored as it is, so a damaged record only means the alert comes.
  */

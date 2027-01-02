@@ -94,7 +94,9 @@ For anything visible also check: a small phone (335 px) and a computer, light an
   prayers is not optional while the tracker is on. Both editors share `LookEditor.tsx`; Undo counts each of the `todayCards` by itself.
 - The adhkār are read one at a time (`AdhkarReader.tsx`). The place isn't stored: it follows from what was counted
   (`src/lib/orbit/adhkarPlace.ts`, pure, tested). Taps just after the last count don't count for the next one, here and after the prayer: they are
-  held and shown (`src/lib/orbit/stepGuard.ts`, pure, tested), never dropped without a word. Whether a session is finished is decided in
+  held and shown (`src/lib/orbit/stepGuard.ts`, pure, tested), never dropped without a word. They belong to one step, and Undo of counting them takes back only
+  what is left of them (`afterTaps.ts`, `adhkarTrail.ts`, pure, tested). An Undo changes what is there by then, never puts an old copy back;
+  the fourth value of `useStoredState` also works after the screen is gone. Whether a session is finished is decided in
   `adhkarCount.ts` for every screen and the alert. Orbit says "marked", not "said": a count doesn't prove a recitation. The time of
   day changes morning to evening only on a new visit, never under someone who is reading.
 - What Worship shows first is decided in `src/lib/orbit/worshipNow.ts` (pure, tested), with the times of Today. What was missed isn't

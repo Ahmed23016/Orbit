@@ -218,19 +218,25 @@ export async function syncCountdown(next: { title: string; body: string; at: Dat
 }
 
 /**
- * Android: let the volume keys count tasbīḥ (up) and undo (down) while `onKey` is set. Returns a
+ * Android: let the volume keys count (up) and take one back (down) while `onKey` is set. Returns a
  * cleanup that hands the keys back to the volume.
  */
 export function countWithVolumeKeys(onKey: (direction: "up" | "down") => void) {
   if (Capacitor.getPlatform() !== "android") return () => {};
   let handle: PluginListenerHandle | null = null;
+  let stopped = false;
   void OrbitNative.setVolumeKeys({ enabled: true }).catch(() => {});
-  void OrbitNative.addListener("volumeKey", (data) => onKey(data.direction))
+  void OrbitNative.addListener("volumeKey", (data) => {
+    if (!stopped) onKey(data.direction);
+  })
     .then((h) => {
+      // Closed before it was there: left behind, it would count every press twice.
+      if (stopped) return void h.remove();
       handle = h;
     })
     .catch(() => {});
   return () => {
+    stopped = true;
     void OrbitNative.setVolumeKeys({ enabled: false }).catch(() => {});
     void handle?.remove();
   };

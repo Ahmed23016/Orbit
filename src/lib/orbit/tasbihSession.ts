@@ -21,7 +21,7 @@ export type TasbihSession = {
 export const AFTER_TARGETS = [3, 1, 33, 33, 33, 1, 1];
 export const AFTER_STEPS = AFTER_TARGETS.length;
 
-type Place = { step: number; count: number };
+export type Place = { step: number; count: number };
 
 /** `n` more at this step; the last one goes on to the next step. */
 export function countOn({ step, count }: Place, n = 1): Place {
@@ -48,6 +48,39 @@ export function inMode(session: TasbihSession, mode: TasbihMode): TasbihSession 
   const { step, count } = session.other ?? { step: 0, count: 0 };
   return { ...session, mode, step: mode === "after" ? step : 0, count, other: { step: session.step, count: session.count } };
 }
+
+/** The steps after the prayer at another place. Whichever of the two is open stays open. */
+export const withAfterPlace = (session: TasbihSession, { step, count }: Place): TasbihSession => inMode({ ...inMode(session, "after"), step, count }, session.mode);
+
+/**
+ * Undo after starting over or choosing another dhikr. It brings back what that took away and keeps what came
+ * since: more of the same dhikr is added, the other count stays as it is, and a new day isn't touched.
+ */
+export function undoStartOver(before: TasbihSession, now: TasbihSession): TasbihSession {
+  if (now.day !== before.day) return now;
+  const open = inMode(now, before.mode);
+  const back =
+    before.mode === "after"
+      ? { ...(open.step === before.step ? countOn(before, open.count) : { step: before.step, count: before.count }), afterAt: before.afterAt }
+      : { step: 0, count: before.count + (open.freePhrase === before.freePhrase ? open.count : 0), freePhrase: before.freePhrase, freeTarget: before.freeTarget };
+  return inMode({ ...open, ...back }, now.mode);
+}
+
+export type TasbihStore = { day: string; today: number; total: number };
+
+/** More or less counted `today`, in the day's total and in all. */
+export const tally = (store: TasbihStore, today: string, by: number): TasbihStore => ({
+  day: today,
+  today: Math.max(0, (store.day === today ? store.today : 0) + by),
+  total: Math.max(0, store.total + by),
+});
+
+/** Takes back `n` that were counted on `day`. Another day's count isn't touched. */
+export const untally = (store: TasbihStore, day: string, n: number): TasbihStore => ({
+  ...store,
+  today: store.day === day ? Math.max(0, store.today - n) : store.today,
+  total: Math.max(0, store.total - n),
+});
 
 export type AfterState = { step: number; begun: boolean; done: boolean; at: number };
 

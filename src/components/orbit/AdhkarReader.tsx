@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Check, ChevronDown, ChevronLeft, Minus, Plus, X } from "lucide-react";
 
 import { CountHeld, HeldTapsSpoken, HeldTapsText } from "@/components/orbit/HeldTaps";
 import { Segmented, SourceLine, Switch } from "@/components/orbit/primitives";
 import { useAdhkar } from "@/hooks/orbit/useAdhkar";
-import { worshipStamp } from "@/hooks/orbit/useStoredState";
+import { useStoredState, worshipStamp } from "@/hooks/orbit/useStoredState";
 import type { AdhkarSession } from "@/lib/orbit/adhkar";
 import { ARABIC_SIZES, arabicSize, isNewVisit, leftOf, placeAfter, placeToOpen, saidOf, type Reading } from "@/lib/orbit/adhkarPlace";
+import { backFrom, type Said } from "@/lib/orbit/adhkarTrail";
 import { adhkarLatin } from "@/lib/orbit/pronunciation";
 import { finishedAt, OPEN_GUARD, press, readsSlowly, takeHeld } from "@/lib/orbit/stepGuard";
 import { isRtl, pronunciationShown, showEnglishMeanings, t, tn } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useBackHandler } from "@/services/native";
+import { countWithVolumeKeys } from "@/services/nativeBridge";
 
 /** How long "Marked" shows before the next one comes. */
 const PAUSE = 650;
@@ -93,13 +96,15 @@ export function AdhkarReader({
   const [place, setPlace] = useState<number | null>(initialPlace);
   const at = place ?? placeToOpen(items, said);
   /** What was counted here, for Undo: also over the border between two. */
-  const [trail, setTrail] = useState<Array<{ id: string; index: number; n: number; held: boolean }>>([]);
+  const [trail, setTrail] = useState<Said[]>([]);
   const [sheet, setSheet] = useState<"list" | "text" | null>(null);
   useBackHandler(sheet ? () => setSheet(null) : null);
 
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Whoever is counting fast taps once or twice too often: that isn't the next dhikr. */
   const [guard, setGuard] = useState(OPEN_GUARD);
+  /** The one the held taps ran on into. They are shown and offered only there. */
+  const [heldFor, setHeldFor] = useState(0);
   const lastTouch = useRef(0);
   useEffect(() => {
     lastTouch.current = clock();
@@ -132,21 +137,25 @@ export function AdhkarReader({
   const item = items[at];
   const count = item ? countOf(item.id) : 0;
   const done = item ? count >= item.repeat : false;
+  const held = heldFor === at && !done ? guard.held : 0;
   const go = (to: number) => {
     clearTimeout(timer.current);
-    setGuard(OPEN_GUARD);
+    // What is held stays with the one it ran on into.
+    setGuard({ ...OPEN_GUARD, held: guard.held });
     lastTouch.current = clock();
     setPlace(Math.min(items.length, Math.max(0, to)));
   };
   /** `n` more of this one. `left` is what stays held when they finish it. */
-  const advance = (n: number, held: boolean, left = 0) => {
+  const advance = (n: number, wasHeld: boolean, left = 0) => {
     lastTouch.current = clock();
     setPlace(at);
     say(item.id, n);
-    setTrail([...trail.slice(-200), { id: item.id, index: at, n, held }]);
+    setTrail([...trail.slice(-200), { id: item.id, index: at, n, held: wasHeld }]);
     if (count + n < item.repeat) return;
     const next = placeAfter(items, said, at);
-    setGuard(finishedAt(tick(), tick() + PAUSE, left));
+    // Gone back and finished again: what was held for the next one is still there.
+    setGuard(finishedAt(tick(), tick() + PAUSE, left + (heldFor === next ? guard.held : 0)));
+    setHeldFor(next);
     timer.current = setTimeout(() => {
       setPlace(next);
       if (next >= items.length) setGuard(OPEN_GUARD);
@@ -162,20 +171,21 @@ export function AdhkarReader({
     advance(1, false);
   };
   const countHeld = () => {
-    const { taken, guard: rest } = takeHeld(guard, item.repeat - count);
+    const { taken, guard: rest } = takeHeld({ ...guard, held }, item.repeat - count);
     if (taken === 0) return;
     setGuard(rest);
     advance(taken, true, rest.held);
   };
-  const undo = () => {
-    const last = trail.at(-1) ?? (item && count > 0 ? { id: item.id, index: at, n: 1, held: false } : null);
-    if (!last) return;
-    const stays = last.index === at && !done ? guard.held : 0;
-    go(last.index);
-    takeBack(last.id, last.n);
-    setTrail(trail.slice(0, -1));
-    // Held taps that were counted are held again.
-    setGuard({ ...OPEN_GUARD, held: stays + (last.held ? last.n : 0) });
+  /** The last thing counted, or only `one` of it. Held taps that were counted are held again. */
+  const undo = (one = false) => {
+    const back = backFrom(trail, item && count > 0 ? { id: item.id, index: at, n: 1, held: false } : null, one);
+    if (!back) return;
+    go(back.index);
+    takeBack(back.id, back.n);
+    setTrail(back.trail);
+    if (back.hold === 0) return;
+    setGuard({ ...OPEN_GUARD, held: guard.held + back.hold });
+    setHeldFor(back.index);
   };
   // A press that began on the finished one isn't for the next one.
   const down = useRef<number | undefined>(undefined);
@@ -186,9 +196,26 @@ export function AdhkarReader({
 
   // The space bar counts, unless a button has the focus and uses it itself.
   const tapRef = useRef(tap);
+  const undoRef = useRef(undo);
+  const openNow = useRef({ session, trail });
   useEffect(() => {
     tapRef.current = tap;
+    undoRef.current = undo;
+    openNow.current = { session, trail };
   });
+  // Android: the volume keys count here as in the counter (up counts, down takes one back), unless a sheet is open.
+  const [volumeCount] = useStoredState<boolean>("orbit:tasbih-volume", true);
+  const counting = volumeCount && loaded && ready && !sheet;
+  useEffect(() => {
+    if (!counting) return;
+    return countWithVolumeKeys((direction) => {
+      // At once: of several quick presses each has to see the count of the one before.
+      flushSync(() => {
+        if (direction === "up") tapRef.current();
+        else undoRef.current(true);
+      });
+    });
+  }, [counting]);
   useEffect(() => {
     if (sheet) return;
     const onKey = (event: KeyboardEvent) => {
@@ -265,11 +292,14 @@ export function AdhkarReader({
             onClick={() => {
               const back = { place: at, trail };
               restart(() => {
+                // The other session was opened since: its place has nothing to do with this.
+                if (openNow.current.session !== session) return;
                 setPlace(back.place);
-                setTrail(back.trail);
+                setTrail([...back.trail, ...openNow.current.trail]);
               });
               setTrail([]);
               go(0);
+              setGuard(OPEN_GUARD);
               setSheet(null);
             }}
             className={cn(WORD, "px-0 text-o-muted")}
@@ -376,9 +406,9 @@ export function AdhkarReader({
             key={`${session}:${item.id}`}
             label={t(item.title)}
             note={
-              guard.held > 0 && !done ? (
+              held > 0 ? (
                 <div className="flex min-h-11 items-center gap-x-4 rounded-2xl bg-o-surface-2 px-4 text-[0.9375rem] text-o-muted">
-                  <HeldTapsText held={guard.held} />
+                  <HeldTapsText held={held} />
                   {item.repeat > 1 ? <CountHeld onCount={countHeld} /> : null}
                 </div>
               ) : null
@@ -408,7 +438,7 @@ export function AdhkarReader({
           <p className="sr-only" aria-live="polite">
             {t("{n} of {total}", { n: at + 1, total: items.length })}: {t(item.title)}
           </p>
-          <HeldTapsSpoken held={done ? 0 : guard.held} />
+          <HeldTapsSpoken held={held} />
           <footer className="mx-auto w-full max-w-[42rem] px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
@@ -443,7 +473,7 @@ export function AdhkarReader({
               <button type="button" onClick={() => go(at - 1)} disabled={at === 0} className={cn(WORD, "justify-self-start")}>
                 {t("Previous")}
               </button>
-              <button type="button" onClick={undo} disabled={trail.length === 0 && count === 0} className={WORD}>
+              <button type="button" onClick={() => undo()} disabled={trail.length === 0 && count === 0} className={WORD}>
                 {t("Undo")}
               </button>
               <button type="button" onClick={() => go(at + 1)} className={cn(WORD, "justify-self-end")}>
@@ -489,7 +519,7 @@ export function AdhkarReader({
               {t("Previous")}
             </button>
             {trail.length ? (
-              <button type="button" onClick={undo} className={WORD}>
+              <button type="button" onClick={() => undo()} className={WORD}>
                 {t("Undo")}
               </button>
             ) : null}
