@@ -246,7 +246,8 @@ export function TasbihCounter({
     update({ count: 0, ...patch });
     setRun(null);
     const inSequence = before.mode === "after" && before.step > 0;
-    if (before.count === 0 && !(inSequence && patch.step === 0)) return;
+    // Held taps are lost with it as well, also when nothing was counted yet.
+    if (before.count === 0 && held === 0 && !(inSequence && patch.step === 0)) return;
     showToast({
       text: t("Counter started over"),
       actionLabel: t("Undo"),
