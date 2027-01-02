@@ -24,7 +24,7 @@ export function placeToOpen(items: Item[], said: Said) {
 /** After finishing one: the next that isn't finished, passing over what was said already. */
 export const placeAfter = (items: Item[], said: Said, at: number) => leftOf(items, said).find((index) => index > at) ?? items.length;
 
-/** So long after the last tap it is a new visit: then the time of day decides between morning and evening. */
+/** So long after the last tap it is a new visit: on a new prayer day the adhkār then begin anew. */
 export const NEW_VISIT = 10 * 60000;
 export const isNewVisit = (lastTouch: number, now: number) => now - lastTouch >= NEW_VISIT;
 

@@ -7,6 +7,7 @@ import { LayoutPicker } from "@/components/orbit/LayoutPicker";
 import { changeLook } from "@/components/orbit/changeLook";
 import { QuietHero } from "@/components/orbit/QuietHero";
 import { useWide } from "@/hooks/orbit/useScene";
+import { useKept, useScreen } from "@/hooks/orbit/useScreen";
 import { appearanceNames, appearanceOf } from "@/lib/orbit/appearance";
 import type { SaveConfirmed } from "@/lib/orbit/confirmedSave";
 import { LocationSettings } from "@/components/orbit/LocationSettings";
@@ -52,8 +53,14 @@ type SettingsViewProps = {
   /** For what is only changed once it is written. */
   onSave: SaveConfirmed;
   onReset: () => void;
-  /** Opens on this page (the place name on Today leads to Location). */
+  /** The page that is open, with the row or the editor that was looked for; without one the list. */
   initialPage?: SettingsPage | null;
+  fold?: AlertFold | null;
+  edit?: SettingsEditor | null;
+  onOpenPage?: (page: SettingsPage, fold?: AlertFold | null, edit?: SettingsEditor | null) => void;
+  /** To what opened this page, and what that is called. */
+  onBack?: () => void;
+  backLabel?: string;
   /** Goes to the mosque search. */
   onFindMosque?: () => void;
   /** Goes to a screen outside Settings that was found with the search. */
@@ -146,7 +153,9 @@ function SettingsNav({
   settings: AppSettings;
   location: LocationPreset;
 }) {
-  const [query, setQuery] = useState("");
+  const wide = useWide();
+  const [query, setQuery] = useKept("query", "", true);
+  useBackHandler(query ? () => setQuery("") : null);
   const q = query.trim();
   const matches = searchSettings(q, t, supportsNativeExtras());
   const alertsOn = settings.notifications.enabled;
@@ -175,7 +184,8 @@ function SettingsNav({
                 <button
                   type="button"
                   onClick={() => {
-                    setQuery("");
+                    // On a phone the results are a page to come back to; on a wide screen the list is needed again.
+                    if (wide) setQuery("");
                     if (found !== "pause" && found !== "prayers" && found !== "qada") onOpen(found, entry.fold, entry.edit);
                     // Without the tracker there is nothing to see there, but it can be switched on.
                     else if (found !== "qada" && !settings.showTracker) onOpen("appearance");
@@ -230,7 +240,12 @@ export function SettingsView({
   isLocating,
   locationStatusMessage,
   locationErrorMessage,
-  initialPage = null,
+  initialPage: picked = null,
+  fold: alertFold = null,
+  edit = null,
+  onOpenPage,
+  onBack,
+  backLabel,
   onFindMosque,
   onLeaveFor,
   onAlertsAllowed,
@@ -239,26 +254,20 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const wide = useWide();
-  const [picked, setPageState] = useState<SettingsPage | null>(initialPage);
   // A wide screen always shows a page beside the list; a phone starts with the list.
   const page = picked ?? (wide ? "location" : null);
-  /** The row on the alerts page that was looked for. */
-  const [alertFold, setAlertFold] = useState<AlertFold | null>(null);
-  /** An editor lies over the page. */
-  const [editing, setEditing] = useState<SettingsEditor | null>(null);
-  const setPage = (next: SettingsPage | null, fold: AlertFold | null = null, edit: SettingsEditor | null = null) => {
-    setAlertFold(fold);
-    setEditing(edit);
-    setPageState(next);
-    window.scrollTo({ top: 0 });
-  };
+  const visit = useScreen()?.id;
+  /** An editor lies over the page it was opened on. Until it is closed, the search can have opened it. */
+  const [edited, setEdited] = useState<{ visit?: number; editor: SettingsEditor | null } | null>(null);
+  const editing = edited && edited.visit === visit ? edited.editor : edit;
+  const setEditing = (editor: SettingsEditor | null) => setEdited({ visit, editor });
   const closeEditor = () => {
     const row = `edit-${editing}`;
     setEditing(null);
     // Also when the search opened it, whose result is gone by now.
     window.setTimeout(() => document.getElementById(row)?.focus());
   };
-  useBackHandler(editing ? closeEditor : picked && !wide ? () => setPage(null) : null);
+  useBackHandler(editing ? closeEditor : null);
   const layout = layoutFor(settings.todayLayout);
   const changeLayout = (todayLayout: TodayLayout) =>
     void changeLook(onSave, { todayLayout }, settings.simpleMode ? t("Saved for when Simple mode is off") : t("Today layout changed"));
@@ -300,14 +309,14 @@ export function SettingsView({
           hijriAdjustment: settings.hijriAdjustment,
         }}
         title={page ? t(SETTINGS_GROUPS.find((group) => group.key === page)!.title) : t("Settings")}
-        back={page ? { label: t("Settings"), onClick: () => setPage(null) } : undefined}
+        back={page && onBack ? { label: backLabel ?? t("Settings"), onClick: onBack } : undefined}
       />
       <div className="orbit-page grid grid-cols-1 items-start gap-8 pt-2 lg:grid-cols-[20rem_minmax(0,48rem)] lg:gap-24 lg:pt-4">
         {page === null || wide ? (
-          <SettingsNav page={page} onOpen={setPage} onLeaveFor={onLeaveFor} settings={settings} location={location} />
+          <SettingsNav page={page} onOpen={(next, fold, edit) => onOpenPage?.(next, fold, edit)} onLeaveFor={onLeaveFor} settings={settings} location={location} />
         ) : null}
         {page ? (
-          <div className="orbit-flat grid grid-cols-1 gap-9">
+          <div key={visit} className="orbit-flat grid grid-cols-1 gap-9">
             {page === "location" ? (
               <>
                 {locationNotice}
@@ -402,6 +411,7 @@ export function SettingsView({
                     </Row>
 
                     <Disclosure
+                      keep="minutes"
                       title={
                         <span className="flex items-center gap-2">
                           {t("Fine-tune minutes")}
@@ -480,7 +490,7 @@ export function SettingsView({
                       )}
                     </Disclosure>
 
-                    <Disclosure title={t("Custom angles")}>
+                    <Disclosure title={t("Custom angles")} keep="angles">
                       <div className="grid gap-3">
                         <div className="flex items-center justify-between gap-4">
                           <span className="text-[0.9375rem] text-o-muted">{t("Override the method's angles")}</span>
@@ -622,7 +632,7 @@ export function SettingsView({
 
                 <JumuahSettingsPanel settings={settings} onUpdate={onUpdate} />
 
-                <LinkRow title={t("Suhoor, iftar, al-Kahf and fasting reminders")} onClick={() => setPage("alerts", "other")} />
+                <LinkRow title={t("Suhoor, iftar, al-Kahf and fasting reminders")} onClick={() => onOpenPage?.("alerts", "other")} />
               </>
             ) : null}
 

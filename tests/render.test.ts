@@ -312,6 +312,13 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ["Today, timetable without tracker", h(TodayView, { ...todayProps(), layout: "timetable" as const, tracker: { ...tracker, enabled: false } }), /^(?!.*Mark prayed)/s],
   ["Today, timetable and paused", h(TodayView, { ...todayProps(), layout: "timetable" as const, tracker: { ...tracker, getPaused: () => ["fajr", "dhuhr", "asr", "maghrib", "isha"] as FardKey[] } })],
   ["Settings", h(SettingsView, settingsProps()), /Search settings/],
+  // The arrow names what Back leads to, also when that is another part of the app.
+  ["Back from the 99 Names, opened from Today", h(PracticeView, { ...worshipProps("names"), onBack: noop, backLabel: "Today" }), /lucide-chevron-left[^>]*>(?:(?!<\/button>)[\s\S])*Today<\/button>/],
+  ["Back from the 99 Names, opened from Worship", h(PracticeView, { ...worshipProps("names"), onBack: noop }), /lucide-chevron-left[^>]*>(?:(?!<\/button>)[\s\S])*Worship<\/button>/],
+  ["Back from the adhkār, opened from Today", h(PracticeView, { ...worshipProps("adhkar"), onBack: noop, backLabel: "Today" }), /aria-label="Today"/],
+  ["Back from the steps after the prayer, opened from Today", h(PracticeView, { ...worshipProps("after"), onBack: noop, backLabel: "Today" }), /aria-label="Today"/],
+  ["Back from a page of Settings, opened from Today", h(SettingsView, { ...settingsProps(), initialPage: "location" as const, onBack: noop, backLabel: "Today" }), /lucide-chevron-left[^>]*>(?:(?!<\/button>)[\s\S])*Today<\/button>/],
+  ["Back from Your prayers, opened from Settings", h(PrayersView, { ...prayersProps(), backLabel: "Settings" }), /lucide-chevron-left[^>]*>(?:(?!<\/button>)[\s\S])*Settings<\/button>/],
   ["Layout choice", h(LayoutPicker, { value: "timetable" as const, look: look("clear"), onChange: noop }), /^(?=(?:.*aria-checked="false"){1}).*aria-checked="true"/s],
   ...editors(),
   ...information(),

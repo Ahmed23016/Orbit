@@ -14,6 +14,7 @@ import { useDeviceHeading } from "@/hooks/orbit/useDeviceHeading";
 import { useNow } from "@/hooks/orbit/useNow";
 import type { PrayedPlace } from "@/hooks/orbit/usePrayedPlaces";
 import { useSize, useSkyAtTop } from "@/hooks/orbit/useScene";
+import { useKept } from "@/hooks/orbit/useScreen";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { t, tn } from "@/lib/i18n";
 import {
@@ -142,7 +143,7 @@ export function QiblaView({
   const needsPermission = isSupported && permissionState === "idle" && (handheld || !wide);
   const noCompass = !isSupported || permissionState === "unsupported";
 
-  const [open, setOpen] = useState<Section[]>([]);
+  const [open, setOpen] = useKept<Section[]>("open", []);
   const fold = (key: Section) => ({
     id: `qibla-${key}`,
     open: open.includes(key),

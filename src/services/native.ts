@@ -46,19 +46,20 @@ export function closeTopOverlay() {
 
 /**
  * Wires the hardware back button: close an overlay, else run `fallback` (e.g. go back to Today),
- * else send the app to the background like other Android apps do.
+ * else send the app to the background like other Android apps do. On the web Escape does the same, but it
+ * never leaves a first page: `fallback` is told which of the two it is.
  */
-export function installBackButton(fallback: () => boolean) {
+export function installBackButton(fallback: (escape: boolean) => boolean) {
   if (!isNative()) {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && closeTopOverlay()) event.preventDefault();
+      if (event.key === "Escape" && !event.defaultPrevented && (closeTopOverlay() || fallback(true))) event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }
 
   const handle = App.addListener("backButton", () => {
-    if (closeTopOverlay() || fallback()) return;
+    if (closeTopOverlay() || fallback(false)) return;
     void App.minimizeApp().catch(() => App.exitApp());
   });
   return () => {

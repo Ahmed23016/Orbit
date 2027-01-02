@@ -3,6 +3,7 @@ import { Check, ChevronRight } from "lucide-react";
 
 import type { TrackerActions } from "@/components/orbit/PrayersView";
 import { showToast } from "@/components/orbit/Toast";
+import { useKept } from "@/hooks/orbit/useScreen";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { t, tn } from "@/lib/i18n";
 import { addMissedPrayers, EMPTY_QADA, openPrayers, type MissedSlot, type QadaStore } from "@/lib/orbit/qada";
@@ -44,7 +45,7 @@ export function CheckIn({
 }) {
   const [qada, setQada, loaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const [answered, setAnswered] = useState<MissedSlot[]>([]);
-  const [unfolded, setUnfolded] = useState(false);
+  const [unfolded, setUnfolded] = useKept("checkin", false);
 
   const open = openPrayers(tracker, prayerDay, now, calc, qada);
   const keys = new Set(answered.map((slot) => slot.key));

@@ -98,10 +98,13 @@ For anything visible also check: a small phone (335 px) and a computer, light an
   what is left of them (`afterTaps.ts`, `adhkarTrail.ts`, pure, tested). An Undo changes what is there by then, never puts an old copy back;
   the fourth value of `useStoredState` also works after the screen is gone. Whether a session is finished is decided in
   `adhkarCount.ts` for every screen and the alert. Orbit says "marked", not "said": a count doesn't prove a recitation. The time of
-  day changes morning to evening only on a new visit, never under someone who is reading.
+  day changes morning to evening only when they are opened again, never under someone who is reading or comes back to them on the same prayer day.
 - What Worship shows first is decided in `src/lib/orbit/worshipNow.ts` (pure, tested), with the times of Today. What was missed isn't
   mentioned. The steps after the prayer and a count of your own keep their own place (`tasbihSession.ts`), and steps from an
   earlier prayer don't count for this one.
+- Every page is part of one trail (`places.ts`, pure, tested; `usePlaces`): Back goes to what opened a page, the menu to where that part was
+  left. Only a tap on the part that is open, a new prayer day (Today and the Calendar, when opened), a restore or a reset starts anew. Something
+  that scrolls to a place by itself when a page opens skips that when `useScreen()?.returning`. What lies over a page closes first (`useBackHandler`).
 - Notices on Today use `Notice` in `TodayNotices.tsx`; only the first one shows.
 - Every change someone can make by accident gets Undo.
 - A button lower than 44 px gets the class `orbit-touch` (same look, larger area to hit); a field gets

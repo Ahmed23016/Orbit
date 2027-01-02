@@ -10,6 +10,7 @@ import { PlaceAndDate } from "@/components/orbit/QuietHero";
 import { YEAR_NIGHT, YearBand } from "@/components/orbit/YearBand";
 import { useSize, useSkyAtTop } from "@/hooks/orbit/useScene";
 import { useNow } from "@/hooks/orbit/useNow";
+import { useKept, useScreen } from "@/hooks/orbit/useScreen";
 import { formatDaysAway, getIslamicEvents, getUpcomingEvents, isRamadan, isWhiteDay } from "@/lib/orbit/events";
 import {
   PRAYER_KEYS,
@@ -305,9 +306,11 @@ export function MonthView({
   };
   const now = useNow(60000);
   const today = getDateInTimeZone(now, timeZone);
-  const [monthStart, setMonthStart] = useState(() => monthStartOf(today));
-  const [selected, setSelected] = useState(today);
-  const [mode, setMode] = useState<Mode>("calendar");
+  const [monthStart, setMonthStart] = useKept("month", () => monthStartOf(today));
+  const [selected, setSelected] = useKept("day", today);
+  const [mode, setMode] = useKept<Mode>("view", "calendar");
+  // Whoever comes back to the timetable is where they were in it, not at today.
+  const returned = useRef(useScreen()?.returning === true);
   const touchStartX = useRef<number | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -328,6 +331,10 @@ export function MonthView({
   }, [chosen]);
 
   useEffect(() => {
+    if (returned.current) {
+      returned.current = false;
+      return;
+    }
     if (mode === "list") {
       tableRef.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "center" });
     }

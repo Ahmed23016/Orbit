@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { AdhkarList } from "@/components/orbit/AdhkarList";
 import { AdhkarReader, TEXT_LINK } from "@/components/orbit/AdhkarReader";
@@ -6,10 +6,11 @@ import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { QadaCounter } from "@/components/orbit/QadaCounter";
 import { QuietHero, type Setting } from "@/components/orbit/QuietHero";
 import { TasbihCounter } from "@/components/orbit/TasbihCounter";
-import type { ToolKey, ToolsContext } from "@/components/orbit/Tools";
+import type { ToolsContext } from "@/components/orbit/Tools";
 import { NowCard, PartList, QuietLine, WorshipHome, type PartRow } from "@/components/orbit/WorshipHome";
 import { useNow } from "@/hooks/orbit/useNow";
 import { useWide } from "@/hooks/orbit/useScene";
+import { useKept, useScreen } from "@/hooks/orbit/useScreen";
 import { useStoredState, worshipStamp } from "@/hooks/orbit/useStoredState";
 import { t } from "@/lib/i18n";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
@@ -17,6 +18,7 @@ import { countsOn, type AdhkarStore } from "@/lib/orbit/adhkarCount";
 import { DEFAULT_READING, leftOf, saidOf, type Reading } from "@/lib/orbit/adhkarPlace";
 import { EMPTY_QADA, type QadaStore } from "@/lib/orbit/qada";
 import { FARD_KEYS, getPrayerTimeline, prayerLabel, type FardKey } from "@/lib/orbit/schedule";
+import type { AdhkarAsked, ToolKey } from "@/lib/orbit/places";
 import type { SettingsPatch } from "@/lib/orbit/settings";
 import { AFTER_STEPS, afterState, freshTasbih, type TasbihSession } from "@/lib/orbit/tasbihSession";
 import { appToday, formatClock, getDateInTimeZone } from "@/lib/orbit/time";
@@ -34,9 +36,6 @@ const clock = () => Date.now();
 /** "home" shows what fits now. */
 export type PracticeSection = "home" | WorshipPart;
 
-/** The adhkār someone asked for: from an alert, Today, the card or the search. */
-export type AdhkarAsked = { session: AdhkarSession; /** The one that was looked for. */ place?: number };
-
 /**
  * Worship. It opens with what fits this moment, one search and a list of everything; each part opens as
  * its own page. On a wide screen the list stays at the side.
@@ -47,13 +46,16 @@ export function PracticeView({
   setting,
   section,
   onSectionChange,
+  onBack,
+  backLabel,
+  atTodaysName = false,
   adhkarAsked,
-  onAskAdhkar,
   adhkarNow,
   marked = null,
   onUpdate,
   tools,
   initialTool,
+  onOpenTool,
   simple = false,
   tasbihStart = 0,
 }: {
@@ -61,17 +63,23 @@ export function PracticeView({
   onSkyAtTop?: (atTop: boolean) => void;
   setting: Setting;
   section: PracticeSection;
-  onSectionChange: (section: PracticeSection) => void;
+  onSectionChange: (section: PracticeSection, asked?: AdhkarAsked) => void;
+  /** To what opened this part. */
+  onBack?: () => void;
+  /** What Back leads to, if that isn't Worship. */
+  backLabel?: string;
+  /** Opened for the Name of today. */
+  atTodaysName?: boolean;
   /** Null for the ones that fit the time of day. */
   adhkarAsked: AdhkarAsked | null;
-  onAskAdhkar: (asked: AdhkarAsked | null) => void;
   adhkarNow: () => AdhkarSession;
   /** The prayer that was just marked in its own time, and when. */
   marked?: { prayer: FardKey; at: number } | null;
   onUpdate: (patch: SettingsPatch) => void;
   tools?: ToolsContext;
-  /** Opens this tool straight away. */
+  /** The tool that is open; without one the list. */
   initialTool?: ToolKey | null;
+  onOpenTool?: (tool: ToolKey | null) => void;
   /** Simple mode hides the tools. */
   simple?: boolean;
   /** Changes when Today starts the after-prayer sequence, so it begins from the first step. */
@@ -86,29 +94,15 @@ export function PracticeView({
   const [qada] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
   const owed = FARD_KEYS.reduce((sum, key) => sum + (qada.owed[key] ?? 0), 0);
   const [reading, setReading, readingLoaded] = useStoredState<Reading>("orbit:reading", DEFAULT_READING);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKept("query", "", true);
   /** Starts the steps after the prayer from the top, like `tasbihStart`. */
   const [again, setAgain] = useState(0);
 
   const isHome = section === "home";
-  const leave = () => onSectionChange("home");
-  useBackHandler(isHome ? (query ? () => setQuery("") : null) : wide ? null : leave);
-
-  // A part starts at its top; coming back, the first screen is where it was left.
-  const shown = useRef(section);
-  const homeAt = useRef(0);
-  const open = (next: PracticeSection) => {
-    if (isHome) homeAt.current = window.scrollY;
-    onSectionChange(next);
-  };
-  // The page with every dhikr goes to the one that was looked for by itself.
-  const lookedFor = section === "adhkar" && reading.list && adhkarAsked?.place !== undefined;
-  useEffect(() => {
-    if (shown.current === section) return;
-    shown.current = section;
-    if (lookedFor) return;
-    window.scrollTo({ top: section === "home" ? homeAt.current : 0 });
-  }, [section, lookedFor]);
+  const leave = () => (wide || !onBack ? onSectionChange("home") : onBack());
+  // The first Back clears the search. Which page comes after that is known above this one.
+  useBackHandler(isHome && query ? () => setQuery("") : null);
+  const visit = useScreen()?.id;
 
   // Reading has no sky, so the status bar follows the page.
   const reads = section === "adhkar" && !reading.list;
@@ -136,14 +130,11 @@ export function PracticeView({
   const since = marked && running.key !== marked.prayer ? marked.at : running.time.getTime();
   const after = afterState(tasbih, day, marked ? Math.min(since, marked.at) : since);
 
-  const openAdhkar = (asked: AdhkarAsked) => {
-    onAskAdhkar(asked);
-    open("adhkar");
-  };
+  const openAdhkar = (asked: AdhkarAsked) => onSectionChange("adhkar", asked);
   const openAfter = () => {
     // What is left of an earlier prayer isn't the place to go on.
     if (!after.begun) setAgain(clock());
-    open("after");
+    onSectionChange("after");
   };
 
   const session = adhkarNow();
@@ -197,7 +188,7 @@ export function PracticeView({
   const openPart = (part: WorshipPart) => {
     if (part === "adhkar") openAdhkar({ session });
     else if (part === "after") openAfter();
-    else open(part);
+    else onSectionChange(part);
   };
   const title = isHome ? t("Worship") : t(PART_TITLES[section]);
 
@@ -217,7 +208,7 @@ export function PracticeView({
   const asked = adhkarAsked?.session ?? session;
   const place = adhkarAsked?.place ?? null;
   const content = (
-    <Suspense fallback={null}>
+    <Suspense key={visit} fallback={null}>
       {section === "adhkar" ? (
         reading.list ? (
           <>
@@ -238,17 +229,18 @@ export function PracticeView({
             onPronunciation={(showPronunciation) => onUpdate({ showPronunciation })}
             onMeanings={(showMeanings) => onUpdate({ showMeanings })}
             onLeave={leave}
+            backLabel={backLabel}
             wide={wide}
             ready={readingLoaded}
           />
         )
       ) : null}
       {section === "duas" ? <DuaList /> : null}
-      {section === "names" ? <NamesList today={appToday()} /> : null}
+      {section === "names" ? <NamesList today={appToday()} atToday={atTodaysName} /> : null}
       {section === "qada" ? (
         <QadaCounter hijriMethod={setting.hijriMethod} hijriAdjustment={setting.hijriAdjustment} />
       ) : null}
-      {section === "more" && tools ? <ToolsHub {...tools} initialTool={initialTool} /> : null}
+      {section === "more" && tools ? <ToolsHub {...tools} initialTool={initialTool} onOpenTool={onOpenTool} /> : null}
     </Suspense>
   );
   const counter =
@@ -258,6 +250,7 @@ export function PracticeView({
         mode={section === "after" ? "after" : "free"}
         title={title}
         onBack={wide ? undefined : leave}
+        backLabel={backLabel}
         look={look}
         onSkyAtTop={onSkyAtTop}
         setting={setting}
@@ -305,7 +298,7 @@ export function PracticeView({
           </>
         ) : (
           <>
-            <QuietHero look={look} onSkyAtTop={onSkyAtTop} setting={setting} title={title} back={{ label: t("Worship"), onClick: leave }} />
+            <QuietHero look={look} onSkyAtTop={onSkyAtTop} setting={setting} title={title} back={{ label: backLabel ?? t("Worship"), onClick: leave }} />
             <div className="orbit-page orbit-flat pt-2">{content}</div>
           </>
         ))}
