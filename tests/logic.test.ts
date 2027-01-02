@@ -457,6 +457,9 @@ for (const [name, lat, lng, bearing, km] of [
       }
     }
   }
+  // Orbit knows what was marked, not what was said.
+  const claims = ["Said", "{n} of {total} said", "Morning, complete", "Evening, complete", "The morning adhkār are complete", "The evening adhkār are complete", "The after-prayer adhkār are complete."];
+  check("adhkār: no text of Orbit says that something was said", claims.every((key) => !(key in AR)), claims.filter((key) => key in AR).join(" | "));
   check("plural: every tn() has Arabic forms", missingPlurals.size === 0, [...missingPlurals].join(" | "));
 }
 
@@ -2069,7 +2072,94 @@ for (const [name, lat, lng, bearing, km] of [
   check("adhkār: and finishing it again counts once", say(back, ["b", 1]).log.morning.join() === "2026-12-24,2026-12-25");
   const evening = countDhikr(all.store, all.log, { ...at, session: "evening" }, "b", 1);
   const reset = resetCounts(evening.store, at);
+  // The alert, Today, the card on Worship and the list go by the same rule.
+  const { sessionsDone } = await import("../src/lib/orbit/adhkarCount");
+  const { adhkarFor } = await import("../src/lib/orbit/adhkar");
+  const real = { session: "morning" as const, items: adhkarFor("morning"), day: at.day };
+  const full: State = real.items.reduce<State>((now, item) => countDhikr(now.store, now.log, real, item.id, item.repeat), { store: { day: "", counts: {} }, log: { morning: [], evening: [] } });
+  const less = countDhikr(full.store, full.log, real, real.items[3].id, -1);
+  check("adhkār: finished, the alert isn't needed; one taken back, it is", sessionsDone(full.store, full.log, at.day).join() === "morning" && sessionsDone(less.store, less.log, at.day).length === 0);
+  check("adhkār: starting a finished one again leaves that day finished", sessionsDone(resetCounts(full.store, real), full.log, at.day).join() === "morning" && sessionsDone(full.store, full.log, "2026-12-26").length === 0);
+  check("adhkār: a damaged or missing record only means the alert comes", sessionsDone(null, null, at.day).length === 0 && sessionsDone({ day: at.day }, { morning: "x" as never }, at.day).length === 0);
+  const held = countDhikr(start.store, start.log, at, "b", 5);
+  check("adhkār: several at once stop at the number, and go back together", held.store.counts["morning:b"] === 3 && countDhikr(held.store, held.log, at, "b", -3).store.counts["morning:b"] === 0);
+  // What 2.11.0 saved opens as it was: same keys, same meaning.
+  const old = { day: at.day, counts: { "morning:a": 1, "morning:b": 2 } };
+  check("adhkār: what 2.11.0 saved goes on where it was", countDhikr(old, { morning: ["2026-12-24"], evening: [] }, at, "b", 1).log.morning.join() === "2026-12-24,2026-12-25");
   check("adhkār: starting again leaves the other session alone", Object.keys(reset.counts).join() === "evening:b" && countsOn(reset, "2026-12-26")["evening:b"] === undefined);
+}
+
+// ---------- Extra taps after a finished dhikr: held, never counted for the next one ----------
+{
+  const { press, finishedAt, takeHeld, readsSlowly, OPEN_GUARD, RUN_GAP, READING } = await import("../src/lib/orbit/stepGuard");
+  const { AFTER_TARGETS, AFTER_STEPS, countOn, countBack } = await import("../src/lib/orbit/tasbihSession");
+  const { adhkarFor } = await import("../src/lib/orbit/adhkar");
+  // The steps after the prayer with the real numbers: once is a text, the others are short.
+  const slowAt = (step: number) => AFTER_TARGETS[step] === 1;
+  type Run = { step: number; count: number; counted: number; shown: number; guard: typeof OPEN_GUARD };
+  const begin = (step = 0, count = 0): Run => ({ step, count, counted: 0, shown: 0, guard: OPEN_GUARD });
+  const tapAt = (run: Run, at: number, began = at): Run => {
+    if (run.step >= AFTER_STEPS) return run;
+    const after = press(run.guard, { at, began, slow: slowAt(run.step) });
+    if (!after.counts) return { ...run, guard: after.guard, shown: run.shown + 1 };
+    const next = countOn(run);
+    return { ...run, ...next, counted: run.counted + 1, guard: next.step === run.step ? after.guard : finishedAt(at) };
+  };
+  const taps = (run: Run, times: number[]) => times.reduce((now, at) => tapAt(now, at), run);
+  const beat = (n: number, every: number, from = 0) => Array.from({ length: n }, (_, index) => from + index * every);
+
+  const leaks: string[] = [];
+  for (let step = 0; step < AFTER_STEPS - 1; step += 1) {
+    for (const gap of [50, 80, 120, 200, 300]) {
+      for (const extra of [1, 2, 3, 5, 10]) {
+        const run = taps(begin(step, AFTER_TARGETS[step] - 1), [0, ...beat(extra, gap, gap)]);
+        if (run.step !== step + 1 || run.count !== 0 || run.guard.held !== extra) leaks.push(`${step} ${gap} ms x${extra}`);
+      }
+    }
+  }
+  check("extra taps: after every step, at any speed, the next stays at 0 and they are shown", leaks.length === 0, leaks.join(", "));
+
+  const steady = [400, 500, 700, 1000].map((every) => taps(begin(2), beat(99, every)));
+  check("extra taps: counting on steadily loses nothing", steady.every((run) => run.step === 5 && run.count === 0 && run.shown === 0 && run.counted === 99));
+  const fast = taps(begin(2), beat(99, 250));
+  check("extra taps: counting on faster than that is shown, not lost", fast.counted === 33 && fast.step === 3 && fast.guard.held === 66);
+
+  // Any rhythm: every tap is either counted or shown as held, until the last step is finished.
+  let seed = 11;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let lost = 0;
+  for (let round = 0; round < 1000; round += 1) {
+    let run = begin(Math.floor(random() * 6));
+    let at = 0;
+    for (let given = 1; given <= 120; given += 1) {
+      at += random() < 0.2 ? random() * 3000 : 5 + random() * 600;
+      const before = run;
+      run = tapAt(run, at);
+      if (before.step >= AFTER_STEPS) break;
+      if (run.counted + run.shown !== given) lost += 1;
+    }
+  }
+  check("extra taps: 1,000 rhythms, and no tap disappears", lost === 0, String(lost));
+  check("extra taps: twenty quick presses of a volume key all count", taps(begin(2), beat(20, 5)).count === 20);
+
+  const ended = taps(begin(0, 2), [1000]);
+  check("extra taps: a finger that went down on the finished one doesn't count for the next", tapAt(ended, 4000, 900).count === 0 && tapAt(ended, 4000, 900).guard.held === 1 && tapAt(ended, 4000, 3950).step === 2);
+  const reading = finishedAt(0);
+  check("extra taps: a text isn't read within a second", !press(reading, { at: READING - 1, slow: true }).counts && press(reading, { at: READING, slow: true }).counts && press(reading, { at: RUN_GAP, slow: false }).counts);
+  const onScreen = finishedAt(0, 650);
+  check("extra taps: while the finished one is still shown, a tap isn't for the next", !press(onScreen, { at: 600, slow: false }).counts && press(onScreen, { at: 660, slow: false }).counts);
+  check("extra taps: nothing is held when nothing was finished", press(OPEN_GUARD, { at: 0, slow: true }).counts);
+  const resumed = taps(begin(2, 32), [0, 100, 200, 900, 1000, 1100]);
+  check("extra taps: after a pause every tap counts again, and the held ones stay on offer", resumed.count === 3 && resumed.guard.held === 2);
+
+  const some = takeHeld({ ...OPEN_GUARD, held: 40 }, 33);
+  check("extra taps: counting them never goes past the number to say", some.taken === 33 && some.guard.held === 7 && takeHeld(OPEN_GUARD, 33).taken === 0);
+  check("extra taps: counting them can be taken back in one go", JSON.stringify(countBack(countOn({ step: 3, count: 1 }, 4), 4)) === '{"step":3,"count":1}');
+  check("extra taps: also when they finished the step", JSON.stringify(countBack(countOn({ step: 3, count: 29 }, 4), 4)) === '{"step":3,"count":29}' && JSON.stringify(countOn({ step: 3, count: 29 }, 4)) === '{"step":4,"count":0}');
+  check("after the prayer: one back over the end of a step, and never before the first", JSON.stringify(countBack({ step: 3, count: 0 })) === '{"step":2,"count":32}' && JSON.stringify(countBack({ step: 0, count: 0 })) === '{"step":0,"count":0}' && JSON.stringify(countBack({ step: 7, count: 0 })) === '{"step":6,"count":0}');
+  check("after the prayer: three, once, three times 33, once, once", AFTER_TARGETS.join() === "3,1,33,33,33,1,1" && AFTER_STEPS === 7);
+  const quick = adhkarFor("morning").filter((item) => !readsSlowly(item.repeat, item.arabic)).map(({ id }) => id);
+  check("reading: only the short one said a hundred times follows on at once", quick.join() === "subhan100", quick.join());
 }
 
 // ---------- Adhkār one at a time: where someone is ----------

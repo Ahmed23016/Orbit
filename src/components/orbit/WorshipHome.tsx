@@ -43,7 +43,7 @@ export function QuietLine({ complete, evening }: { complete: AdhkarSession | nul
       {complete ? <Check className="mt-0.5 h-5 w-5 shrink-0 text-o-accent" strokeWidth={2.4} aria-hidden /> : null}
       <p>
         {complete ? (
-          <span className="block font-medium">{complete === "morning" ? t("The morning adhkār are complete") : t("The evening adhkār are complete")}</span>
+          <span className="block font-medium">{complete === "morning" ? t("All morning adhkār are marked") : t("All evening adhkār are marked")}</span>
         ) : null}
         {evening ? <span className="block text-[0.9375rem] text-o-muted">{t("The evening adhkār come at Asr, {time}", { time: evening })}</span> : null}
       </p>

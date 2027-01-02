@@ -1,26 +1,30 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronLeft, Minus, Plus, X } from "lucide-react";
 
+import { CountHeld, HeldTapsSpoken, HeldTapsText } from "@/components/orbit/HeldTaps";
 import { Segmented, SourceLine, Switch } from "@/components/orbit/primitives";
 import { useAdhkar } from "@/hooks/orbit/useAdhkar";
 import { worshipStamp } from "@/hooks/orbit/useStoredState";
 import type { AdhkarSession } from "@/lib/orbit/adhkar";
 import { ARABIC_SIZES, arabicSize, isNewVisit, leftOf, placeAfter, placeToOpen, saidOf, type Reading } from "@/lib/orbit/adhkarPlace";
 import { adhkarLatin } from "@/lib/orbit/pronunciation";
+import { finishedAt, OPEN_GUARD, press, readsSlowly, takeHeld } from "@/lib/orbit/stepGuard";
 import { isRtl, pronunciationShown, showEnglishMeanings, t, tn } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useBackHandler } from "@/services/native";
 
-/** How long "Said" shows before the next one comes. */
+/** How long "Marked" shows before the next one comes. */
 const PAUSE = 650;
 const clock = () => Date.now();
+/** For the time between taps: the same clock as `event.timeStamp`. */
+const tick = () => performance.now();
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
 const WORD = `orbit-touch min-h-11 rounded-lg px-2 text-[0.9375rem] font-medium disabled:opacity-35 ${FOCUS}`;
 export const TEXT_LINK = `orbit-touch min-h-11 text-start text-[0.9375rem] font-medium text-o-accent underline decoration-o-accent/40 underline-offset-4 ${FOCUS}`;
 const STEP = `grid h-11 w-11 place-items-center rounded-xl bg-o-surface-2 disabled:opacity-35 ${FOCUS}`;
 
-/** The text, which scrolls when it doesn't fit, with a fade as long as there is more. */
-function Page({ label, children }: { label: string; children: ReactNode }) {
+/** The text, which scrolls when it doesn't fit, with a fade as long as there is more. `note` lies over its foot, so the text stays where it is. */
+function Page({ label, note, children }: { label: string; note?: ReactNode; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   useEffect(() => {
@@ -41,8 +45,10 @@ function Page({ label, children }: { label: string; children: ReactNode }) {
       {/* Can have the focus, so the arrow keys scroll a long text. */}
       <div ref={box} tabIndex={0} role="group" aria-label={label} className={cn("h-full overflow-y-auto overscroll-contain px-5", FOCUS)}>
         {children}
+        {note ? <div className="h-12" aria-hidden /> : null}
       </div>
       {more ? <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-o-bg to-transparent" /> : null}
+      {note ? <div className="absolute inset-x-0 bottom-0 flex justify-center px-4">{note}</div> : null}
     </div>
   );
 }
@@ -87,12 +93,13 @@ export function AdhkarReader({
   const [place, setPlace] = useState<number | null>(initialPlace);
   const at = place ?? placeToOpen(items, said);
   /** What was counted here, for Undo: also over the border between two. */
-  const [trail, setTrail] = useState<Array<{ id: string; index: number }>>([]);
+  const [trail, setTrail] = useState<Array<{ id: string; index: number; n: number; held: boolean }>>([]);
   const [sheet, setSheet] = useState<"list" | "text" | null>(null);
   useBackHandler(sheet ? () => setSheet(null) : null);
 
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const stillUntil = useRef(0);
+  /** Whoever is counting fast taps once or twice too often: that isn't the next dhikr. */
+  const [guard, setGuard] = useState(OPEN_GUARD);
   const lastTouch = useRef(0);
   useEffect(() => {
     lastTouch.current = clock();
@@ -101,7 +108,7 @@ export function AdhkarReader({
 
   const open = useCallback((next: AdhkarSession) => {
     clearTimeout(timer.current);
-    stillUntil.current = 0;
+    setGuard(OPEN_GUARD);
     setSession(next);
     setDay(worshipStamp());
     setPlace(null);
@@ -127,29 +134,54 @@ export function AdhkarReader({
   const done = item ? count >= item.repeat : false;
   const go = (to: number) => {
     clearTimeout(timer.current);
-    stillUntil.current = 0;
+    setGuard(OPEN_GUARD);
     lastTouch.current = clock();
     setPlace(Math.min(items.length, Math.max(0, to)));
   };
-  const tap = () => {
-    // Whoever is counting fast taps once or twice too often: that isn't the next dhikr.
-    if (!item || clock() < stillUntil.current) return;
-    if (done) return go(at + 1);
+  /** `n` more of this one. `left` is what stays held when they finish it. */
+  const advance = (n: number, held: boolean, left = 0) => {
     lastTouch.current = clock();
     setPlace(at);
-    say(item.id);
-    setTrail([...trail.slice(-200), { id: item.id, index: at }]);
-    if (count + 1 < item.repeat) return;
+    say(item.id, n);
+    setTrail([...trail.slice(-200), { id: item.id, index: at, n, held }]);
+    if (count + n < item.repeat) return;
     const next = placeAfter(items, said, at);
-    stillUntil.current = clock() + 2 * PAUSE;
-    timer.current = setTimeout(() => setPlace(next), PAUSE);
+    setGuard(finishedAt(tick(), tick() + PAUSE, left));
+    timer.current = setTimeout(() => {
+      setPlace(next);
+      if (next >= items.length) setGuard(OPEN_GUARD);
+    }, PAUSE);
+  };
+  /** `at` is the moment of the tap, `began` when the finger went down. */
+  const tap = (moment = tick(), began = moment) => {
+    if (!item) return;
+    const after = press(guard, { at: moment, began, slow: readsSlowly(item.repeat, item.arabic) });
+    setGuard(after.guard);
+    if (!after.counts) return;
+    if (done) return go(at + 1);
+    advance(1, false);
+  };
+  const countHeld = () => {
+    const { taken, guard: rest } = takeHeld(guard, item.repeat - count);
+    if (taken === 0) return;
+    setGuard(rest);
+    advance(taken, true, rest.held);
   };
   const undo = () => {
-    const last = trail.at(-1) ?? (item && count > 0 ? { id: item.id, index: at } : null);
+    const last = trail.at(-1) ?? (item && count > 0 ? { id: item.id, index: at, n: 1, held: false } : null);
     if (!last) return;
+    const stays = last.index === at && !done ? guard.held : 0;
     go(last.index);
-    takeBack(last.id);
+    takeBack(last.id, last.n);
     setTrail(trail.slice(0, -1));
+    // Held taps that were counted are held again.
+    setGuard({ ...OPEN_GUARD, held: stays + (last.held ? last.n : 0) });
+  };
+  // A press that began on the finished one isn't for the next one.
+  const down = useRef<number | undefined>(undefined);
+  const tapButton = (event: MouseEvent) => {
+    tap(event.timeStamp, event.detail > 0 ? down.current : undefined);
+    down.current = undefined;
   };
 
   // The space bar counts, unless a button has the focus and uses it itself.
@@ -163,7 +195,7 @@ export function AdhkarReader({
       if (event.code !== "Space" || event.repeat) return;
       if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, summary")) return;
       event.preventDefault();
-      tapRef.current();
+      tapRef.current(event.timeStamp);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -214,7 +246,7 @@ export function AdhkarReader({
               <span className={cn("text-base", index === at && "font-semibold text-o-accent")}>{t(entry.title)}</span>
               <span className="flex shrink-0 items-center text-[0.9375rem] text-o-muted tabular-nums">
                 {said[index] >= entry.repeat ? (
-                  <Check className="h-4 w-4 text-o-accent" strokeWidth={2.5} role="img" aria-label={t("Said")} />
+                  <Check className="h-4 w-4 text-o-accent" strokeWidth={2.5} role="img" aria-label={t("Marked")} />
                 ) : entry.repeat > 1 ? (
                   t("{n} of {total}", { n: said[index], total: entry.repeat })
                 ) : null}
@@ -340,7 +372,18 @@ export function AdhkarReader({
       ) : item ? (
         <>
           {/* Keyed, so each one starts at its top. */}
-          <Page key={`${session}:${item.id}`} label={t(item.title)}>
+          <Page
+            key={`${session}:${item.id}`}
+            label={t(item.title)}
+            note={
+              guard.held > 0 && !done ? (
+                <div className="flex min-h-11 items-center gap-x-4 rounded-2xl bg-o-surface-2 px-4 text-[0.9375rem] text-o-muted">
+                  <HeldTapsText held={guard.held} />
+                  {item.repeat > 1 ? <CountHeld onCount={countHeld} /> : null}
+                </div>
+              ) : null
+            }
+          >
             <div className="orbit-fade mx-auto flex min-h-full max-w-[42rem] flex-col justify-center py-5">
               <h2 className={cn("text-[0.9375rem] font-medium text-o-muted", centred)}>{t(item.title)}</h2>
               <p className={cn("mt-3 font-arabic leading-[1.95] whitespace-pre-line", centred)} dir="rtl" lang="ar" style={{ fontSize: `${arabicSize(reading.size)}rem` }}>
@@ -365,10 +408,14 @@ export function AdhkarReader({
           <p className="sr-only" aria-live="polite">
             {t("{n} of {total}", { n: at + 1, total: items.length })}: {t(item.title)}
           </p>
+          <HeldTapsSpoken held={done ? 0 : guard.held} />
           <footer className="mx-auto w-full max-w-[42rem] px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
-              onClick={tap}
+              onPointerDown={(event) => {
+                down.current = event.timeStamp;
+              }}
+              onClick={tapButton}
               aria-label={
                 item.repeat > 1 ? t("{title}, {count} of {total}", { title: t(item.title), count, total: item.repeat }) : done ? t("Next one") : t("I've said it")
               }
@@ -381,7 +428,7 @@ export function AdhkarReader({
               {done ? (
                 <span className="flex items-center gap-2.5 text-lg font-medium">
                   <Check className="h-6 w-6" strokeWidth={2.5} />
-                  {t("Said")}
+                  {t("Marked")}
                 </span>
               ) : item.repeat === 1 ? (
                 <span className="text-lg font-medium">{t("I've said it")}</span>
@@ -413,7 +460,7 @@ export function AdhkarReader({
                 <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-o-accent text-o-on-accent">
                   <Check className="h-7 w-7" strokeWidth={2.5} />
                 </span>
-                <h2 className="mt-5 text-2xl font-medium">{session === "morning" ? t("The morning adhkār are complete") : t("The evening adhkār are complete")}</h2>
+                <h2 className="mt-5 text-2xl font-medium">{session === "morning" ? t("All morning adhkār are marked") : t("All evening adhkār are marked")}</h2>
               </div>
             ) : (
               <>
@@ -424,7 +471,7 @@ export function AdhkarReader({
                     <li key={items[index].id} className="border-b border-o-line">
                       <button type="button" onClick={() => go(index)} className={cn("flex min-h-14 w-full items-center justify-between gap-4 py-2 text-start", FOCUS)}>
                         <span className="font-medium">{t(items[index].title)}</span>
-                        <span className="shrink-0 text-[0.9375rem] text-o-muted tabular-nums">{t("{n} of {total}", { n: said[index], total: items[index].repeat })}</span>
+                        {items[index].repeat > 1 ? <span className="shrink-0 text-[0.9375rem] text-o-muted tabular-nums">{t("{n} of {total}", { n: said[index], total: items[index].repeat })}</span> : null}
                       </button>
                     </li>
                   ))}

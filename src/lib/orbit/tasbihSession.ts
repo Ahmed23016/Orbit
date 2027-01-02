@@ -17,8 +17,28 @@ export type TasbihSession = {
   afterAt?: number;
 };
 
-/** How many steps there are after the prayer. */
-export const AFTER_STEPS = 7;
+/** How often each of the steps after the prayer is said. */
+export const AFTER_TARGETS = [3, 1, 33, 33, 33, 1, 1];
+export const AFTER_STEPS = AFTER_TARGETS.length;
+
+type Place = { step: number; count: number };
+
+/** `n` more at this step; the last one goes on to the next step. */
+export function countOn({ step, count }: Place, n = 1): Place {
+  return count + n >= AFTER_TARGETS[step] ? { step: step + 1, count: 0 } : { step, count: count + n };
+}
+
+/** `n` back, also over the border between two steps. */
+export function countBack({ step, count }: Place, n = 1): Place {
+  for (let left = n; left > 0 && (count > 0 || step > 0); left -= 1) {
+    if (count === 0) {
+      step -= 1;
+      count = AFTER_TARGETS[step];
+    }
+    count -= 1;
+  }
+  return { step, count };
+}
 
 export const freshTasbih = (day: string): TasbihSession => ({ day, mode: "after", step: 0, count: 0, freePhrase: "tahlil", freeTarget: 100 });
 

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { ChevronLeft, Minus, RotateCcw } from "lucide-react";
 
 import { BeadScene } from "@/components/orbit/BeadScene";
+import { CountHeld, HeldTapsSpoken, HeldTapsText } from "@/components/orbit/HeldTaps";
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
 import { PlaceAndDate, type Setting } from "@/components/orbit/QuietHero";
 import { useNow } from "@/hooks/orbit/useNow";
@@ -10,9 +12,10 @@ import { SourceLine } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
 import { worshipStamp, useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { beadsFor, skyAt } from "@/lib/orbit/horizon";
-import { freshTasbih, inMode, type TasbihMode, type TasbihSession } from "@/lib/orbit/tasbihSession";
+import { finishedAt, OPEN_GUARD, press, readsSlowly, takeHeld } from "@/lib/orbit/stepGuard";
+import { AFTER_TARGETS, countBack, countOn, freshTasbih, inMode, type TasbihMode, type TasbihSession } from "@/lib/orbit/tasbihSession";
 import { cn } from "@/lib/utils";
-import { isRtl, showEnglishMeanings, t } from "@/lib/i18n";
+import { isRtl, showEnglishMeanings, t, tn } from "@/lib/i18n";
 import { countWithVolumeKeys } from "@/services/nativeBridge";
 
 type Phrase = {
@@ -83,15 +86,10 @@ const KURSI: Phrase = {
  * The sunnah after the salām, in order: istighfār, "anta s-salām", 33 each of tasbīḥ, taḥmīd and
  * takbīr, the tahlīl that completes the hundred, and Āyat al-Kursī.
  */
-const AFTER_PRAYER = [
-  { phrase: PHRASES[4], target: 3 },
-  { phrase: ANTA_SALAM, target: 1 },
-  { phrase: PHRASES[0], target: 33 },
-  { phrase: PHRASES[1], target: 33 },
-  { phrase: PHRASES[2], target: 33 },
-  { phrase: TAHLIL_100, target: 1 },
-  { phrase: KURSI, target: 1 },
-];
+const AFTER_PRAYER = [PHRASES[4], ANTA_SALAM, PHRASES[0], PHRASES[1], PHRASES[2], TAHLIL_100, KURSI].map((phrase, index) => ({
+  phrase,
+  target: AFTER_TARGETS[index],
+}));
 
 const FREE_TARGETS = [33, 99, 100, 0];
 
@@ -149,6 +147,8 @@ function OwnForm({ own, onSave, onRemove, onCancel }: { own: OwnPhrase | null; o
 type TasbihStore = { day: string; today: number; total: number };
 
 const clock = () => Date.now();
+/** For the time between taps: the same clock as `event.timeStamp`. */
+const tick = () => performance.now();
 
 /** The last "start after-prayer" request applied; module-level so it survives the tab remounting. */
 let appliedStartToken: number | undefined;
@@ -216,11 +216,27 @@ export function TasbihCounter({
   const target = current.target;
   const todayCount = stats.day === worshipStamp() ? stats.today : 0;
 
+  // Taps that run on after a finished step: held, not counted for the next one.
+  const [guard, setGuard] = useState(OPEN_GUARD);
+  const held = mode === "after" && !afterDone ? guard.held : 0;
+  const countStats = (by: number) =>
+    setStats((s) => ({
+      day: worshipStamp(),
+      today: Math.max(0, (s.day === worshipStamp() ? s.today : 0) + by),
+      total: Math.max(0, s.total + by),
+    }));
+  // Undo can come after more taps, so it asks where the count is by then.
+  const placeNow = useRef({ step, count });
+  useEffect(() => {
+    placeNow.current = { step, count };
+  });
+
   /** Starting over loses a count that may have taken a while, so it can be taken back. */
   const startOver = (patch: Partial<TasbihSession>) => {
     const before = session;
     update({ count: 0, ...patch });
-    const inSequence = before.mode === "after" && before.step > 0 && before.step < AFTER_PRAYER.length;
+    setGuard(OPEN_GUARD);
+    const inSequence = before.mode === "after" && before.step > 0;
     if (before.count === 0 && !(inSequence && patch.step === 0)) return;
     showToast({
       text: t("Counter started over"),
@@ -257,40 +273,61 @@ export function TasbihCounter({
   const takeBack = () => {
     if (count === 0 && (mode === "free" || step === 0)) return;
     vibrate(8);
-    if (count > 0) setCount((value) => Math.max(0, value - 1));
-    else update({ step: step - 1, count: AFTER_PRAYER[step - 1].target - 1 });
-    setStats((s) => ({
-      ...s,
-      today: s.day === worshipStamp() ? Math.max(0, s.today - 1) : s.today,
-      total: Math.max(0, s.total - 1),
-    }));
+    if (mode === "free") setCount((value) => Math.max(0, value - 1));
+    else update((current) => countBack(current));
+    // Back at the step before: what ran on after it isn't extra any more.
+    if (count === 0) setGuard(OPEN_GUARD);
+    countStats(-1);
   };
 
-  const tap = () => {
-    if (afterDone) {
-      reset();
+  /** `n` more in the steps after the prayer. `left` is what stays held when they finish the step. */
+  const advance = (n: number, left = 0) => {
+    const next = countOn({ step, count }, n);
+    update(next);
+    countStats(n);
+    if (next.step === step) return vibrate(8);
+    vibrate([30, 60, 30]);
+    setGuard(next.step < AFTER_PRAYER.length ? finishedAt(tick(), undefined, left) : OPEN_GUARD);
+  };
+
+  /** `at` is the moment of the tap, `began` when the finger went down. */
+  const tap = (at = tick(), began = at) => {
+    // All of them are marked: nothing left to count. "Start again" is a button of its own.
+    if (afterDone) return;
+    if (mode === "free") {
+      const next = count + 1;
+      countStats(1);
+      vibrate(target > 0 && next >= target ? [30, 60, 30] : 8);
+      setCount(next);
       return;
     }
+    const after = press(guard, { at, began, slow: readsSlowly(target, current.phrase.arabic) });
+    setGuard(after.guard);
+    if (after.counts) advance(1);
+  };
 
-    const next = count + 1;
-    setStats((s) => ({
-      day: worshipStamp(),
-      today: (s.day === worshipStamp() ? s.today : 0) + 1,
-      total: s.total + 1,
-    }));
+  const countHeld = () => {
+    const { taken, guard: rest } = takeHeld(guard, target - count);
+    if (taken === 0) return;
+    setGuard(rest);
+    advance(taken, rest.held);
+    showToast({
+      text: tn("One more counted", "{n} more counted", taken),
+      actionLabel: t("Undo"),
+      onAction: () => {
+        const back = countBack(placeNow.current, taken);
+        update(back);
+        countStats(-taken);
+        setGuard((now) => ({ ...OPEN_GUARD, held: back.step === step ? taken + (placeNow.current.step === step ? now.held : rest.held) : 0 }));
+      },
+    });
+  };
 
-    if (target > 0 && next >= target) {
-      vibrate([30, 60, 30]);
-      if (mode === "after") {
-        update({ step: step + 1, count: 0 });
-      } else {
-        setCount(next);
-      }
-      return;
-    }
-
-    vibrate(8);
-    setCount(next);
+  // Where the finger went down: a press that began on the finished step isn't for the next one.
+  const down = useRef<number | undefined>(undefined);
+  const tapSky = (event: MouseEvent) => {
+    tap(event.timeStamp, event.detail > 0 ? down.current : undefined);
+    down.current = undefined;
   };
 
   // Android: count with the volume keys too (up counts, down undoes one), e.g. with the phone in a
@@ -307,8 +344,11 @@ export function TasbihCounter({
   useEffect(() => {
     if (!volumeCount) return;
     return countWithVolumeKeys((direction) => {
-      if (direction === "up") tapRef.current();
-      else undoRef.current();
+      // At once: of several quick presses each has to see the count of the one before.
+      flushSync(() => {
+        if (direction === "up") tapRef.current();
+        else undoRef.current();
+      });
     });
   }, [volumeCount]);
 
@@ -319,7 +359,7 @@ export function TasbihCounter({
       if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, summary"))
         return;
       event.preventDefault();
-      tapRef.current();
+      tapRef.current(event.timeStamp);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -345,6 +385,8 @@ export function TasbihCounter({
   const top = wide ? 176 : 116;
   const { beads, counted } = afterDone ? { beads: 33, counted: 33 } : beadsFor(count, target);
   const phrase = current.phrase;
+  /** Said once: then a number says nothing. */
+  const once = mode === "after" && target === 1;
   const next = mode === "after" && !afterDone ? AFTER_PRAYER[step + 1] : undefined;
   const chip = "orbit-touch h-10 shrink-0 rounded-xl px-3.5 text-[0.9375rem] whitespace-nowrap transition";
 
@@ -369,13 +411,18 @@ export function TasbihCounter({
           counted={counted}
           scale={wide ? 1.35 : 1}
         />
-        {/* The whole sky counts. */}
-        <button
-          type="button"
-          onClick={tap}
-          aria-label={afterDone ? t("Start again") : t("Count {phrase}", { phrase: phraseName(phrase) })}
-          className="absolute inset-0 h-full w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset"
-        />
+        {/* The whole sky counts, until there is nothing left to count. */}
+        {afterDone ? null : (
+          <button
+            type="button"
+            onPointerDown={(event) => {
+              down.current = event.timeStamp;
+            }}
+            onClick={tapSky}
+            aria-label={once ? `${phraseName(phrase)}: ${t("I've said it")}` : t("Count {phrase}", { phrase: phraseName(phrase) })}
+            className="absolute inset-0 h-full w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset"
+          />
+        )}
                 <div className="orbit-page pointer-events-none relative flex flex-wrap items-start justify-between gap-x-4 text-[0.9375rem]">
           <div className="flex min-h-11 items-center">
             {onBack ? (
@@ -397,6 +444,7 @@ export function TasbihCounter({
               {t("Step {n} of {total}", { n: step + 1, total: AFTER_PRAYER.length })}
             </p>
           ) : null}
+          <HeldTapsText held={held} className="basis-full text-center" />
         </div>
         <div
           aria-live="polite"
@@ -404,14 +452,17 @@ export function TasbihCounter({
           style={{ top: horizon - (horizon - top) * 0.52 }}
         >
           {afterDone ? (
-            <>
-              <span className="font-arabic text-[2.25rem] leading-snug" dir="rtl" lang="ar">
-                تَقَبَّلَ اللَّهُ
-              </span>
-              <span className="mt-2 text-[1.0625rem]">{t("Tap to start again")}</span>
-            </>
+            <span className="font-arabic text-[2.25rem] leading-snug" dir="rtl" lang="ar">
+              تَقَبَّلَ اللَّهُ
+            </span>
+          ) : once ? (
+            <span className="text-[1.625rem] font-medium lg:text-[2.25rem]">
+              <span className="sr-only">{phraseName(phrase)}: </span>
+              {t("I've said it")}
+            </span>
           ) : (
             <>
+              {mode === "after" ? <span className="sr-only">{phraseName(phrase)}</span> : null}
               <span className="text-[5.25rem] leading-none font-medium tracking-[-0.04em] tabular-nums lg:text-[8rem]">
                 {count}
               </span>
@@ -444,22 +495,31 @@ export function TasbihCounter({
           ) : null}
           {afterDone || (showEnglishMeanings() && phrase.meaning) ? (
             <p className="mt-1 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">
-              {afterDone ? t("The after-prayer adhkār are complete.") : t(phrase.meaning)}
+              {afterDone ? t("All the adhkār after the prayer are marked.") : t(phrase.meaning)}
             </p>
           ) : null}
           {!afterDone && phrase.source ? (
             <SourceLine source={phrase.source} className="mt-1" />
           ) : null}
-          {afterDone ? null : (
-            <p className="mt-3 text-[0.9375rem] text-o-muted">
-              {phrase.long
-                ? t("Tap the sky when you've said it.")
-                : wide
-                  ? t("Click the sky or press space to count.")
-                  : t("Tap the sky to count.")}
-              {next ? ` ${t("Next: {name}", { name: phraseName(next.phrase) })}` : ""}
-            </p>
+          {afterDone ? (
+            <button type="button" onClick={reset} className={cn("mt-5 min-h-12 rounded-2xl bg-o-surface-2 px-6 font-medium", FOCUS)}>
+              {t("Start again")}
+            </button>
+          ) : (
+            // Counting the extra taps is offered in the place of the hint, which keeps its room: nothing moves.
+            <div className="mt-1.5 grid min-h-11 items-center text-[0.9375rem] text-o-muted">
+              <p className={cn("col-start-1 row-start-1", held > 0 && !once && "invisible")}>
+                {phrase.long
+                  ? t("Tap the sky when you've said it.")
+                  : wide
+                    ? t("Click the sky or press space to count.")
+                    : t("Tap the sky to count.")}
+                {next ? ` ${t("Next: {name}", { name: phraseName(next.phrase) })}` : ""}
+              </p>
+              {held > 0 && !once ? <CountHeld alone onCount={countHeld} className="col-start-1 row-start-1 justify-self-center px-3" /> : null}
+            </div>
           )}
+          <HeldTapsSpoken held={held} />
         </div>
 
         <div

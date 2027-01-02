@@ -16,7 +16,7 @@ export function useAdhkar(session: AdhkarSession, day = worshipStamp()) {
   const counts = countsOn(store, day);
   const countOf = (id: string) => counts[`${session}:${id}`] ?? 0;
 
-  const change = (id: string, by: 1 | -1) => {
+  const change = (id: string, by: number) => {
     const after = countDhikr(store, log, { session, items, day }, id, by);
     setStore(after.store);
     if (after.log !== log) setLog(after.log);
@@ -31,18 +31,18 @@ export function useAdhkar(session: AdhkarSession, day = worshipStamp()) {
     /** The days on which this session was completed. */
     days: log[session] ?? [],
     started: items.some((item) => countOf(item.id) > 0),
-    /** One more, unless it was said often enough. */
-    say: (id: string) => {
+    /** One more, or the `n` that were held, unless it was counted often enough. */
+    say: (id: string, n = 1) => {
       const repeat = items.find((item) => item.id === id)?.repeat ?? 0;
-      const next = countOf(id) + 1;
-      if (next > repeat) return;
-      vibrate(next >= repeat ? [20, 40, 20] : 8);
+      const before = countOf(id);
+      if (before >= repeat) return;
+      vibrate(before + n >= repeat ? [20, 40, 20] : 8);
       // After midnight the alert still to come is for the next evening.
-      if (change(id, 1).completed && day === todayStamp()) void cancelTodaysAdhkarAlert(session);
+      if (change(id, n).completed && day === todayStamp()) void cancelTodaysAdhkarAlert(session);
     },
-    takeBack: (id: string) => {
+    takeBack: (id: string, n = 1) => {
       vibrate(8);
-      change(id, -1);
+      change(id, -n);
     },
     restart: (onUndo?: () => void) => {
       const before = store;

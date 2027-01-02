@@ -16,6 +16,7 @@ const { paletteFor, PALETTES } = await import("../src/lib/orbit/palettes");
 const { HORIZONS } = await import("../src/lib/orbit/horizon");
 const { TodayView } = await import("../src/components/orbit/TodayView");
 const { AdhkarList } = await import("../src/components/orbit/AdhkarList");
+const { CountHeld, HeldTapsSpoken, HeldTapsText } = await import("../src/components/orbit/HeldTaps");
 const { AlertsPage } = await import("../src/components/orbit/AlertsPage");
 const { PrayersView } = await import("../src/components/orbit/PrayersView");
 const { QiblaView } = await import("../src/components/orbit/QiblaView");
@@ -303,6 +304,9 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ["Worship, a prayer just marked", h(PracticeView, { ...worshipProps("home"), marked: { prayer: "dhuhr" as const, at: Date.now() } }), /After (Dhuhr|Jumuʿah)[\s\S]*in 7 steps[\s\S]*Begin/],
   ["Worship, simple", h(PracticeView, { ...worshipProps("home"), simple: true }), /The 99 Names(?![\s\S]*Tools)/],
   ["After the prayer", h(PracticeView, worshipProps("after")), /After the prayer[\s\S]*Step 1 of 7[\s\S]*of 3</],
+  ["Extra taps, and counting them", h("main", null, h(HeldTapsText, { held: 2 }), h(CountHeld, { onCount: () => {} })), /2 extra taps, not counted[\s\S]*Count them/],
+  ["One extra tap, heard once by a screen reader", h("main", null, h(HeldTapsText, { held: 1 }), h(HeldTapsSpoken, { held: 1 })), /aria-hidden="true"[^>]*>1 extra tap, not counted[\s\S]*aria-live="polite">1 extra tap, not counted/],
+  ["No extra taps, nothing said", h("main", null, h(HeldTapsText, { held: 0 })), /^<main><\/main>$/],
   ["Tasbīḥ, a count of your own", h(PracticeView, worshipProps("tasbih")), /of 100</],
   ["Today, timetable", h(TodayView, { ...todayProps(), layout: "timetable" as const }), /^(?!.*<tspan).*today-times/s],
   ["Today, timetable without tracker", h(TodayView, { ...todayProps(), layout: "timetable" as const, tracker: { ...tracker, enabled: false } }), /^(?!.*Mark prayed)/s],
@@ -312,7 +316,7 @@ const screens = (): Array<[string, ReactElement, RegExp?]> => [
   ...editors(),
   ...information(),
   ["Adhkār, one at a time", h(PracticeView, worshipProps("adhkar")), /1 of 9[\s\S]*Āyat al-Kursī[\s\S]*I('|&#x27;)ve said it/],
-  ["Adhkār, all on one page", h(AdhkarList, { initialSession: "evening" as const }), /Glory and praise/],
+  ["Adhkār, all on one page", h(AdhkarList, { initialSession: "evening" as const }), /^(?![\s\S]*\d\/1<)[\s\S]*0\/3<[\s\S]*Glory and praise/],
   ["Alerts, off", h(AlertsPage, { settings, location: place, onUpdate: noop, onAllowed: noop, nextAlert: () => null }), /Prayer alerts are off/],
   [
     "Alerts, on",

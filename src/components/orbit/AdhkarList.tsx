@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Check, Flame, RotateCcw, Undo2 } from "lucide-react";
+import { Check, Circle, Flame, RotateCcw, Undo2 } from "lucide-react";
 
 import { Panel, Segmented, SourceLine } from "@/components/orbit/primitives";
 import { useAdhkar } from "@/hooks/orbit/useAdhkar";
 import type { AdhkarSession } from "@/lib/orbit/adhkar";
+import { leftOf, saidOf } from "@/lib/orbit/adhkarPlace";
 import { cn } from "@/lib/utils";
 import { pronunciationShown, showEnglishMeanings, t, tn } from "@/lib/i18n";
 import { adhkarLatin } from "@/lib/orbit/pronunciation";
@@ -26,13 +27,21 @@ function streakOf(days: string[]): number {
 /** All of them on one page: the choice of whoever prefers a list. */
 export function AdhkarList({ initialSession, initialPlace = null }: { initialSession: AdhkarSession; /** Found by searching: this one comes into view. */ initialPlace?: number | null }) {
   const [session, setSession] = useState<AdhkarSession>(initialSession);
-  const { items, countOf, loaded, days, started, say, takeBack, restart } = useAdhkar(session);
+  const { items, counts, countOf, loaded, days, started, say, takeBack, restart } = useAdhkar(session);
   const streak = streakOf(days);
   const found = initialPlace === null || session !== initialSession ? undefined : items[initialPlace]?.id;
   useEffect(() => {
     if (found && loaded) document.getElementById(`dhikr-${found}`)?.scrollIntoView({ block: "center" });
   }, [found, loaded]);
-  const completed = items.filter((item) => countOf(item.id) >= item.repeat).length;
+  const left = leftOf(items, saidOf(counts, session, items));
+  const completed = items.length - left.length;
+
+  // What was finished before this visit is folded. What is finished now stays where it is, or the next one
+  // would come under the finger.
+  const [folded, setFolded] = useState<Record<string, number> | null>(null);
+  if (loaded && folded === null) setFolded(counts);
+  const isFolded = (id: string, repeat: number) => (folded?.[`${session}:${id}`] ?? 0) >= repeat;
+  const unfold = (id: string) => setFolded((before) => ({ ...before, [`${session}:${id}`]: 0 }));
 
   return (
     <div className="grid grid-cols-1 gap-3">
@@ -50,7 +59,7 @@ export function AdhkarList({ initialSession, initialPlace = null }: { initialSes
           <span className="font-semibold text-o-text tabular-nums">
             {completed}/{items.length}
           </span>{" "}
-          {t("completed · tap one to count")}
+          {t("marked · tap one to count")}
           {streak > 1 ? (
             <span className="ms-2 inline-flex items-center gap-1 font-medium text-o-accent">
               <Flame className="h-3.5 w-3.5" />
@@ -60,7 +69,10 @@ export function AdhkarList({ initialSession, initialPlace = null }: { initialSes
         </div>
         <button
           type="button"
-          onClick={() => restart()}
+          onClick={() => {
+            setFolded({});
+            restart();
+          }}
           disabled={!started}
           className="-me-2 flex h-11 items-center gap-1.5 rounded-lg px-2 text-[0.9375rem] text-o-muted outline-none focus-visible:ring-2 focus-visible:ring-o-accent disabled:opacity-40"
         >
@@ -75,9 +87,10 @@ export function AdhkarList({ initialSession, initialPlace = null }: { initialSes
         />
       </div>
 
-      {items.map((item) => {
+      {items.map((item, index) => {
         const count = countOf(item.id);
-        const done = count >= item.repeat;
+        const done = !left.includes(index);
+        const shut = done && isFolded(item.id, item.repeat);
 
         return (
           <Panel key={item.id} className="relative overflow-hidden">
@@ -87,9 +100,13 @@ export function AdhkarList({ initialSession, initialPlace = null }: { initialSes
               onClick={() => say(item.id)}
               className={cn(
                 "block w-full py-4 text-start outline-none select-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70",
-                done && "opacity-60",
+                done && "text-o-muted",
               )}
-              aria-label={t("{title}, {count} of {total}", { title: t(item.title), count, total: item.repeat })}
+              aria-label={
+                item.repeat > 1
+                  ? t("{title}, {count} of {total}", { title: t(item.title), count, total: item.repeat })
+                  : `${t(item.title)}${done ? `${t(", ")}${t("Marked")}` : ""}`
+              }
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 pt-0.5 text-base font-medium">{t(item.title)}</div>
@@ -101,21 +118,21 @@ export function AdhkarList({ initialSession, initialPlace = null }: { initialSes
                     done ? "bg-o-accent text-o-on-accent" : "bg-o-accent-soft text-o-accent"
                   )}
                 >
-                  {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : null}
-                  {count}/{item.repeat}
+                  {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : item.repeat === 1 ? <Circle className="h-3.5 w-3.5" strokeWidth={2.5} /> : null}
+                  {item.repeat > 1 ? `${count}/${item.repeat}` : null}
                 </span>
               </div>
 
-              {!done ? (
+              {!shut ? (
                 <>
-                  <p className="mt-3 font-arabic text-[1.5rem] leading-[1.95] whitespace-pre-line text-o-text" dir="rtl" lang="ar">
+                  <p className="mt-3 font-arabic text-[1.5rem] leading-[1.95] whitespace-pre-line" dir="rtl" lang="ar">
                     {item.arabic}
                   </p>
                   {pronunciationShown() ? (
                     <p className="mt-2 text-[1rem] leading-relaxed whitespace-pre-line italic">{adhkarLatin(item.id, session)}</p>
                   ) : null}
                   {showEnglishMeanings() ? (<p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">{item.meaning}</p>) : null}
-                  {item.virtue ? <p className="mt-2 text-[0.875rem] leading-relaxed text-o-accent" dir="auto">{t(item.virtue)}</p> : null}
+                  {item.virtue ? <p className={cn("mt-2 text-[0.875rem] leading-relaxed", !done && "text-o-accent")} dir="auto">{t(item.virtue)}</p> : null}
                   <SourceLine source={item.source} className="mt-2" />
                   {item.repeat > 1 ? (
                     <div className="mt-3 h-1 overflow-hidden rounded-full bg-o-surface-2">
@@ -131,7 +148,10 @@ export function AdhkarList({ initialSession, initialPlace = null }: { initialSes
             {count > 0 ? (
               <button
                 type="button"
-                onClick={() => takeBack(item.id)}
+                onClick={() => {
+                  unfold(item.id);
+                  takeBack(item.id);
+                }}
                 aria-label={t("{title}: take one back", { title: t(item.title) })}
                 className="absolute top-2 end-[3.75rem] grid h-11 w-11 place-items-center rounded-full text-o-muted outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95"
               >
