@@ -1,8 +1,9 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
 
 import type { TrackerActions } from "@/components/orbit/PrayersView";
 import { showToast } from "@/components/orbit/Toast";
+import { useKept } from "@/hooks/orbit/useScreen";
 import { vibrate } from "@/hooks/orbit/useStoredState";
 import { t } from "@/lib/i18n";
 import { combinedWith } from "@/lib/orbit/record";
@@ -43,7 +44,7 @@ export function NowBlock({
   /** In the timetable: what stands under the prayer's own row while there is nothing to ask. */
   detail?: ReactNode;
 }) {
-  const [asked, setAsked] = useState<string[]>([]);
+  const [asked, setAsked] = useKept<string[]>("asked", []);
   const changed = useRef(0);
   const { prayer } = status;
   const done = prayer !== null && tracker.getDone(prayerDay).includes(prayer);

@@ -3,6 +3,7 @@ import { Check, Circle, Flame, RotateCcw, Undo2 } from "lucide-react";
 
 import { Panel, Segmented, SourceLine } from "@/components/orbit/primitives";
 import { useAdhkar } from "@/hooks/orbit/useAdhkar";
+import { useKept, useScreen } from "@/hooks/orbit/useScreen";
 import type { AdhkarSession } from "@/lib/orbit/adhkar";
 import { leftOf, saidOf } from "@/lib/orbit/adhkarPlace";
 import { cn } from "@/lib/utils";
@@ -26,13 +27,14 @@ function streakOf(days: string[]): number {
 
 /** All of them on one page: the choice of whoever prefers a list. */
 export function AdhkarList({ initialSession, initialPlace = null }: { initialSession: AdhkarSession; /** Found by searching: this one comes into view. */ initialPlace?: number | null }) {
-  const [session, setSession] = useState<AdhkarSession>(initialSession);
+  const [session, setSession] = useKept<AdhkarSession>("session", initialSession);
   const { items, counts, countOf, loaded, days, started, say, takeBack, restart } = useAdhkar(session);
   const streak = streakOf(days);
   const found = initialPlace === null || session !== initialSession ? undefined : items[initialPlace]?.id;
+  const returning = useScreen()?.returning;
   useEffect(() => {
-    if (found && loaded) document.getElementById(`dhikr-${found}`)?.scrollIntoView({ block: "center" });
-  }, [found, loaded]);
+    if (found && loaded && !returning) document.getElementById(`dhikr-${found}`)?.scrollIntoView({ block: "center" });
+  }, [found, loaded, returning]);
   const left = leftOf(items, saidOf(counts, session, items));
   const completed = items.length - left.length;
 

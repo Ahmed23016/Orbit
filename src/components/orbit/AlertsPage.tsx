@@ -8,6 +8,7 @@ import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { Fold, NativeSelect, Row, Segmented, Switch } from "@/components/orbit/primitives";
 import { useNow } from "@/hooks/orbit/useNow";
 import { usePhoneReport } from "@/hooks/orbit/usePhoneReport";
+import { useKept, useScreen } from "@/hooks/orbit/useScreen";
 import { channelsInUse, findProblems, otherRemindersOn, prayerChannel, type AlertProblem, type PhoneReport, type TestAnswer } from "@/lib/orbit/alertHealth";
 import type { PlannedAlert } from "@/lib/orbit/alertPlan";
 import { settingsHere } from "@/lib/orbit/localTuning";
@@ -105,15 +106,16 @@ export function AlertsPage({
   useEffect(() => void getAlertStatus().then((status) => setUntil(status?.until ?? null)), [phone]);
   const [answer, setAnswer] = useState<TestAnswer | null>(null);
   const [refused, setRefused] = useState("");
-  const [open, setOpen] = useState<AlertFold | null>(initialFold ?? null);
+  const [open, setOpen] = useKept<AlertFold | null>("fold", initialFold ?? null);
+  const returning = useScreen()?.returning;
   const fold = (id: AlertFold) => ({ id: `alerts-${id}`, open: open === id, onToggle: () => setOpen(open === id ? null : id) });
   const show = useCallback((id: AlertFold) => {
     setOpen(id);
     requestAnimationFrame(() => document.getElementById(`alerts-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
-  }, []);
+  }, [setOpen]);
   useEffect(() => {
-    if (initialFold) document.getElementById(`alerts-${initialFold}`)?.scrollIntoView({ block: "center" });
-  }, [initialFold]);
+    if (initialFold && !returning) document.getElementById(`alerts-${initialFold}`)?.scrollIntoView({ block: "center" });
+  }, [initialFold, returning]);
   useEffect(() => stopChannelSound, []);
 
   const clock = (at: Date) => formatClock(at, location.timeZone, settings.timeFormat === "12h");

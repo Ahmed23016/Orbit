@@ -7,9 +7,7 @@ import { cancelPrayerAlerts, requestNotificationPermission, resetAlertActions, s
 import "./App.css";
 
 import { ErrorBoundary } from "@/components/orbit/ErrorBoundary";
-import type { AdhkarAsked, PracticeSection } from "@/components/orbit/PracticeView";
-import type { ToolKey } from "@/components/orbit/Tools";
-import { TabBar, type TabKey } from "@/components/orbit/TabBar";
+import { TabBar } from "@/components/orbit/TabBar";
 import { showToast, ToastHost } from "@/components/orbit/Toast";
 import { getTravelInfo } from "@/lib/orbit/insights";
 import { askedByPause, isValidPause, latestPause, pausedOn, releasePaused, type Pause } from "@/lib/orbit/pause";
@@ -36,12 +34,14 @@ import { YEAR_NIGHT } from "@/components/orbit/YearBand";
 import { TodayView } from "@/components/orbit/TodayView";
 
 import { useNow } from "@/hooks/orbit/useNow";
+import { usePlaces } from "@/hooks/orbit/usePlaces";
 import { usePrayedPlaces } from "@/hooks/orbit/usePrayedPlaces";
 import { usePrayerTracker } from "@/hooks/orbit/usePrayerTracker";
+import { useWide } from "@/hooks/orbit/useScene";
+import { ScreenContext } from "@/hooks/orbit/useScreen";
 import { useSettings } from "@/hooks/useSettings";
 
 import { defaultAdhkarSession, type AdhkarSession } from "@/lib/orbit/adhkar";
-import { isNewVisit } from "@/lib/orbit/adhkarPlace";
 import { AFTER_FOR } from "@/lib/orbit/worshipNow";
 import { calculationMethods, getMethodDetails, locationPresets } from "@/lib/orbit/constants";
 import {
@@ -65,6 +65,7 @@ import { ensureLanguage, isLanguageLoaded, setLanguage, setShowMeanings, setShow
 import { adoptPlaces, madeHere, settingsHere } from "@/lib/orbit/localTuning";
 import { timetableEnded, withTimetable } from "@/lib/orbit/timetable";
 import { elevationMinutes, layoutFor, type SettingsPatch } from "@/lib/orbit/settings";
+import { titleOf, type Page } from "@/lib/orbit/places";
 import type { SettingsPage } from "@/lib/orbit/settingsSearch";
 import { canOpenAppSettings, openAppSettings, syncCountdown } from "@/services/nativeBridge";
 
@@ -126,8 +127,6 @@ function askForNotifications() {
   });
 }
 
-const TAB_ORDER: TabKey[] = ["today", "calendar", "practice", "qibla", "settings"];
-
 export default function App() {
   const { settings, updateSettings, saveConfirmed, resetSettings, isReady } = useSettings();
   // Module-level language for t(); set before any child renders. Arabic loads on demand.
@@ -146,13 +145,6 @@ export default function App() {
   const [wasOnboardedAtLaunch, setWasOnboardedAtLaunch] = useState<boolean | null>(null);
   if (isReady && wasOnboardedAtLaunch === null) setWasOnboardedAtLaunch(settings.onboarded);
   const prefersDark = usePrefersDark();
-  const [tab, setTab] = useState<TabKey>("today");
-  // "Your prayers", opened from Today.
-  const [prayersOpen, setPrayersOpen] = useState(false);
-  const [practiceTool, setPracticeTool] = useState<ToolKey | null>(null);
-  const [practiceSection, setPracticeSection] = useState<PracticeSection>("home");
-  const [adhkarAsked, setAdhkarAsked] = useState<AdhkarAsked | null>(null);
-  const leftWorship = useRef(0);
   const [tasbihStart, setTasbihStart] = useState<number | undefined>(undefined);
   const tracker = usePrayerTracker();
   const [qada, setQada, qadaLoaded] = useStoredState<QadaStore>("orbit:qada", EMPTY_QADA);
@@ -164,9 +156,6 @@ export default function App() {
   const [pauses, setPauses] = useStoredState<Pause[]>("orbit:pauses", NO_PAUSES);
   const getPaused = useCallback((day: Date) => pausedOn(pauses, day), [pauses]);
   const first = useMemo(() => firstRecord(tracker.log, tracker.detail, pauses), [tracker.log, tracker.detail, pauses]);
-  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
-  // Changes to bring the open tab back to its first page.
-  const [tabVisit, setTabVisit] = useState(0);
   const prayedPlaces = usePrayedPlaces();
 
   const resolvedTheme =
@@ -258,6 +247,20 @@ export default function App() {
     () => withTimetable(calculated, local.timetable, coords.timeZone),
     [calculated, local.timetable, coords.timeZone]
   );
+
+  // Where someone is. The prayer day is that of the chosen place: on a new one Today and the Calendar begin anew.
+  const places = usePlaces({
+    wide: useWide(),
+    dayOf: (at) => {
+      const moment = new Date(at);
+      return dayKey(getPrayerDay(moment, getDateInTimeZone(moment, coords.timeZone), calc));
+    },
+    // Another language or text size draws everything anew. Arabic loads first.
+    drawn: isReady && languageReady ? `${settings.language} ${settings.textSize}` : null,
+  });
+  const { part: tab, visit, opener, slide, back: goBack } = places;
+  const { page } = visit;
+  const openFrom = places.open;
 
   // Counters for adhkār and tasbīḥ turn at Fajr, so an evening isn't cut off at midnight.
   setAppDayStart((day) => calc(day).fajr);
@@ -354,21 +357,9 @@ export default function App() {
     if (isReady) hideSplash();
   }, [isReady]);
 
-  // Android back: close an open overlay, else return to Today, else background the app.
-  const tabRef = useRef(tab);
-  useEffect(() => {
-    tabRef.current = tab;
-  }, [tab]);
-  useEffect(
-    () =>
-      installBackButton(() => {
-        if (tabRef.current === "today") return false;
-        setTab("today");
-        window.scrollTo({ top: 0 });
-        return true;
-      }),
-    []
-  );
+  // Android back: close what lies over the page, else go to what opened it, else to Today, else background the
+  // app. Escape on the web stops at the first page of a part.
+  useEffect(() => installBackButton((escape) => goBack(escape)), [goBack]);
 
   const { syncAlerts, nextAlert } = useAlertSync({
     isReady: isReady && tracker.isLoaded,
@@ -410,6 +401,12 @@ export default function App() {
   // After marking the current day's prayer (anywhere: the sky card, the tracker, an alert's
   // "Prayed" button), Today offers the after-prayer tasbīḥ.
   const [afterPrayer, setAfterPrayer] = useState<{ prayer: FardKey; at: number } | null>(null);
+  // Back on Today at Asr, nobody is asked how they prayed Dhuhr: the next prayer comes first.
+  const [lastTab, setLastTab] = useState(tab);
+  if (tab !== lastTab) {
+    setLastTab(tab);
+    if (tab === "today") setAfterPrayer((last) => (last && Date.now() - last.at >= AFTER_FOR ? null : last));
+  }
   const dismissAfterPrayer = useCallback(() => setAfterPrayer(null), []);
 
   /**
@@ -573,16 +570,12 @@ export default function App() {
         | { open?: string; session?: AdhkarSession; prayer?: FardKey; also?: FardKey; day?: string; lead?: number }
         | undefined;
       if (extra?.open === "adhkar") {
-        setPracticeSection("adhkar");
-        setAdhkarAsked(extra.session ? { session: extra.session } : null);
-        setTab("practice");
+        openFrom({ part: "practice", at: "adhkar", ...(extra.session ? { asked: { session: extra.session } } : {}) }, true);
         return;
       }
       // The test alert leads back to its question.
       if (extra?.open === "alerts") {
-        setSettingsPage("alerts");
-        setTabVisit((n) => n + 1);
-        setTab("settings");
+        openFrom({ part: "settings", at: "alerts" }, true);
         return;
       }
       if (!extra?.prayer || !extra.day) return;
@@ -601,7 +594,7 @@ export default function App() {
         } else {
           markPrayed(day, extra.also ? [extra.also, extra.prayer] : [extra.prayer]);
         }
-        setTab("today");
+        openFrom({ part: "today", at: "home" }, true);
       } else if (event.actionId === "snooze") {
         const { prayer, lead } = extra;
         const at = new Date(Date.now() + 10 * 60000);
@@ -616,7 +609,7 @@ export default function App() {
           if (ok) showToast({ text: t("Orbit reminds you again in 10 minutes.") });
         });
       } else {
-        setTab("today");
+        openFrom({ part: "today", at: "home" }, true);
       }
     };
     handle();
@@ -626,33 +619,6 @@ export default function App() {
   useEffect(() => {
     resetAlertActions();
   }, [settings.language]);
-
-  // Tabs slide in from the side you're moving towards (mirrored in Arabic).
-  const [slide, setSlide] = useState<"next" | "prev" | null>(null);
-  const changeTab = useCallback((next: TabKey) => {
-    // An adhkār session opened from an alert applies to that visit only.
-    if (next !== "practice") {
-      setAdhkarAsked(null);
-      setPracticeTool(null);
-    }
-    // Back on Today at Asr, nobody is asked how they prayed Dhuhr: the next prayer comes first.
-    if (next === "today") setAfterPrayer((last) => (last && Date.now() - last.at >= AFTER_FOR ? null : last));
-    setSettingsPage(null);
-    setPrayersOpen(false);
-    setTab((current) => {
-      if (current !== next) setSlide(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(current) ? "next" : "prev");
-      return next;
-    });
-    window.scrollTo({ top: 0 });
-  }, []);
-
-  const [atPause, setAtPause] = useState(false);
-  const openPrayers = useCallback((open: boolean, pause = false) => {
-    setPrayersOpen(open);
-    setAtPause(pause);
-    setSlide(open ? "next" : "prev");
-    window.scrollTo({ top: 0 });
-  }, []);
 
   const locator = useLocator({ isReady, automaticLocation: settings.automaticLocation, updateSettings });
   const { isLocating } = locator;
@@ -728,16 +694,17 @@ export default function App() {
       onAction: () => void updateSettings(before),
     });
   };
-  const openTool = (tool: ToolKey) => {
-    changeTab("practice");
-    setPracticeTool(tool);
-    setPracticeSection("more");
+  const open = (next: Page) => openFrom(next);
+  const openSettingsPage = (at: SettingsPage) => open({ part: "settings", at });
+  const openPrayers = (pause = false) => open({ part: "today", at: "prayers", pause });
+  const goBackHere = () => void goBack();
+  const backLabel = opener ? t(titleOf(opener.page)) : undefined;
+  // Whatever draws the page anew leaves what was touched in view.
+  const updateSettingsPage = (patch: SettingsPatch) => {
+    if (patch.language || patch.textSize) places.hold();
+    if (patch.showTracker === false) places.closePrayers();
+    updateHere(patch);
   };
-  const openSettingsPage = (page: SettingsPage) => {
-    changeTab("settings");
-    setSettingsPage(page);
-  };
-  const showPrayers = tab === "today" && prayersOpen && settings.showTracker;
   const trackerActions = {
     getDone: tracker.getDone,
     toggle: togglePrayer,
@@ -781,9 +748,10 @@ export default function App() {
             </div>
           }
         >
-        <ErrorBoundary key={showPrayers ? "prayers" : tab}>
+        <ErrorBoundary key={places.screenId}>
+        <ScreenContext value={places.screen}>
         <div className={slide ? `orbit-slide-${slide}` : undefined}>
-        {showPrayers ? (
+        {page.part === "today" && page.at === "prayers" ? (
           <PrayersView
             look={look}
             onSkyAtTop={setSkyAtTop}
@@ -795,14 +763,12 @@ export default function App() {
             locationLabel={coords.label}
             hijriMethod={settings.hijriMethod}
             hijriAdjustment={settings.hijriAdjustment}
-            atPause={atPause}
-            onBack={() => openPrayers(false)}
-            onOpenQada={() => {
-              setPracticeSection("qada");
-              changeTab("practice");
-            }}
+            atPause={page.pause}
+            onBack={goBackHere}
+            backLabel={backLabel}
+            onOpenQada={() => open({ part: "practice", at: "qada" })}
           />
-        ) : tab === "today" ? (
+        ) : page.part === "today" ? (
           <TodayView
             look={look}
             onSkyAtTop={setSkyAtTop}
@@ -849,7 +815,7 @@ export default function App() {
               }}
               onTurnOff={() => void updateSettings({ notifications: { enabled: false } })}
             />
-            <ZakatCard settings={settings} onOpen={() => openTool("zakat")} />
+            <ZakatCard settings={settings} onOpen={() => open({ part: "practice", at: "more", tool: "zakat" })} />
             <ExactAlarmCard needed={settings.notifications.enabled} />
             {tracker.isLoaded ? <BackupNotice log={tracker.log} now={skyNow} onOpen={() => openSettingsPage("data")} /> : null}
             </>}
@@ -862,25 +828,14 @@ export default function App() {
             method={methodInfo}
             onStartTasbih={() => {
               setTasbihStart(Date.now());
-              setPracticeSection("after");
-              changeTab("practice");
+              open({ part: "practice", at: "after" });
             }}
             afterPrayer={afterPrayer?.prayer ?? null}
             onDismissAfterPrayer={dismissAfterPrayer}
-            onOpenAdhkar={(session) => {
-              setAdhkarAsked({ session: session });
-              setPracticeSection("adhkar");
-              changeTab("practice");
-            }}
-            onOpenDuas={() => {
-              setPracticeSection("duas");
-              changeTab("practice");
-            }}
+            onOpenAdhkar={(session) => open({ part: "practice", at: "adhkar", asked: { session } })}
+            onOpenDuas={() => open({ part: "practice", at: "duas" })}
             weeklyFasts={settings.fastingReminders}
-            onOpenNames={() => {
-              setPracticeSection("names");
-              changeTab("practice");
-            }}
+            onOpenNames={() => open({ part: "practice", at: "names" })}
             calc={calc}
             altAsrCalc={altAsrCalc}
             madhab={settings.madhab}
@@ -939,11 +894,10 @@ export default function App() {
                   }
                 : undefined
             }
-            tracker={{ ...trackerActions, enabled: settings.showTracker, onOpen: () => openPrayers(true) }}
+            tracker={{ ...trackerActions, enabled: settings.showTracker, onOpen: () => openPrayers() }}
           />
-        ) : tab === "calendar" ? (
+        ) : page.part === "calendar" ? (
           <MonthView
-            key={coords.timeZone}
             look={look}
             onSkyAtTop={setSkyAtTop}
             calc={calc}
@@ -960,14 +914,20 @@ export default function App() {
             saidNo={trackerActions.saidNo}
             onToggle={togglePrayer}
           />
-        ) : tab === "practice" ? (
+        ) : page.part === "practice" ? (
           <PracticeView
             look={look}
             onSkyAtTop={setSkyAtTop}
             setting={setting}
             simple={settings.simpleMode}
             tasbihStart={tasbihStart}
-            initialTool={practiceTool}
+            initialTool={page.tool}
+            onOpenTool={(tool) => {
+              // The list is where this tool was opened, or a page of its own.
+              if (tool) open({ part: "practice", at: "more", tool });
+              else if (opener?.page.part === "practice" && opener.page.at === "more" && !opener.page.tool) goBackHere();
+              else open({ part: "practice", at: "more" });
+            }}
             tools={{
               settings: local,
               onUpdate: updateHere,
@@ -981,25 +941,27 @@ export default function App() {
               ishaAngle: methodInfo.ishaAngle,
               onOpenMosqueSettings: () => openSettingsPage("mosque"),
             }}
-            section={practiceSection}
-            onSectionChange={setPracticeSection}
+            section={page.at}
+            onSectionChange={(at, asked) => open({ part: "practice", at, ...(asked ? { asked } : {}) })}
+            onBack={goBackHere}
+            backLabel={backLabel}
+            atTodaysName={visit.from === "today"}
             onUpdate={updateSettings}
-            adhkarAsked={adhkarAsked}
-            onAskAdhkar={setAdhkarAsked}
+            adhkarAsked={page.asked ?? null}
             marked={afterPrayer}
             adhkarNow={() => {
               const today = calc(getDateInTimeZone(new Date(), coords.timeZone));
               return defaultAdhkarSession(new Date(), today.fajr, today.asr);
             }}
           />
-        ) : tab === "qibla" ? (
+        ) : page.part === "qibla" ? (
           <QiblaView
             look={look}
             onSkyAtTop={setSkyAtTop}
             onOpenMosques={
               settings.simpleMode
                 ? undefined
-                : () => openTool("mosques")
+                : () => open({ part: "practice", at: "more", tool: "mosques" })
             }
             latitude={coords.latitude}
             longitude={coords.longitude}
@@ -1035,20 +997,16 @@ export default function App() {
           />
         ) : (
           <SettingsView
-            key={tabVisit}
-            initialPage={settingsPage}
-            onFindMosque={() => openTool("mosques")}
+            initialPage={page.at === "home" ? null : page.at}
+            fold={page.fold}
+            edit={page.edit}
+            onOpenPage={(at, fold, edit) => open({ part: "settings", at, ...(fold ? { fold } : {}), ...(edit ? { edit } : {}) })}
+            onBack={goBackHere}
+            backLabel={backLabel}
+            onFindMosque={() => open({ part: "practice", at: "more", tool: "mosques" })}
             onAlertsAllowed={syncAlerts}
             nextAlert={nextAlert}
-            onLeaveFor={(place) => {
-              if (place === "qada") {
-                setPracticeSection("qada");
-                changeTab("practice");
-              } else {
-                changeTab("today");
-                openPrayers(true, place === "pause");
-              }
-            }}
+            onLeaveFor={(place) => (place === "qada" ? open({ part: "practice", at: "qada" }) : openPrayers(place === "pause"))}
             locationNotice={methodCard}
             look={look}
             onSkyAtTop={setSkyAtTop}
@@ -1056,9 +1014,12 @@ export default function App() {
             settings={settings}
             location={coords}
             calcFor={calcFor}
-            onUpdate={updateHere}
+            onUpdate={updateSettingsPage}
             onSave={saveConfirmed}
-            onReset={() => void resetSettings()}
+            onReset={() => {
+              places.startOver();
+              void resetSettings();
+            }}
             onPresetChange={handlePresetChange}
             onCoordsChange={handleCoordsChange}
             onLocateMe={() => void locateMe()}
@@ -1068,27 +1029,14 @@ export default function App() {
           />
         )}
         </div>
+        </ScreenContext>
         </ErrorBoundary>
         </Suspense>
       </main>
 
       <TabBar
         value={tab}
-        onChange={(next) => {
-          // The tab you are on leads back to its first page.
-          if (next === tab) {
-            setPracticeSection("home");
-            setPracticeTool(null);
-            setTabVisit((n) => n + 1);
-          } else if (tab === "practice") {
-            leftWorship.current = Date.now();
-          } else if (next === "practice" && isNewVisit(leftWorship.current, Date.now())) {
-            // After a while Worship opens with what fits now, not with what was open then.
-            setPracticeSection("home");
-            setPracticeTool(null);
-          }
-          changeTab(next);
-        }}
+        onChange={places.choose}
         overSky={tab !== "practice" && horizon !== "plain"} />
       <ToastHost />
 

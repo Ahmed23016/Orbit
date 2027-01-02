@@ -348,7 +348,7 @@ export function LocationSettings({
             />
           </Row>
 
-          <Disclosure title={t("Enter coordinates")}>
+          <Disclosure title={t("Enter coordinates")} keep="coordinates">
             <ManualCoordinates
               key={`${location.latitude}:${location.longitude}`}
               location={location}

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { t, tRef } from "@/lib/i18n";
 import { gradingText } from "@/lib/orbit/gradings";
 import { useNow } from "@/hooks/orbit/useNow";
+import { useKept } from "@/hooks/orbit/useScreen";
 import { formatCountdown } from "@/lib/orbit/time";
 
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {
@@ -37,13 +38,24 @@ export function Disclosure({
   title,
   children,
   defaultOpen = false,
+  keep = null,
 }: {
   title: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
+  /** The name under which the page remembers whether it was open. */
+  keep?: string | null;
 }) {
+  const [touched, setTouched] = useKept<boolean | null>(keep === null ? null : `fold:${keep}`, null);
+  const open = touched ?? defaultOpen;
   return (
-    <details open={defaultOpen} className="group">
+    <details
+      open={open}
+      onToggle={(event) => {
+        if (event.currentTarget.open !== open) setTouched(event.currentTarget.open);
+      }}
+      className="group"
+    >
       <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 px-4 text-base text-o-text">
         {title}
         <ChevronDown className="orbit-chevron h-4 w-4 text-o-faint transition-transform" />

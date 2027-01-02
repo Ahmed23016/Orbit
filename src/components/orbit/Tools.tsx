@@ -20,12 +20,12 @@ import { t } from "@/lib/i18n";
 import { bearingToCompassPoint, distanceKm } from "@/lib/orbit/astronomy";
 import { nextHijriOccurrence, type Hawl } from "@/lib/orbit/reminders";
 import { PRAYER_LABELS } from "@/lib/orbit/schedule";
+import { TOOL_TITLES, type ToolKey } from "@/lib/orbit/places";
 import type { AppSettings, SettingsPatch } from "@/lib/orbit/settings";
 import { appToday, formatClock, formatDay, getDateInTimeZone, getHijriParts, hijriMonthName, pad } from "@/lib/orbit/time";
 import type { LocationPreset } from "@/lib/orbit/types";
 import { flightPrayers, upcomingEclipses, zakatDue } from "@/lib/orbit/tools";
 import { cn } from "@/lib/utils";
-import { useBackHandler } from "@/services/native";
 import { logError } from "@/services/errorLog";
 
 export type ToolsContext = {
@@ -44,31 +44,26 @@ export type ToolsContext = {
   onChooseMosque: (name: string) => void;
 };
 
-export type ToolKey = "zakat" | "eclipses" | "mosques" | "flight";
-
-const TOOLS: Array<{ key: ToolKey; title: string; hint: string }> = [
-  { key: "zakat", title: "Zakāt", hint: "Calculator and your zakāt year" },
-  { key: "eclipses", title: "Eclipses", hint: "Upcoming eclipses here, and the eclipse prayer" },
-  { key: "mosques", title: "Mosques nearby", hint: "Find mosques around you" },
-  { key: "flight", title: "Prayer in flight", hint: "When each prayer falls during a flight" },
+const TOOLS: Array<{ key: ToolKey; hint: string }> = [
+  { key: "zakat", hint: "Calculator and your zakāt year" },
+  { key: "eclipses", hint: "Upcoming eclipses here, and the eclipse prayer" },
+  { key: "mosques", hint: "Find mosques around you" },
+  { key: "flight", hint: "When each prayer falls during a flight" },
 ];
 
 const inputClass =
   "h-11 w-full rounded-xl bg-o-surface-2 px-3 text-sm text-o-text tabular-nums outline-none placeholder:text-o-faint focus-visible:ring-2 focus-visible:ring-o-accent";
 
-/** Worship → Tools: a list, each opening in place with a Back button. */
-export function ToolsHub({ initialTool = null, ...ctx }: ToolsContext & { initialTool?: ToolKey | null }) {
-  const [open, setOpen] = useState<ToolKey | null>(initialTool);
-  useBackHandler(open ? () => setOpen(null) : null);
+/** Worship → Tools: a list, and each tool as its own page. */
+export function ToolsHub({ initialTool: open = null, onOpenTool, ...ctx }: ToolsContext & { initialTool?: ToolKey | null; /** Null for the list. */ onOpenTool?: (tool: ToolKey | null) => void }) {
   if (open) {
-    const tool = TOOLS.find((item) => item.key === open)!;
     return (
       <div className="grid gap-4">
-        <button type="button" onClick={() => setOpen(null)} className="flex items-center min-h-11 gap-2 justify-self-start text-[0.9375rem] font-medium text-o-accent">
+        <button type="button" onClick={() => onOpenTool?.(null)} className="flex items-center min-h-11 gap-2 justify-self-start text-[0.9375rem] font-medium text-o-accent">
           <ArrowLeft className="h-4 w-4" />
           {t("All tools")}
         </button>
-        <h2 className="text-[1.5rem] font-medium tracking-tight">{t(tool.title)}</h2>
+        <h2 className="text-[1.5rem] font-medium tracking-tight">{t(TOOL_TITLES[open])}</h2>
         {open === "zakat" ? <ZakatTool {...ctx} /> : null}
         {open === "eclipses" ? <EclipsesTool {...ctx} /> : null}
         {open === "mosques" ? <MosquesTool {...ctx} /> : null}
@@ -78,15 +73,15 @@ export function ToolsHub({ initialTool = null, ...ctx }: ToolsContext & { initia
   }
   return (
     <ul>
-      {TOOLS.map(({ key, title, hint }) => (
+      {TOOLS.map(({ key, hint }) => (
         <li key={key} className="border-b border-o-line">
           <button
             type="button"
-            onClick={() => setOpen(key)}
+            onClick={() => onOpenTool?.(key)}
             className="flex min-h-[4.5rem] w-full items-center justify-between gap-4 py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70"
           >
             <span className="min-w-0">
-              <span className="block text-base font-medium">{t(title)}</span>
+              <span className="block text-base font-medium">{t(TOOL_TITLES[key])}</span>
               <span className="mt-0.5 block text-[0.9375rem] leading-snug text-o-muted">{t(hint)}</span>
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-o-muted" />

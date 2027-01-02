@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
 import type { HorizonLook } from "@/components/orbit/HorizonHero";
@@ -8,6 +8,7 @@ import { QuietHero } from "@/components/orbit/QuietHero";
 import { showToast } from "@/components/orbit/Toast";
 import { useNow } from "@/hooks/orbit/useNow";
 import { useWide } from "@/hooks/orbit/useScene";
+import { useKept, useScreen } from "@/hooks/orbit/useScreen";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { isRtl, t, tn } from "@/lib/i18n";
 import type { Pause, PausePoint } from "@/lib/orbit/pause";
@@ -48,7 +49,6 @@ import {
 import { stateText } from "@/lib/orbit/todayState";
 import type { HijriMethodKey } from "@/lib/orbit/types";
 import { cn } from "@/lib/utils";
-import { useBackHandler } from "@/services/native";
 
 export type TrackerActions = {
   getDone: (day: Date) => FardKey[];
@@ -92,6 +92,8 @@ type PrayersViewProps = {
   hijriMethod: HijriMethodKey;
   hijriAdjustment: number;
   onBack: () => void;
+  /** What Back leads to, if that isn't Today. */
+  backLabel?: string;
   /** Opens at the pause, for someone who looked for it. */
   atPause?: boolean;
   /** Goes to Worship → Qaḍāʾ. */
@@ -237,13 +239,14 @@ export function PrayersView({
   hijriMethod,
   hijriAdjustment,
   onBack,
+  backLabel,
   atPause = false,
   onOpenQada,
 }: PrayersViewProps) {
-  useBackHandler(onBack);
+  const returning = useScreen()?.returning;
   useEffect(() => {
-    if (atPause) document.getElementById("prayers-pause")?.scrollIntoView({ block: "center" });
-  }, [atPause]);
+    if (atPause && !returning) document.getElementById("prayers-pause")?.scrollIntoView({ block: "center" });
+  }, [atPause, returning]);
   const wide = useWide();
   const now = useNow(30000);
   const today = getDateInTimeZone(now, timeZone);
@@ -251,9 +254,9 @@ export function PrayersView({
   const prayerDay = getPrayerDay(now, today, calc);
   const { getDone, getQuality, getSunnah, getPaused } = tracker;
 
-  const [weeksBack, setWeeksBack] = useState(0);
-  const [picked, setPicked] = useState<{ day: Date; prayer: FardKey | null }>({ day: prayerDay, prayer: null });
-  const [heatBack, setHeatBack] = useState(0);
+  const [weeksBack, setWeeksBack] = useKept("week", 0);
+  const [picked, setPicked] = useKept<{ day: Date; prayer: FardKey | null }>("picked", { day: prayerDay, prayer: null });
+  const [heatBack, setHeatBack] = useKept("heat", 0);
   const table = useRef<HTMLElement>(null);
 
   const weekEnd = shiftDay(prayerDay, -7 * weeksBack);
@@ -332,7 +335,7 @@ export function PrayersView({
         onSkyAtTop={onSkyAtTop}
         setting={{ calc, timeZone, latitude, longitude, locationLabel, hijriMethod, hijriAdjustment }}
         title={t("Your prayers")}
-        back={{ label: t("Today"), onClick: onBack }}
+        back={{ label: backLabel ?? t("Today"), onClick: onBack }}
       />
 
       <div className="orbit-page grid grid-cols-1 items-start gap-10 pt-2 lg:grid-cols-[1.25fr_1fr] lg:gap-24 lg:pt-4">
@@ -802,7 +805,7 @@ function PeriodReview({
   hijriAdjustment: number;
 }) {
   const [fasts] = useStoredState<{ kept: string[] }>("orbit:fasts", { kept: [] });
-  const [period, setPeriod] = useState<"year" | "ramadan">("year");
+  const [period, setPeriod] = useKept<"year" | "ramadan">("fasts", "year");
   const time = today.getTime();
   const { hijri, yearDays, ramadanYear, ramadanDays } = useMemo(() => {
     const today = new Date(time);

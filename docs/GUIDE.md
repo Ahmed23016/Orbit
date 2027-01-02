@@ -27,6 +27,10 @@ be switched on at the end or later in Settings.
 | Refresh the times | Pull down on the Today screen |
 | Switch saved places | Hold the place name at the top of Today |
 
+Back returns to the page you came from, at the same place; the arrow at the top names it. Every part of the menu stays
+where you left it until you close Orbit, and tapping the part you are in goes to its first page. On a new prayer day
+Today starts at the top and the Calendar shows today.
+
 ## Where to find settings
 
 - Simple mode and the live wallpaper: Settings → Appearance & language → Today screen.

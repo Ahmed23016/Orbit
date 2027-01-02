@@ -4,6 +4,7 @@ import { Bookmark, BookOpenText, Check, ChevronRight, Copy, Search, Share2, X } 
 import { Disclosure, Panel, SectionLabel, SourceLine } from "@/components/orbit/primitives";
 import { showToast } from "@/components/orbit/Toast";
 import { useModal } from "@/hooks/orbit/useModal";
+import { useKept, useScreen } from "@/hooks/orbit/useScreen";
 import { useStoredState, vibrate } from "@/hooks/orbit/useStoredState";
 import { DUA_GROUPS, NAME_DETAILS, NAMES, nameFor, reminderFor, type Dua } from "@/lib/orbit/knowledge";
 import { guideFor } from "@/lib/orbit/prayerGuide";
@@ -254,10 +255,13 @@ function DuaRow({
   favourite,
   onFavourite,
   defaultOpen = false,
+  keep,
 }: {
   dua: Dua;
   favourite: boolean;
   onFavourite: () => void;
+  /** The name under which the page remembers whether it was open. */
+  keep?: string;
   defaultOpen?: boolean;
 }) {
   // What is shown is what is copied.
@@ -278,7 +282,7 @@ function DuaRow({
     }
   };
   return (
-    <Disclosure title={t(dua.title)} defaultOpen={defaultOpen}>
+    <Disclosure title={t(dua.title)} defaultOpen={defaultOpen} keep={keep}>
       <Arabic>{dua.arabic}</Arabic>
       {pronunciationShown() ? <p className="mt-2 text-[1rem] leading-relaxed italic">{DUA_LATIN[dua.id]}</p> : null}
       {showEnglishMeanings() ? <p className="mt-2 text-[0.9375rem] leading-relaxed text-o-muted" dir="auto">{dua.meaning}</p> : null}
@@ -335,7 +339,8 @@ export function DuaList() {
   const { favourites, toggle } = useDuaFavourites();
   const all = DUA_GROUPS.flatMap((group) => group.duas);
   const saved = favourites.flatMap((id) => all.find((dua) => dua.id === id) ?? []);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKept("query", "");
+  useBackHandler(query ? () => setQuery("") : null);
   const q = query.trim();
   const groups = searchDuas(q, t);
 
@@ -358,7 +363,7 @@ export function DuaList() {
           <SectionLabel>{t("Your favourites")}</SectionLabel>
           <Panel className="divide-y divide-o-line overflow-hidden">
             {saved.map((dua) => (
-              <DuaRow key={dua.id} dua={dua} favourite onFavourite={() => toggle(dua.id)} />
+              <DuaRow key={dua.id} keep={`saved-${dua.id}`} dua={dua} favourite onFavourite={() => toggle(dua.id)} />
             ))}
           </Panel>
         </div>
@@ -371,6 +376,7 @@ export function DuaList() {
             {group.duas.map((dua) => (
               <DuaRow
                 key={`${dua.id}-${q.length > 0}`}
+                keep={`${dua.id}-${q.length > 0}`}
                 dua={dua}
                 defaultOpen={q.length > 0}
                 favourite={favourites.includes(dua.id)}
@@ -416,14 +422,15 @@ function NameExplanation({ index }: { index: number }) {
   );
 }
 
-export function NamesList({ today }: { today: Date }) {
+export function NamesList({ today, atToday = false }: { today: Date; /** Asked for today's Name: it comes into view. */ atToday?: boolean }) {
   const todays = nameFor(today).index;
   const [learned, setLearned] = useStoredState<number[]>("orbit:names-learned", []);
-  const [open, setOpen] = useState<number | null>(todays);
+  const [open, setOpen] = useKept<number | null>("open", todays);
+  const returning = useScreen()?.returning;
 
   useEffect(() => {
-    document.getElementById(`name-${todays}`)?.scrollIntoView({ block: "center" });
-  }, [todays]);
+    if (atToday && !returning) document.getElementById(`name-${todays}`)?.scrollIntoView({ block: "center" });
+  }, [atToday, returning, todays]);
 
   const toggleLearned = (index: number) => {
     const has = learned.includes(index);

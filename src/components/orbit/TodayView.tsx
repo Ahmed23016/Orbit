@@ -23,6 +23,7 @@ import { zoneText } from "@/components/orbit/TodayNotices";
 import { useNextOccasion } from "@/hooks/orbit/useNextOccasion";
 import { useNow } from "@/hooks/orbit/useNow";
 import { useRightNow, type RightNowProps } from "@/hooks/orbit/useRightNow";
+import { useKept } from "@/hooks/orbit/useScreen";
 import { informationOf } from "@/lib/orbit/information";
 import { getPrayerWindows, getTravelInfo } from "@/lib/orbit/insights";
 import { getJamaahTime } from "@/lib/orbit/jamaah";
@@ -171,7 +172,7 @@ export function TodayView({
   const todayTimes = calc(today);
   const prayerDay = getPrayerDay(now, today, calc);
   const [sheet, setSheet] = useState<{ key: PrayerKey; day: Date } | null>(null);
-  const [comingOpen, setComingOpen] = useState(false);
+  const [comingOpen, setComingOpen] = useKept("coming", false);
   const list = timesList({ stays: simple || timetable, now, today, calc });
   const { day: listDay, times: listTimes, upcoming } = list;
 

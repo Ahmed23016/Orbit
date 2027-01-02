@@ -167,6 +167,7 @@ export function TasbihCounter({
   mode,
   title,
   onBack,
+  backLabel,
   look,
   onSkyAtTop,
   setting,
@@ -177,6 +178,8 @@ export function TasbihCounter({
   title: string;
   /** The way back on a phone; a wide screen has the menu. */
   onBack?: () => void;
+  /** What Back leads to, if that isn't Worship. */
+  backLabel?: string;
   look: HorizonLook;
   onSkyAtTop?: (atTop: boolean) => void;
   setting: Setting;
@@ -440,7 +443,7 @@ export function TasbihCounter({
               <button
                 type="button"
                 onClick={onBack}
-                aria-label={t("Worship")}
+                aria-label={backLabel ?? t("Worship")}
                 className="pointer-events-auto -ms-3 grid h-11 w-11 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-current active:opacity-70"
               >
                 <ChevronLeft className="h-5 w-5" />

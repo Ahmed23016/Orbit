@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { X } from "lucide-react";
 
+import { useKept } from "@/hooks/orbit/useScreen";
 import { t } from "@/lib/i18n";
 import type { ReminderId } from "@/lib/orbit/reminderOrder";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,7 @@ const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-o-accent";
 const LINE_BUTTON = cn("orbit-touch min-h-10 shrink-0 rounded-lg px-1.5 text-[0.9375rem] font-medium text-o-accent transition active:opacity-70", FOCUS);
 
 export function TodayLine({ item }: { item: TodayLineItem }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`line-${item.id}`, false);
   return (
     <div className="orbit-fade py-1.5">
       <div className="flex min-h-11 items-center gap-1">

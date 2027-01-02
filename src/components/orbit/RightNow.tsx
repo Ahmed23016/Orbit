@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { X } from "lucide-react";
 
 import { IftarDua } from "@/components/orbit/IftarDua";
 import { LiveCountdown } from "@/components/orbit/primitives";
 import type { TodayLineItem } from "@/components/orbit/TodayLine";
 import { useRightNow, type RightNowProps } from "@/hooks/orbit/useRightNow";
+import { useKept } from "@/hooks/orbit/useScreen";
 import { vibrate } from "@/hooks/orbit/useStoredState";
 import { t } from "@/lib/i18n";
 import { combinedWith } from "@/lib/orbit/record";
@@ -48,7 +49,7 @@ export function RightNow(props: RightNowProps) {
   const { prayerDay, timeZone, hour12, tracker, afterPrayer } = props;
   const found = useRightNow(props);
   // Which prayer was answered with "alone": until then neither answer is shown as chosen.
-  const [alone, setAlone] = useState("");
+  const [alone, setAlone] = useKept("alone", "");
   if (!found) return null;
   const { fast, askFast, moments: [moment = null] } = found;
   const clock = (date: Date) => formatClock(date, timeZone, hour12);

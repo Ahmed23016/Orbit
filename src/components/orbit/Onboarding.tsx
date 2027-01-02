@@ -15,6 +15,7 @@ import { OpenSettingsButton } from "@/components/orbit/OpenSettingsButton";
 import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
 import { getExactAlarmState, requestNotificationPermission } from "@/services/prayerNotifications";
 import { useModal } from "@/hooks/orbit/useModal";
+import { useBackHandler } from "@/services/native";
 import { t } from "@/lib/i18n";
 
 type OnboardingProps = {
@@ -44,6 +45,8 @@ export function Onboarding({
   locationError,
 }: OnboardingProps) {
   const [step, setStep] = useState(0);
+  // One step back, with the answers kept. On the first one Back leaves the app.
+  useBackHandler(step > 0 ? () => setStep(step - 1) : null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useModal(dialogRef);
   const [alertsMessage, setAlertsMessage] = useState("");

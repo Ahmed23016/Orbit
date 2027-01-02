@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { NoticeLine } from "@/components/orbit/noticeLine";
@@ -6,6 +6,7 @@ import { showToast } from "@/components/orbit/Toast";
 import { useAlertsBlocked } from "@/hooks/orbit/useAlertsBlocked";
 import { useCompletedHawl } from "@/hooks/orbit/useCompletedHawl";
 import { useExactAlarm } from "@/hooks/orbit/useExactAlarm";
+import { useKept } from "@/hooks/orbit/useScreen";
 import { useStoredState } from "@/hooks/orbit/useStoredState";
 import { t, tn } from "@/lib/i18n";
 import { calculationMethods } from "@/lib/orbit/constants";
@@ -40,7 +41,7 @@ function Notice({
   const button =
     "orbit-touch min-h-10 rounded-[0.625rem] px-3.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-o-accent active:scale-95";
   const onLine = useContext(NoticeLine);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`notice-${title}`, false);
   const count = onLine?.count;
   const waits = onLine !== null && onLine.quiet && !times && !open;
   useEffect(() => {

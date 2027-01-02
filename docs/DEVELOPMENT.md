@@ -42,6 +42,9 @@ docs/                   guide, sources, plans and the wallpaper preview page (ol
   string has no Arabic translation or if an Arabic screen shows English text.
 - Colours come from the `--o-*` CSS variables. Palettes are defined in `src/lib/orbit/palettes.ts`; a
   test checks every text colour for WCAG AA contrast.
+- Where someone is, and where Back leads, is decided in `src/lib/orbit/places.ts` (pure, tested). Open a page with
+  `open()` from `usePlaces`, never with a state of its own. What a page should still show when someone returns
+  (a fold, a search, a week) uses `useKept` in place of `useState`; it is forgotten when the app closes.
 - Every stored key must be included in the backup or listed as deliberately excluded; a test checks this.
 - The live wallpaper is drawn by `src/lib/orbit/wallpaperArt.ts` (for the in-app preview) and by
   `SkyWallpaperService.java` (on Android). The two should be kept in sync. `docs/wallpaper-preview.html`

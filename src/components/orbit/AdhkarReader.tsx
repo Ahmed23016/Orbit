@@ -69,6 +69,7 @@ export function AdhkarReader({
   onPronunciation,
   onMeanings,
   onLeave,
+  backLabel,
   wide,
   ready,
 }: {
@@ -83,6 +84,8 @@ export function AdhkarReader({
   /** English meanings while the app is in Arabic. */
   onMeanings: (show: boolean) => void;
   onLeave: () => void;
+  /** What leaving leads to, if that isn't Worship. */
+  backLabel?: string;
   wide: boolean;
   /** `reading` has been loaded. */
   ready: boolean;
@@ -119,20 +122,19 @@ export function AdhkarReader({
     setPlace(null);
     setTrail([]);
   }, []);
-  // Coming back hours later is a new visit: this evening's adhkār, not the rest of this morning's.
+  // Away for an hour, also past Asr, someone finds the one they were reading. On a new prayer day these begin anew.
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
-      const next = sessionNow();
-      if (isNewVisit(lastTouch.current, clock()) && (session !== next || day !== worshipStamp())) {
-        open(next);
+      if (isNewVisit(lastTouch.current, clock()) && day !== worshipStamp()) {
+        open(sessionNow());
         setSheet(null);
       }
       lastTouch.current = clock();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [session, sessionNow, day, open]);
+  }, [sessionNow, day, open]);
 
   const item = items[at];
   const count = item ? countOf(item.id) : 0;
@@ -360,7 +362,7 @@ export function AdhkarReader({
           {wide ? (
             <span />
           ) : (
-            <button type="button" onClick={onLeave} aria-label={t("Worship")} className={cn("-ms-2 grid h-11 w-11 place-items-center rounded-full", FOCUS)}>
+            <button type="button" onClick={onLeave} aria-label={backLabel ?? t("Worship")} className={cn("-ms-2 grid h-11 w-11 place-items-center rounded-full", FOCUS)}>
               <ChevronLeft className="h-5 w-5" />
             </button>
           )}

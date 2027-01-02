@@ -20,6 +20,11 @@ What changed for people who use Orbit. The newest version is on top. Downloads a
 - Fixed: very quick presses of a volume key could be lost.
 - Taking one back from finished adhkār brings their alert for that day back.
 - Orbit says what you marked, not what you said: "All morning adhkār are marked". Something said once has no number.
+- Back returns to the page you came from, at the same place, and the arrow at the top names it. Mosques opened from the Qibla leads back to the Qibla.
+- Each part of the menu stays where you left it, with what you opened or searched, until you close Orbit. Tapping the part you are in goes to its first page. On a new prayer day Today starts at the top and the Calendar shows today.
+- Changing the language keeps you on the same page.
+- Back clears a search first, in Settings, Worship and the duʿāʾs. While setting up Orbit it goes one step back, with your answers kept.
+- The 99 Names open at the top from Worship, and at today's Name from Today.
 
 ## [2.11.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.11.0) · 2026-12-27
 

@@ -2877,5 +2877,144 @@ for (const [name, lat, lng, bearing, km] of [
   }
 }
 
+// ---------- UX2: Back goes back, and the place is kept ----------
+{
+  const P = await import("../src/lib/orbit/places");
+  const { openPage, goBack, choosePart, comeBack, openVisit, openerOf, startPlaces, titleOf, withoutPrayers, PARTS } = P;
+  type Places = import("../src/lib/orbit/places").Places;
+  type Page = import("../src/lib/orbit/places").Page;
+  const { SETTINGS_GROUPS } = await import("../src/lib/orbit/settingsSearch");
+  const { PART_TITLES } = await import("../src/lib/orbit/worshipSearch");
+
+  const ams = createPrayerCalculator(52.37, 4.9, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const tokyo = createPrayerCalculator(35.68, 139.69, "mwl", "shafi", DEFAULT_PRAYER_ADJUSTMENT_SETTINGS, "auto");
+  const dayIn = (calc: typeof ams, zone: string) => (at: number) => dayKey(getPrayerDay(new Date(at), getDateInTimeZone(new Date(at), zone), calc));
+  const day = dayIn(ams, "Europe/Amsterdam");
+  const noon = Date.parse("2027-01-02T12:00:00+01:00");
+  const MIN = 60000;
+  const at = (places: Places) => titleOf(openVisit(places).page);
+  const open = (places: Places, page: Page, more = {}) => openPage(places, page, noon, more);
+  const back = (places: Places | null, wide = false) => (places ? goBack(places, noon, day, wide) : null);
+  const menu = (places: Places, part: Page["part"], now = noon) => choosePart(places, part, now, day);
+  /** The pages Back comes past, until it leaves the app. */
+  const trail = (places: Places, wide = false) => {
+    const seen = [at(places)];
+    for (let now = back(places, wide); now; now = back(now, wide)) {
+      seen.push(at(now));
+      if (seen.length > 30) break;
+    }
+    return seen.join(" < ");
+  };
+  const says = (name: string, found: unknown, wanted: unknown) => {
+    if (found !== wanted) console.log(`  ${name}: "${found}", not "${wanted}"`);
+    check(name, found === wanted);
+  };
+  const start = startPlaces(noon);
+  const tool = (key: "mosques" | "zakat"): Page => ({ part: "practice", at: "more", tool: key });
+  const mosque: Page = { part: "settings", at: "mosque" };
+  const prayers: Page = { part: "today", at: "prayers" };
+
+  // 2.2: every route, one Back at a time.
+  says("back: the app opens on Today, and Back leaves it there", trail(start), "Today");
+  for (const part of PARTS.slice(1)) says(`back: ${part} by the menu leads to Today`, trail(menu(start, part)), `${at(menu(start, part))} < Today`);
+  says("back: Mosques from the Qibla", trail(open(menu(start, "qibla"), tool("mosques"))), "Mosques nearby < Qibla < Today");
+  says("back: Mosques from Settings", trail(open(open(menu(start, "settings"), mosque), tool("mosques"))), "Mosques nearby < Mosque < Settings < Today");
+  says("back: Mosques from the tools", trail(open(open(menu(start, "practice"), { part: "practice", at: "more" }), tool("mosques"))), "Mosques nearby < Tools < Worship < Today");
+  says("back: zakāt from Today", trail(open(start, tool("zakat"))), "Zakāt < Today");
+  says("back: Qaḍāʾ from Your prayers", trail(open(open(start, prayers), { part: "practice", at: "qada" })), "Qaḍāʾ < Your prayers < Today");
+  says("back: Your prayers from the search in Settings", trail(open(menu(start, "settings"), prayers)), "Your prayers < Settings < Today");
+  for (const { key, title } of SETTINGS_GROUPS) {
+    says(`back: ${key} from the list`, trail(open(menu(start, "settings"), { part: "settings", at: key })), `${title} < Settings < Today`);
+    says(`back: ${key} from Today`, trail(open(start, { part: "settings", at: key })), `${title} < Today`);
+  }
+  for (const part of Object.keys(PART_TITLES) as Array<keyof typeof PART_TITLES>) {
+    says(`back: ${part} from Worship`, trail(open(menu(start, "practice"), { part: "practice", at: part })), `${PART_TITLES[part]} < Worship < Today`);
+    says(`back: ${part} from Today`, trail(open(start, { part: "practice", at: part })), `${PART_TITLES[part]} < Today`);
+  }
+  const round = open(open(open(menu(start, "qibla"), tool("mosques")), mosque), tool("mosques"));
+  says("back: there and back again, each page once", trail(round), "Mosques nearby < Mosque < Mosques nearby < Qibla < Today");
+  let often = start;
+  for (let n = 0; n < 50; n += 1) often = menu(open(often, { part: "settings", at: n % 2 ? "location" : "data" }), "today");
+  check("back: what was left by the menu doesn't pile up", often.visits.settings.length === 2);
+
+  // The arrow names what Back leads to.
+  const arrows = (places: Places | null) => {
+    for (let now = places; now; now = back(now)) {
+      const opener = openerOf(now);
+      const next = back(now);
+      if (opener && (!next || openVisit(next).id !== opener.id)) return false;
+    }
+    return true;
+  };
+  check("back: the arrow names the page Back leads to", [round, open(start, tool("zakat")), open(open(start, prayers), { part: "practice", at: "qada" }), open(menu(start, "settings"), prayers), open(start, { part: "practice", at: "adhkar" }, { alert: true })].every(arrows));
+  const titles = ["Today", "Your prayers", "Calendar", "Qibla", "Worship", "Settings", ...Object.values(P.TOOL_TITLES), ...Object.values(PART_TITLES), ...SETTINGS_GROUPS.map(({ title }) => title)];
+  check("back: every name on an arrow has Arabic", titles.every((title) => title in (AR as Record<string, string>)));
+
+  // A wide screen keeps the list beside the page.
+  const beside = open(open(menu(start, "settings"), mosque, { wide: true }), { part: "settings", at: "data" }, { wide: true });
+  says("back, wide: pages from the list beside it aren't a trail", trail(beside, true), "Backup & about < Today");
+  check("back, wide: and Escape has nothing to close there", openerOf(beside, true) === undefined);
+  says("back, wide: Mosques from the Qibla still leads there", trail(open(menu(start, "qibla"), tool("mosques"), { wide: true }), true), "Mosques nearby < Qibla < Today");
+
+  says("back, wide: Your prayers lies over Today there too", trail(open(start, prayers), true), "Your prayers < Today");
+  says("back, wide: a tool leads to the list of tools", trail(open(open(menu(start, "practice"), { part: "practice", at: "more" }, { wide: true }), tool("zakat"), { wide: true }), true), "Zakāt < Tools < Today");
+
+  // The menu: what was open stays, with what it remembers.
+  const names = open(menu(start, "practice"), { part: "practice", at: "names" });
+  openVisit(names).memory.set("y", 1500);
+  const away = menu(names, "qibla");
+  for (const [minutes, name] of [[1, "1 minute"], [30, "30 minutes"], [180, "3 hours"]] as const) {
+    const again = menu(away, "practice", noon + minutes * MIN);
+    check(`away ${name}: Worship is where it was left`, openVisit(again).id === openVisit(names).id && openVisit(again).memory.get("y") === 1500);
+    check(`away ${name}: the app comes back as it was`, comeBack(names, noon + minutes * MIN, day) === names && comeBack(start, noon + minutes * MIN, day) === start);
+  }
+  says("menu: the part you are in goes to its first page", trail(menu(names, "practice")), "Worship < Today");
+  check("menu: and that begins anew", openVisit(menu(names, "practice")).memory.size === 0 && openVisit(menu(names, "practice")).id !== names.visits.practice[0].id);
+  const qibla = menu(start, "qibla");
+  openVisit(qibla).memory.set("y", 400);
+  check("menu: the compass isn't started again for that", openVisit(menu(qibla, "qibla")).id === openVisit(qibla).id && openVisit(menu(qibla, "qibla")).memory.size === 0);
+
+  // An alert opens its page; the other parts stay, and Back goes to Today.
+  const busy = menu(open(open(start, prayers), mosque), "calendar");
+  const alert = open(busy, { part: "practice", at: "adhkar", asked: { session: "evening" } }, { alert: true });
+  says("alert: Back goes to the first page of Today", trail(alert), "Morning and evening < Today");
+  check("alert: the other parts stay", alert.visits.settings === busy.visits.settings && alert.visits.calendar === busy.visits.calendar && alert.visits.today === busy.visits.today);
+  says("alert: twice is one page", trail(open(alert, { part: "practice", at: "adhkar" }, { alert: true })), "Morning and evening < Today");
+  says("alert: a prayer opens Today itself", at(open(busy, { part: "today", at: "home" }, { alert: true })), "Today");
+
+  // A new prayer day: at Fajr, not at midnight, and only when the page is opened.
+  const night = Date.parse("2027-01-02T23:30:00+01:00");
+  const late = startPlaces(night);
+  openVisit(late).memory.set("y", 700);
+  const fresh = (before: Places, after: Places) => openVisit(after).id !== openVisit(before).id && !openVisit(after).memory.has("y");
+  for (const [iso, isNew] of [["2027-01-03T00:05:00+01:00", false], ["2027-01-03T06:30:00+01:00", false], ["2027-01-03T06:50:00+01:00", true], ["2027-01-03T09:00:00+01:00", true]] as const) {
+    const then = Date.parse(iso);
+    check(`new day: the app back at ${iso.slice(11, 16)} ${isNew ? "starts Today at the top" : "is where it was"}`, isNew ? fresh(late, comeBack(late, then, day)) : comeBack(late, then, day) === late);
+    const other = { ...late, part: "qibla" as const };
+    check(`new day: Today by the menu or by Back at ${iso.slice(11, 16)}`, [choosePart(other, "today", then, day), goBack(other, then, day)!].every((now) => fresh(late, now) === isNew));
+  }
+  const morning = Date.parse("2027-01-03T09:00:00+01:00");
+  const calendar = choosePart(late, "calendar", night, day);
+  for (const [key, value] of [["y", 300], ["kept:view", "list"], ["kept:month", new Date(2027, 2, 1, 12)]] as const) openVisit(calendar).memory.set(key, value);
+  const nextDay = openVisit(choosePart({ ...calendar, part: "today" }, "calendar", morning, day)).memory;
+  check("new day: the Calendar shows today, in the view someone chose", nextDay.size === 1 && nextDay.get("kept:view") === "list");
+  const reading = openPage(menu(late, "practice", night), { part: "practice", at: "names" }, night);
+  check("new day: other parts stay", comeBack(reading, morning, day) === reading);
+  const inPrayers = openPage(late, prayers, night);
+  check("new day: Your prayers stays open, and Today behind it is new", comeBack(inPrayers, morning, day) === inPrayers && fresh(late, goBack(inPrayers, morning, day)!));
+  const seen = comeBack(late, morning, day);
+  check("new day: only once", comeBack(seen, morning + 60 * MIN, day) === seen);
+
+  // Another place: the day is counted there for both moments, so choosing one isn't a new day.
+  const there = dayIn(tokyo, "Asia/Tokyo");
+  const evening = Date.parse("2027-01-02T22:30:00+01:00");
+  check("another place: it is the next day there already", there(evening) !== day(evening));
+  const chosen = openPage(startPlaces(evening - 5 * MIN), { part: "settings", at: "location" }, evening);
+  check("another place: Today is where it was left, with the new times", openVisit(goBack(chosen, evening + MIN, there)!).id === 1);
+
+  check("tracker off: Your prayers doesn't stay open behind it", withoutPrayers(open(open(start, prayers), mosque)).visits.today.length === 1);
+  check("nothing of this is stored", !/Preferences|localStorage|orbit:/.test(["places.ts", "keepPlace.ts"].map((file) => readFileSync(new URL(`../src/lib/orbit/${file}`, import.meta.url), "utf8")).join("")));
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exitCode = failures ? 1 : 0;
