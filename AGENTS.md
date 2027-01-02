@@ -105,6 +105,10 @@ For anything visible also check: a small phone (335 px) and a computer, light an
 - Every page is part of one trail (`places.ts`, pure, tested; `usePlaces`): Back goes to what opened a page, the menu to where that part was
   left. Only a tap on the part that is open, a new prayer day (Today and the Calendar, when opened), a restore or a reset starts anew. Something
   that scrolls to a place by itself when a page opens skips that when `useScreen()?.returning`. What lies over a page closes first (`useBackHandler`).
+- What someone taps stays within 2 px. `standStill.ts` holds the control by scrolling along, for the whole app; code that scrolls on purpose calls
+  `pageMoves()` first. That is the safety net: still give what comes and goes a fixed place. Something above the control that gets shorter uses
+  `useSteady`, and a list someone is answering or changing keeps its rows until the next visit (`checkIn.ts`, pure, tested). No clock takes
+  anything away from a page that is open. Every `onTouchEnd` has an `onTouchCancel` that puts everything back.
 - Notices on Today use `Notice` in `TodayNotices.tsx`; only the first one shows.
 - Every change someone can make by accident gets Undo.
 - A button lower than 44 px gets the class `orbit-touch` (same look, larger area to hit); a field gets

@@ -405,7 +405,8 @@ export function TasbihCounter({
   const chip = "orbit-touch h-10 shrink-0 rounded-xl px-3.5 text-[0.9375rem] whitespace-nowrap transition";
 
   return (
-    <div>
+    // Another dhikr starts at its beginning: the page doesn't scroll along with a longer text.
+    <div data-own-place>
       <section
         ref={ref}
         className={cn(
@@ -579,7 +580,7 @@ export function TasbihCounter({
                   className={cn(
                     chip,
                     FOCUS,
-                    freePhrase === item.id ? "bg-o-accent font-medium text-o-on-accent" : "bg-o-surface-2 text-o-text",
+                    freePhrase === item.id ? "bg-o-accent text-o-on-accent" : "bg-o-surface-2 text-o-text",
                   )}
                 >
                   {clip(phraseName(item))}

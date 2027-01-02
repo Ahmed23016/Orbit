@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Bookmark, History, LoaderCircle, LocateFixed, Plus, X } from "lucide-react";
 
 import { CitySearch } from "@/components/orbit/CitySearch";
@@ -228,6 +228,7 @@ function SavedPlaces({
 
 /** The place the times are for: GPS, a searched or saved place, or coordinates. */
 export function LocationSettings({
+  notice,
   settings,
   location,
   onUpdate,
@@ -238,6 +239,8 @@ export function LocationSettings({
   locationStatusMessage,
   locationErrorMessage,
 }: {
+  /** Advice about the method for this place. */
+  notice: ReactNode;
   settings: AppSettings;
   location: LocationPreset;
   onUpdate: (patch: SettingsPatch) => void;
@@ -249,10 +252,15 @@ export function LocationSettings({
   locationErrorMessage: string;
 }) {
   const [searchError, setSearchError] = useState("");
-  const recents = settings.recentLocations.filter(
-    (recent) =>
-      recent.label !== location.label ||
-      recent.latitude.toFixed(3) !== location.latitude.toFixed(3)
+  // Advice that comes with another place goes under the places, so they stay where they are.
+  const [noticeAbove] = useState(Boolean(notice));
+  // As they were when the page opened: choosing a place doesn't move the other ones.
+  const [recents] = useState(() =>
+    settings.recentLocations.filter(
+      (recent) =>
+        recent.label !== location.label ||
+        recent.latitude.toFixed(3) !== location.latitude.toFixed(3)
+    )
   );
 
 
@@ -261,6 +269,8 @@ export function LocationSettings({
 
 
   return (
+    <>
+      {noticeAbove ? notice : null}
       <div>
         <Panel className="divide-y divide-o-line">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
@@ -358,5 +368,7 @@ export function LocationSettings({
           </Disclosure>
         </Panel>
       </div>
+      {noticeAbove ? null : notice}
+    </>
   );
 }

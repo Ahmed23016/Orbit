@@ -1,11 +1,10 @@
 import type { Memory } from "@/lib/orbit/places";
+import { CONTROLS, pageMoves, roomBelow, setRoomBelow } from "@/lib/orbit/standStill";
 
 /** What a page is made of arrives in parts; after this long its place is no longer corrected. */
 export const WAIT_FOR_CONTENT = 1000;
 /** A page that is as long as it was, for this long, has everything. */
 const STEADY = 150;
-
-const CONTROLS = "button, a[href], summary, input, select, textarea, [tabindex]";
 
 /** A control, in words that still find it after the page was left and drawn again. */
 type Control = { id: string; name: string; /** Of the ones with this name. */ nth: number; /** Of all, and how many there were. */ index: number; of: number };
@@ -31,7 +30,10 @@ function find({ id, name, nth, index, of }: Control): HTMLElement | undefined {
 
 /** Notes where a page is, just before it is left. */
 export function leavePage(memory: Memory, pressed: Element | null) {
-  memory.set("y", window.scrollY);
+  // What is folded at the next visit and stands above the screen now doesn't count.
+  const folding = [...document.querySelectorAll<HTMLElement>("main [data-folds]")].map((part) => part.getBoundingClientRect());
+  memory.set("y", window.scrollY - folding.reduce((sum, part) => sum + (part.bottom <= 0 ? part.height : 0), 0));
+  memory.set("room", roomBelow());
   memory.set("height", document.documentElement.scrollHeight);
   memory.set("opener", describe(pressed));
 }
@@ -40,7 +42,7 @@ export function leavePage(memory: Memory, pressed: Element | null) {
 export function holdControl(memory: Memory, pressed: Element | null) {
   leavePage(memory, pressed);
   const control = pressed?.closest(CONTROLS);
-  if (control && memory.get("opener")) memory.set("held", control.getBoundingClientRect().top);
+  if (control && memory.get("opener")) memory.set("held", control.getBoundingClientRect());
 }
 
 /**
@@ -51,8 +53,10 @@ export function settlePage(memory: Memory, focusOpener: boolean): () => void {
   const y = memory.get("y") as number | undefined;
   const height = memory.get("height") as number | undefined;
   const opener = memory.get("opener") as Control | null | undefined;
-  const held = memory.get("held") as number | undefined;
+  const held = memory.get("held") as DOMRect | undefined;
   memory.delete("held");
+  pageMoves();
+  setRoomBelow((memory.get("room") as number | undefined) ?? 0);
   const go = (to: number) => {
     if (Math.abs(window.scrollY - to) >= 1) window.scrollTo({ top: to });
   };
@@ -74,8 +78,14 @@ export function settlePage(memory: Memory, focusOpener: boolean): () => void {
   const step = () => {
     const now = performance.now();
     const control = opener && (waiting || held !== undefined) ? find(opener) : undefined;
-    if (held !== undefined && control) go(window.scrollY + control.getBoundingClientRect().top - held);
-    else go(y);
+    if (held && control) {
+      const place = control.getBoundingClientRect();
+      go(window.scrollY + place.top - held.top);
+      // Margins and columns grow along with the text. What has to stay doesn't move sideways with them.
+      const stays = control.closest<HTMLElement>("[data-stays]");
+      const aside = place.left - held.left;
+      if (stays && Math.abs(aside) >= 0.5) stays.style.translate = `${(parseFloat(stays.style.translate) || 0) - aside}px`;
+    } else go(y);
     if (waiting && control) {
       control.focus({ preventScroll: true });
       waiting = document.activeElement !== control;

@@ -18,6 +18,7 @@ import {
   type PartKey,
   type Places,
 } from "@/lib/orbit/places";
+import { standStill } from "@/lib/orbit/standStill";
 
 const now = () => Date.now();
 
@@ -53,6 +54,8 @@ export function usePlaces({ wide, dayOf, drawn }: { wide: boolean; dayOf: DayOf;
     window.addEventListener("click", onClick, true);
     return () => window.removeEventListener("click", onClick, true);
   }, []);
+
+  useEffect(() => standStill(), []);
 
   const move = useCallback((change: (places: Places) => Places | null, back = false) => {
     const before = latest.current;

@@ -1150,6 +1150,7 @@ export const AR: Record<string, string> = {
   "Adds one of each prayer per day missed.": "يضيف صلاة من كل فرض عن كل يوم فائت.",
   "Number of days": "عدد الأيام",
   "Reset all to 0": "تصفير الكل",
+  "Nothing left to make up.": "لم يبقَ شيء لقضائه.",
   "{n} made up so far. May Allah accept them.": "قضيت {n} حتى الآن. تقبّلها الله.",
   "Add a missed {prayer}": "إضافة {prayer} فائتة",
 

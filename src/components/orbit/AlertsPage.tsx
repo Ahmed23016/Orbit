@@ -9,10 +9,12 @@ import { Fold, NativeSelect, Row, Segmented, Switch } from "@/components/orbit/p
 import { useNow } from "@/hooks/orbit/useNow";
 import { usePhoneReport } from "@/hooks/orbit/usePhoneReport";
 import { useKept, useScreen } from "@/hooks/orbit/useScreen";
+import { useSteady } from "@/hooks/orbit/useSteady";
 import { channelsInUse, findProblems, otherRemindersOn, prayerChannel, type AlertProblem, type PhoneReport, type TestAnswer } from "@/lib/orbit/alertHealth";
 import type { PlannedAlert } from "@/lib/orbit/alertPlan";
 import { settingsHere } from "@/lib/orbit/localTuning";
 import { FARD_KEYS, PRAYER_LABELS, prayerLabel } from "@/lib/orbit/schedule";
+import { pageMoves } from "@/lib/orbit/standStill";
 import type { AlertSound, AppSettings, SettingsPatch } from "@/lib/orbit/settings";
 import type { AlertFold } from "@/lib/orbit/settingsSearch";
 import { formatClock, formatDay, formatDuration, getDateInTimeZone, minuteDiff } from "@/lib/orbit/time";
@@ -106,11 +108,13 @@ export function AlertsPage({
   useEffect(() => void getAlertStatus().then((status) => setUntil(status?.until ?? null)), [phone]);
   const [answer, setAnswer] = useState<TestAnswer | null>(null);
   const [refused, setRefused] = useState("");
-  const [open, setOpen] = useKept<AlertFold | null>("fold", initialFold ?? null);
+  const [open, setOpen] = useKept<AlertFold[]>("fold", initialFold ? [initialFold] : []);
   const returning = useScreen()?.returning;
-  const fold = (id: AlertFold) => ({ id: `alerts-${id}`, open: open === id, onToggle: () => setOpen(open === id ? null : id) });
+  const status = useSteady<HTMLElement>();
+  const fold = (id: AlertFold) => ({ id: `alerts-${id}`, open: open.includes(id), onToggle: () => setOpen(open.includes(id) ? open.filter((other) => other !== id) : [...open, id]) });
   const show = useCallback((id: AlertFold) => {
-    setOpen(id);
+    pageMoves();
+    setOpen((current) => (current.includes(id) ? current : [...current, id]));
     requestAnimationFrame(() => document.getElementById(`alerts-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
   }, [setOpen]);
   useEffect(() => {
@@ -173,7 +177,7 @@ export function AlertsPage({
 
   return (
     <>
-      <section>
+      <section ref={status}>
         {problem && text ? (
           <div role="note" className="mb-6 rounded-2xl bg-o-accent-soft p-4">
             <h2 className="text-lg font-medium">{text.title}</h2>

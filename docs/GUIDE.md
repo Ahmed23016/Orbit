@@ -23,6 +23,8 @@ be switched on at the end or later in Settings.
 | Count a dhikr of your own | Worship → Tasbīḥ |
 | List of the adhkār, or all on one page | Tap "Morning" or "Evening" at the top while reading |
 | Larger Arabic in the adhkār | Tap "Aa" while reading |
+| Answer for prayers that aren't marked | On Today, below the times: on time, late or not prayed, and then "Add to qaḍāʾ". Your answers stay until your next visit |
+| Go to today in the timetable | Calendar → Timetable or Ramadan → "Today" above the table |
 | Find the Qibla | Qibla tab |
 | Refresh the times | Pull down on the Today screen |
 | Switch saved places | Hold the place name at the top of Today |
