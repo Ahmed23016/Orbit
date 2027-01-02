@@ -12,6 +12,14 @@ What changed for people who use Orbit. The newest version is on top. Downloads a
 - A day that is wholly paused shows as paused in the last 12 weeks.
 - Choose what Today shows besides the prayer times, and in which order: the week's summary, the daily āyah or ḥadīth and the day insights. A sample shows it before you apply. Hiding the summary leaves your records and the way to Your prayers as they are.
 - Four combinations of colours with a horizon that suits them, to choose in one tap.
+- Fixed: tapping on after a finished dhikr counted for the next one, after the prayer and with the volume keys. Extra taps are now shown and not counted. If you meant them, one tap adds them, and Undo takes that back.
+- Android: the volume keys also count in the morning and evening adhkār, one at a time. Volume down takes one back.
+- Fixed: Undo after starting over brings back what it took away and keeps what you counted since. It also works after you leave the page.
+- Fixed: on the page with all adhkār, finishing one made its text disappear and brought the next one under your finger. It now stays in place, readable, until your next visit.
+- Fixed: after the last step after the prayer, a tap or a volume key started everything over. "Start again" is now a button, with Undo.
+- Fixed: very quick presses of a volume key could be lost.
+- Taking one back from finished adhkār brings their alert for that day back.
+- Orbit says what you marked, not what you said: "All morning adhkār are marked". Something said once has no number.
 
 ## [2.11.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.11.0) · 2026-12-27
 

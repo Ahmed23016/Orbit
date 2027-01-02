@@ -4,6 +4,8 @@ import { showToast } from "@/components/orbit/Toast";
 import { useStoredState, vibrate, worshipStamp } from "@/hooks/orbit/useStoredState";
 import { t } from "@/lib/i18n";
 import { adhkarFor, type AdhkarSession } from "@/lib/orbit/adhkar";
+import { sessionsDone } from "@/lib/orbit/adhkarCount";
+import { leftOf, saidOf } from "@/lib/orbit/adhkarPlace";
 import { isRamadan } from "@/lib/orbit/events";
 import { recordFast, type FastStore } from "@/lib/orbit/ramadan";
 import { momentsNow, type HiddenId, type Moment, type MomentId } from "@/lib/orbit/rightNow";
@@ -52,7 +54,7 @@ export function useRightNow(props: RightNowProps): { fast: FastMoment | null; as
   const clock = (date: Date) => formatClock(date, timeZone, hour12);
   const hidden = put.day === stamp ? put.hidden : [];
   const fridayDone = friday.day === dayKey(today) ? friday.done : [];
-  const done: MomentId[] = (["morning", "evening"] as const).filter((session) => (log[session] ?? []).includes(stamp));
+  const done: MomentId[] = sessionsDone(adhkar, log, stamp);
   if (fridayDone.includes("kahf")) done.push("kahf");
   if (fridayDone.includes("dua")) done.push("last-hour");
   const counts = adhkar.day === stamp ? adhkar.counts : {};
@@ -100,12 +102,12 @@ export function useRightNow(props: RightNowProps): { fast: FastMoment | null; as
     const onHide = () => hide(id);
     if (id === "morning" || id === "evening") {
       const items = adhkarFor(id);
-      const said = items.filter((item) => (counts[`${id}:${item.id}`] ?? 0) >= item.repeat).length;
+      const said = items.length - leftOf(items, saidOf(counts, id, items)).length;
       const started = begunIn(id);
       return {
         id,
         title: id === "morning" ? t("Morning adhkār") : t("Evening adhkār"),
-        note: started ? t("{n} of {total} said", { n: said, total: items.length }) : t("{total} short remembrances", { total: items.length }),
+        note: started ? t("{n} of {total} marked", { n: said, total: items.length }) : t("{total} short remembrances", { total: items.length }),
         actions: [{ label: started ? t("Continue") : t("Begin"), onClick: () => props.onOpenAdhkar(id) }],
         onHide,
       };

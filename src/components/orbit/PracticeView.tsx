@@ -162,7 +162,7 @@ export function PracticeView({
         title={fits.session === "morning" ? t("Morning adhkār") : t("Evening adhkār")}
         line={
           sets[fits.session].begun
-            ? t("{n} of {total} said", { n: sets[fits.session].said, total: sets[fits.session].total })
+            ? t("{n} of {total} marked", { n: sets[fits.session].said, total: sets[fits.session].total })
             : t("{n} adhkār", { n: sets[fits.session].total })
         }
         begun={sets[fits.session].begun}
@@ -178,8 +178,8 @@ export function PracticeView({
   const values: Record<WorshipPart, string> = {
     adhkar: set.done
       ? session === "morning"
-        ? t("Morning, complete")
-        : t("Evening, complete")
+        ? t("Morning, all marked")
+        : t("Evening, all marked")
       : set.begun
         ? // The numbers stay together when the line breaks.
           `${name}${t(", ")}${t("{n} of {total}", { n: set.said, total: set.total }).replaceAll(" ", "\u00a0")}`

@@ -1,4 +1,4 @@
-import { adhkarFor } from "@/lib/orbit/adhkar";
+import { sessionsDone } from "@/lib/orbit/adhkarCount";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
@@ -279,24 +279,17 @@ async function cancelOurs(keepSnooze: boolean, keep?: Set<number>) {
   }
 }
 
-/** The adhkār sessions (morning, evening) fully said on `day` ("2026-11-29"), from the adhkār store. */
+/** The adhkār sessions (morning, evening) finished on `day` ("2026-11-29"): what Today goes by too. */
 async function adhkarSessionsDone(day: string): Promise<Set<string>> {
   try {
-    const { value } = await Preferences.get({ key: "orbit:adhkar" });
-    const store = value ? (JSON.parse(value) as { day?: string; counts?: Record<string, number> }) : null;
-    if (!store || store.day !== day || !store.counts) return new Set();
-    const counts = store.counts;
-    return new Set(
-      (["morning", "evening"] as const).filter((session) =>
-        adhkarFor(session).every((item) => (counts[`${session}:${item.id}`] ?? 0) >= item.repeat)
-      )
-    );
+    const [counted, logged] = await Promise.all([Preferences.get({ key: "orbit:adhkar" }), Preferences.get({ key: "orbit:adhkar-log" })]);
+    return new Set(sessionsDone(JSON.parse(counted.value ?? "null"), JSON.parse(logged.value ?? "null"), day));
   } catch {
     return new Set();
   }
 }
 
-/** Once a session's adhkār are all said, today's reminder for it is no longer needed. */
+/** Once a session's adhkār are all marked, today's reminder for it is no longer needed. */
 export async function cancelTodaysAdhkarAlert(session: "morning" | "evening") {
   try {
     const { notifications } = await LocalNotifications.getPending();

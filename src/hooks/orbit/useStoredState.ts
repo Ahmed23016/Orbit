@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Preferences } from "@capacitor/preferences";
 import { haptic } from "@/services/native";
 import { appToday, worshipDay } from "@/lib/orbit/time";
@@ -30,12 +30,27 @@ const fitsShape = (initial: unknown, stored: unknown) =>
 /** Every mounted useStoredState per key, so a change in one place shows everywhere at once. */
 const listeners = new Map<string, Set<(value: unknown) => void>>();
 
+/** The copies that have loaded, to change a record through one of them: it saves, and tells the others. */
+const loadedCopies = new Map<string, Set<Dispatch<SetStateAction<unknown>>>>();
+
+/** Changes a record for a screen that is gone: through a copy that is still open, or else where it is stored. */
+async function changeStored<T>(key: string, initial: T, change: (now: T) => T) {
+  const copy = loadedCopies.get(key)?.values().next().value;
+  if (copy) return copy((now: unknown) => change(now as T));
+  const stored = await readStored(key, (found) => fitsShape(initial, found));
+  if (!stored.writable) return;
+  const next = change(mergeStored(initial, stored.value));
+  await Preferences.set({ key, value: JSON.stringify(next) }).catch((error) => logError(`storage write ${key}`, error));
+  for (const listener of listeners.get(key) ?? []) listener(next);
+}
+
 /**
  * useState that is restored from and saved to device storage (Capacitor Preferences).
  * Returns the initial value until the stored one has loaded. Components using the same key stay in
  * step: the tracker on Today and the qaḍāʾ list can both change the qaḍāʾ store.
+ * The fourth is for an Undo: it also works after the screen it belongs to is gone.
  */
-export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>, boolean] {
+export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>, boolean, (change: (now: T) => T) => void] {
   const [value, setValue] = useState<T>(initial);
   const [loaded, setLoaded] = useState(false);
   // Off when what is stored couldn't be read: saving would then destroy it.
@@ -89,7 +104,33 @@ export function useStoredState<T>(key: string, initial: T): [T, Dispatch<SetStat
     }
   }, [key, value, loaded]);
 
-  return [value, setValue, loaded];
+  const latest = useRef(initial);
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    const set = loadedCopies.get(key) ?? new Set();
+    loadedCopies.set(key, set);
+    const copy = setValue as Dispatch<SetStateAction<unknown>>;
+    set.add(copy);
+    return () => {
+      set.delete(copy);
+    };
+  }, [key, loaded]);
+  const changeLater = useCallback(
+    (change: (now: T) => T) => {
+      if (open.current) setValue(change);
+      else void changeStored(key, latest.current, change);
+    },
+    [key],
+  );
+
+  return [value, setValue, loaded, changeLater];
 }
 
 /** A day key for daily counters, by the selected place's calendar (not the phone's). */

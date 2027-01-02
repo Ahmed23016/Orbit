@@ -121,7 +121,10 @@ limit. A website can only alert while it is open.
   show who graded them how, also where scholars differ ([how texts are checked](RELIGIOUS-CONTENT.md)). Adhkār and duʿāʾs are also written in
   Latin letters (Settings → Appearance & language → Pronunciation).
 - Everyday duʿāʾs (a selection from Ḥiṣn al-Muslim), with favourites, and the 99 Names with explanations.
-- A tasbīḥ counter, also for a dhikr and number of your own. On Android the volume keys can be used to count.
+- Tapping on after a finished dhikr doesn't count for the next one. Orbit shows the extra taps; if you meant them, one tap
+  adds them.
+- A tasbīḥ counter, also for a dhikr and number of your own. On Android the volume keys can be used to count,
+  here, after the prayer and in the morning and evening adhkār one at a time: up counts, down takes one back.
 - Tools: a zakāt calculator with a reminder for the zakāt year (which can have started earlier), upcoming eclipses with the eclipse
   prayer, mosques nearby (OpenStreetMap) and prayer times during a flight.
 

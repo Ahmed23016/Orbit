@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -15,13 +15,16 @@ type Toast = {
 };
 
 let nextId = 1;
-const listeners = new Set<(toast: Toast | null) => void>();
+const listeners = new Set<Dispatch<SetStateAction<Toast | null>>>();
 
-/** Shows a short message at the bottom (above the tab bar), optionally with an action like Undo. */
+/** Shows a short message at the bottom (above the tab bar), optionally with an action like Undo. Returns how to take it away when that action no longer fits. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function showToast(toast: Omit<Toast, "id">) {
   const next = { ...toast, id: nextId++ };
   for (const listener of listeners) listener(next);
+  return () => {
+    for (const listener of listeners) listener((shown) => (shown?.id === next.id ? null : shown));
+  };
 }
 
 /** Rendered once by App. A screen may move it to where it covers nothing you need with `--orbit-toast` and `--orbit-toast-top` (Today: the sky, or over the place and date). The place for it is always there, so a screen reader hears what appears in it. Shows the newest toast for five seconds, or eight when there is something to tap. */

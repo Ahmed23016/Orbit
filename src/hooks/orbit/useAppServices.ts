@@ -5,7 +5,9 @@ import { paletteFor } from "@/lib/orbit/palettes";
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useStoredState, worshipStamp } from "@/hooks/orbit/useStoredState";
 import { t } from "@/lib/i18n";
+import type { AdhkarLog } from "@/lib/orbit/adhkarCount";
 import {
   getCurrentPosition,
   getDeviceTimeZone,
@@ -227,12 +229,19 @@ export function useAlertSync({
   // dropped at once (cancelPrayerAlerts); the rest follows shortly after the last tap, or when the
   // app is left before that.
   const today = getDateInTimeZone(new Date(), timeZone);
-  const recordKey = JSON.stringify(record ? [-1, 0, 1].map((offset) => record(shiftDay(today, offset))) : null);
+  // The adhkār too: taking one back from a finished session brings its alert back.
+  const [adhkarLog, , adhkarLoaded] = useStoredState<AdhkarLog>("orbit:adhkar-log", { morning: [], evening: [] });
+  const adhkarDay = worshipStamp();
+  const recordKey = JSON.stringify([
+    record ? [-1, 0, 1].map((offset) => record(shiftDay(today, offset))) : null,
+    adhkarLog.morning?.includes(adhkarDay),
+    adhkarLog.evening?.includes(adhkarDay),
+  ]);
   const lastKey = useRef<string | null>(null);
   // Also when a mark is undone at once: its alert was dropped and has to come back.
   const waiting = useRef(false);
   useEffect(() => {
-    if (!isReady) return;
+    if (!isReady || !adhkarLoaded) return;
     if (lastKey.current !== null && lastKey.current !== recordKey) waiting.current = true;
     lastKey.current = recordKey;
     if (!waiting.current) return;
@@ -247,7 +256,7 @@ export function useAlertSync({
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", run);
     };
-  }, [isReady, recordKey, syncAlerts]);
+  }, [isReady, adhkarLoaded, recordKey, syncAlerts]);
 
   const syncAndroid = useCallback(() => {
     const input = {
