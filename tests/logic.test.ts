@@ -2622,6 +2622,18 @@ for (const [name, lat, lng, bearing, km] of [
     const reset = mergeSettings(arranged, { todayCards: back });
     check("information: the defaults clear the order too", informationOf(reset.todayCards).order === null && informationOf(normalizeSettings(JSON.parse(text(reset))).todayCards).order === null);
     check("information: and nothing else", text({ ...reset, todayCards: 0 }) === text({ ...arranged, todayCards: 0 }) && reset.todayCards.suggestions === false);
+    // The defaults differ per mode, but they are only ever for "Use defaults": nothing fills them in by itself.
+    for (const week of [true, false]) for (const reminder of [true, false]) for (const insights of [true, false]) for (const order of [null, ["insights", "reminder", "week"] as never]) {
+      const mine = mergeSettings(plain, { simpleMode: false, todayCards: { week, reminder, insights, order } });
+      let now = mine;
+      const kept = [true, false, true, false].every((simpleMode) => {
+        now = normalizeSettings(JSON.parse(text(mergeSettings(now, { simpleMode }))));
+        const read = informationOf(now.todayCards);
+        // Opening the editor and choosing nothing leaves nothing to apply, in either mode.
+        return now.simpleMode === simpleMode && text(read) === text(informationOf(mine.todayCards)) && Object.keys(informationChanges(read, read)).length === 0;
+      });
+      check(`information: Simple mode on and off, with a restart each time, keeps ${[week, reminder, insights, order !== null].join()}`, kept && text({ ...now, todayCards: 0 }) === text({ ...mine, todayCards: 0 }));
+    }
     const modes = [{ simpleMode: false }, { todayLayout: "horizon" as const }, { showTracker: false }].reduce((now, patch) => mergeSettings(now, patch), arranged);
     check("information: it outlasts other modes, layouts and the tracker", text(informationOf(modes.todayCards)) === text(informationOf(arranged.todayCards)));
   }

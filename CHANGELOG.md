@@ -10,6 +10,8 @@ What changed for people who use Orbit. The newest version is on top. Downloads a
 - Prayers you answered "not prayed" and prayers that aren't marked are now offered for qaḍāʾ apart, never from before you began.
 - The last 30 days show counts such as "23 of 24" instead of percentages, and "Marked late" instead of "Prayed on time". The prayer you log least is only named when the difference is clear.
 - A day that is wholly paused shows as paused in the last 12 weeks.
+- Choose what Today shows besides the prayer times, and in which order: the week's summary, the daily āyah or ḥadīth and the day insights. A sample shows it before you apply. Hiding the summary leaves your records and the way to Your prayers as they are.
+- Four combinations of colours with a horizon that suits them, to choose in one tap.
 
 ## [2.11.0](https://github.com/Ahmed23016/Orbit/releases/tag/v2.11.0) · 2026-12-27
 
