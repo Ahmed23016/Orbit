@@ -1,6 +1,6 @@
 import { showToast } from "@/components/orbit/Toast";
 import { t } from "@/lib/i18n";
-import { undoOf, valuesBefore, type LookPatch } from "@/lib/orbit/appearance";
+import { changesAnything, undoOf, valuesBefore, type LookPatch } from "@/lib/orbit/appearance";
 import type { SaveConfirmed, SaveResult } from "@/lib/orbit/confirmedSave";
 
 /** Why it wasn't saved, and what helps. */
@@ -17,7 +17,7 @@ export async function changeLook(save: SaveConfirmed, patch: LookPatch, said: st
   let before: LookPatch = {};
   const result = await save((latest) => {
     before = valuesBefore(patch, latest);
-    return (Object.keys(patch) as Array<keyof LookPatch>).some((field) => latest[field] !== patch[field]) ? patch : null;
+    return changesAnything(patch, latest) ? patch : null;
   });
   if (result === "saved") showToast({ text: said, onAction: () => void undoLook(save, before, patch) });
   else if (result !== "unchanged" && !onProblem?.(result)) {

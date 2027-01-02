@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { MapPin } from "lucide-react";
 
 import { CurrentDetail } from "@/components/orbit/CurrentDetail";
+import { DayInsights } from "@/components/orbit/DayInsights";
 import { DayPrayers } from "@/components/orbit/DayPrayers";
 import { DayRow } from "@/components/orbit/DayRow";
 import { HorizonHero } from "@/components/orbit/HorizonHero";
@@ -10,34 +11,19 @@ import { NowBlock } from "@/components/orbit/NowBlock";
 import { Fold } from "@/components/orbit/primitives";
 import type { TrackerActions } from "@/components/orbit/PrayersView";
 import { TodayDate } from "@/components/orbit/TodayDate";
+import { OptionalCards, PrayersColumn, PrayersEntry, WeekCard, type WeekSummary } from "@/components/orbit/TodayInformation";
 import { t } from "@/lib/i18n";
 import type { Appearance } from "@/lib/orbit/appearance";
+import type { Information } from "@/lib/orbit/information";
 import { paletteFor, paletteVars } from "@/lib/orbit/palettes";
-import { FARD_KEYS, getPrayerDay, getPrayerTimeline, shiftDay, type FardKey } from "@/lib/orbit/schedule";
+import { SAMPLE_MOMENT, SAMPLE_PLACE, SAMPLE_TODAY as TODAY, SAMPLE_ZONE as ZONE, sampleCalc as calc, sampleLaterAsr, sampleWeek, type PreviewScene } from "@/lib/orbit/sampleDay";
+import { dayKey, FARD_KEYS, getPrayerDay, getPrayerTimeline, shiftDay, type FardKey } from "@/lib/orbit/schedule";
 import type { TodayLayout } from "@/lib/orbit/settings";
 import { formatClock, formatDay, getHijriParts } from "@/lib/orbit/time";
 import { aheadOf, dayRow, nowStatus, timesList } from "@/lib/orbit/todayState";
-import type { PrayerSet } from "@/lib/orbit/types";
+import { cn } from "@/lib/utils";
 
-export type PreviewScene = "day" | "night";
-
-// An ordinary Tuesday at no place in particular, with the times of late September. Nothing of the person's own is in it.
-const ZONE = "UTC";
-const TODAY = new Date(2026, 8, 29, 12);
-const at = (day: Date, hour: number, minute: number) => new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute));
-const calc = (day: Date) =>
-  ({
-    fajr: at(day, 5, 40),
-    sunrise: at(day, 7, 15),
-    dhuhr: at(day, 13, 25),
-    asr: at(day, 16, 35),
-    maghrib: at(day, 19, 20),
-    isha: at(day, 20, 50),
-  }) as PrayerSet;
-const MOMENT: Record<PreviewScene, { now: Date; done: FardKey[] }> = {
-  day: { now: at(TODAY, 13, 50), done: ["fajr"] },
-  night: { now: at(TODAY, 21, 10), done: ["fajr", "dhuhr", "asr", "maghrib"] },
-};
+const DailyReminderCard = lazy(() => import("@/components/orbit/Knowledge").then((m) => ({ default: m.DailyReminderCard })));
 
 const nothing = () => {};
 const sampleTracker = (enabled: boolean, done: FardKey[]): TrackerActions & { enabled: boolean } => ({
@@ -60,6 +46,49 @@ const sampleTracker = (enabled: boolean, done: FardKey[]): TrackerActions & { en
   combining: false,
 });
 
+/** What stands below the times, in the places it has on Today. Each part is marked, so the editor can bring it into view. */
+function SampleInformation({ information, done, tracked, simple, hour12, day }: { information: Information; done: FardKey[]; tracked: boolean; simple: boolean; hour12: boolean; day: Date }) {
+  const { days, marks } = sampleWeek(done);
+  const week: WeekSummary | null =
+    tracked && information.week
+      ? { days, marked: marks.flat().length, getDone: (on) => marks[days.findIndex((other) => dayKey(other) === dayKey(on))] ?? [] }
+      : null;
+  const above = information.order ? null : week;
+  return (
+    <div data-sample-information className={cn("orbit-page grid grid-cols-1 gap-4 pt-1 pb-6", !simple && "lg:gap-10")}>
+      {tracked ? (
+        <div data-module={above ? "week" : undefined}>
+          <PrayersEntry week={above} simple={simple} onOpen={nothing} />
+          {simple ? null : <PrayersColumn week={above} onOpen={nothing} />}
+        </div>
+      ) : null}
+      <OptionalCards
+        information={information}
+        simple={simple}
+        parts={{
+          week: week ? (
+            <div data-module="week">
+              <WeekCard week={week} />
+            </div>
+          ) : null,
+          reminder: information.reminder ? (
+            <div data-module="reminder">
+              <Suspense fallback={null}>
+                <DailyReminderCard day={TODAY} onOpenNames={nothing} />
+              </Suspense>
+            </div>
+          ) : null,
+          insights: information.insights ? (
+            <div data-module="insights">
+              <DayInsights day={day} calc={calc} altAsrCalc={sampleLaterAsr} madhabLabel="Standard" altMadhabLabel="Hanafi" timeZone={ZONE} hour12={hour12} />
+            </div>
+          ) : null,
+        }}
+      />
+    </div>
+  );
+}
+
 /**
  * Today with sample times in a chosen look. It is drawn with the parts and the rules of the real screen,
  * but nothing in it can be reached or runs: no records, storage, timers or place. Its colours stay inside it.
@@ -72,6 +101,7 @@ export function AppearancePreview({
   simple,
   tracked,
   hour12,
+  information,
 }: {
   appearance: Appearance;
   /** The theme that shows in this scene. */
@@ -81,10 +111,12 @@ export function AppearancePreview({
   simple: boolean;
   tracked: boolean;
   hour12: boolean;
+  /** With it, what stands below the times shows too, in its place. */
+  information?: Information;
 }) {
   const tokens = paletteFor(appearance.palette)[dark ? "dark" : "light"];
   const look = useMemo(() => ({ style: appearance.horizon, tokens, dark }), [appearance.horizon, tokens, dark]);
-  const { now, done } = MOMENT[scene];
+  const { now, done } = SAMPLE_MOMENT[scene];
   const tracker = sampleTracker(tracked, done);
   const clock = (time: Date) => formatClock(time, ZONE, hour12);
   const { current, next, day, rolledOver } = getPrayerTimeline(now, TODAY, calc);
@@ -106,7 +138,7 @@ export function AppearancePreview({
   );
   const detail = <CurrentDetail status={status} done={false} paused={false} tracked={tracked} onPress={nothing} />;
   const now_ = { status, prayerDay, tracker, urgent: false, afterPrayer: null, onStartTasbih: nothing };
-  const sky = { look, now, times: calc(TODAY), day: TODAY, latitude: 50, longitude: 0, header, onOpenSky: nothing };
+  const sky = { look, now, times: calc(TODAY), day: TODAY, ...SAMPLE_PLACE, header, onOpenSky: nothing };
 
   return (
     <div inert aria-hidden="true" data-preview={simple ? "simple" : layout} style={{ ...paletteVars(tokens), colorScheme: dark ? "dark" : "light" }} className="bg-o-bg text-o-text select-none">
@@ -158,6 +190,7 @@ export function AppearancePreview({
           }
         />
       )}
+      {information ? <SampleInformation information={information} done={done} tracked={tracked} simple={simple} hour12={hour12} day={day} /> : null}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, LoaderCircle, MapPin, RefreshCw } from "lucide-react";
+import { ChevronDown, LoaderCircle, MapPin, RefreshCw } from "lucide-react";
 
 import { CheckIn } from "@/components/orbit/CheckIn";
 import { CurrentDetail } from "@/components/orbit/CurrentDetail";
@@ -17,12 +17,13 @@ import type { PrayerRecord } from "@/components/orbit/Knowledge";
 import type { TrackerActions } from "@/components/orbit/PrayersView";
 import { TodayDate } from "@/components/orbit/TodayDate";
 import { RightNow } from "@/components/orbit/RightNow";
+import { OptionalCards, PrayersColumn, PrayersEntry, WeekCard, type WeekSummary } from "@/components/orbit/TodayInformation";
 import { TodayLine, type TodayLineItem } from "@/components/orbit/TodayLine";
 import { zoneText } from "@/components/orbit/TodayNotices";
-import { WeekDots } from "@/components/orbit/WeekDots";
 import { useNextOccasion } from "@/hooks/orbit/useNextOccasion";
 import { useNow } from "@/hooks/orbit/useNow";
 import { useRightNow, type RightNowProps } from "@/hooks/orbit/useRightNow";
+import { informationOf } from "@/lib/orbit/information";
 import { getPrayerWindows, getTravelInfo } from "@/lib/orbit/insights";
 import { getJamaahTime } from "@/lib/orbit/jamaah";
 import {
@@ -42,7 +43,7 @@ import { EMPTY_QADA, openPrayers, type QadaStore } from "@/lib/orbit/qada";
 import { orderReminders } from "@/lib/orbit/reminderOrder";
 import { isPrayerOver, prayerStart } from "@/lib/orbit/record";
 import { getSeason } from "@/lib/orbit/seasons";
-import type { JamaahSettings, JumuahSettings, RamadanSettings, TodayLayout, TravelSettings } from "@/lib/orbit/settings";
+import type { JamaahSettings, JumuahSettings, RamadanSettings, TodayCards, TodayLayout, TravelSettings } from "@/lib/orbit/settings";
 import { formatClock, formatDay, getDateInTimeZone, getHijriParts } from "@/lib/orbit/time";
 import { aheadOf, dayRow, isUrgent, nowStatus, stateText, timesList } from "@/lib/orbit/todayState";
 import type { HijriMethodKey, MadhabKey } from "@/lib/orbit/types";
@@ -101,8 +102,8 @@ type TodayViewProps = {
   onOpenLocation: () => void;
   /** Hold the location button to switch to the next saved place (Home, Work, Mosque…). */
   onNextPlace?: () => string | null;
-  /** Which optional cards to show (Settings → Appearance → Today screen). */
-  cards: { reminder: boolean; insights: boolean; lookUp?: boolean; suggestions?: boolean };
+  /** Which optional information to show, and in which order (Settings → Appearance → Information on Today). */
+  cards: TodayCards;
   /** Rasd al-Qibla card: its daily reminder and switch. */
   qiblaSun?: { reminder: boolean; onToggle: (on: boolean) => void };
   /** The prayer just marked as prayed: offer the after-prayer tasbīḥ. */
@@ -374,25 +375,14 @@ export function TodayView({
       {elsewhere && !simple ? <p className="mt-2 text-sm leading-relaxed text-o-muted">{elsewhere}</p> : null}
     </section>
   );
-  const yourPrayers = tracker.enabled ? (
-    <button
-      type="button"
-      onClick={tracker.onOpen}
-      className={cn(
-        "my-1 flex min-h-[4.75rem] w-full items-center gap-4 border-y border-o-line py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-o-accent active:opacity-70",
-        !simple && "lg:hidden",
-      )}
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block text-[1.0625rem] font-medium">{t("Your prayers")}</span>
-        <span className="block text-sm text-o-muted tabular-nums">
-          {anyRecorded(weekGroups) ? `${weekGroups.marked} ${t("marked this week")}` : t("No records this week")}
-        </span>
-      </span>
-      <WeekDots small week={week} getDone={tracker.getDone} getPaused={tracker.getPaused} />
-      <ChevronRight className="h-4 w-4 shrink-0 text-o-muted" />
-    </button>
-  ) : null;
+  const information = informationOf(cards);
+  const weekSummary: WeekSummary | null =
+    tracker.enabled && information.week
+      ? { days: week, marked: anyRecorded(weekGroups) ? weekGroups.marked : null, getDone: tracker.getDone, getPaused: tracker.getPaused }
+      : null;
+  // In an order of someone's own the summary has its own place below, so it doesn't stand here too.
+  const weekAbove = information.order ? null : weekSummary;
+  const yourPrayers = tracker.enabled ? <PrayersEntry week={weekAbove} simple={simple} onOpen={tracker.onOpen} /> : null;
   const tips = (
     <>
       <Tip id="prayer-details" text={t("Tap a prayer to see its rakʿahs, its time and its virtue.")} />
@@ -404,24 +394,7 @@ export function TodayView({
   // Only on a wide screen, which has the room.
   const weekAhead = (
     <>
-      {tracker.enabled ? (
-        <section className="hidden lg:block" aria-labelledby="today-week">
-          <h2 id="today-week" className="text-[1.375rem] font-medium tracking-tight">
-            {t("This week")}
-          </h2>
-          <button
-            type="button"
-            onClick={tracker.onOpen}
-            className="-mx-3 mt-1 block w-full max-w-80 rounded-xl px-3 pt-2 pb-2 text-start outline-none transition hover:bg-o-surface-2/60 focus-visible:ring-2 focus-visible:ring-o-accent"
-          >
-            <WeekDots week={week} getDone={tracker.getDone} getPaused={tracker.getPaused} />
-            <span className="mt-3 flex items-center gap-1 text-[0.9375rem] text-o-muted">
-              {t("See your prayers")}
-              <ChevronRight className="h-4 w-4" />
-            </span>
-          </button>
-        </section>
-      ) : null}
+      {tracker.enabled ? <PrayersColumn week={weekAbove} onOpen={tracker.onOpen} /> : null}
 
       {nextEvent ? (
         <section className="hidden lg:block">
@@ -461,24 +434,30 @@ export function TodayView({
         getPaused={tracker.getPaused}
       />
 
-      {cards.reminder ? (
-        <Suspense fallback={null}>
-          <DailyReminderCard day={today} onOpenNames={onOpenNames} />
-        </Suspense>
-      ) : null}
-
-      {cards.insights ? (
-        <DayInsights
-          day={day}
-          calc={calc}
-          altAsrCalc={altAsrCalc}
-          madhabLabel={MADHAB_LABELS[madhab]}
-          altMadhabLabel={MADHAB_LABELS[madhab === "hanafi" ? "shafi" : "hanafi"]}
-          timeZone={timeZone}
-          hour12={hour12}
-          nextEvent={nextEvent ? { ...nextEvent, daysAway: nextEvent.daysAway + 1 } : undefined}
-        />
-      ) : null}
+      <OptionalCards
+        information={information}
+        simple={simple}
+        parts={{
+          week: weekSummary ? <WeekCard week={weekSummary} /> : null,
+          reminder: information.reminder ? (
+            <Suspense fallback={null}>
+              <DailyReminderCard day={today} onOpenNames={onOpenNames} />
+            </Suspense>
+          ) : null,
+          insights: information.insights ? (
+            <DayInsights
+              day={day}
+              calc={calc}
+              altAsrCalc={altAsrCalc}
+              madhabLabel={MADHAB_LABELS[madhab]}
+              altMadhabLabel={MADHAB_LABELS[madhab === "hanafi" ? "shafi" : "hanafi"]}
+              timeZone={timeZone}
+              hour12={hour12}
+              nextEvent={nextEvent ? { ...nextEvent, daysAway: nextEvent.daysAway + 1 } : undefined}
+            />
+          ) : null,
+        }}
+      />
     </>
   );
 

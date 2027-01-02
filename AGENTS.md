@@ -89,6 +89,9 @@ For anything visible also check: a small phone (335 px) and a computer, light an
   day a list shows and whether it can be marked is decided by `timesList` (`todayState.ts`, pure, tested).
 - Theme, colours and horizon are a draft in `AppearanceEditor.tsx` until Apply. What says "saved" goes through `saveConfirmed`
   (`confirmedSave.ts`, tested): written first, shown after. The sample (`AppearancePreview.tsx`) is inert and stores, asks and times nothing.
+- What is optional on Today (`information.ts`, pure, tested) is the week's summary, the reminder and the insights. `todayCards.order`
+  is null until someone arranges them: then Today keeps its own composition, and hiding must never change that. The way to Your
+  prayers is not optional while the tracker is on. Both editors share `LookEditor.tsx`; Undo counts each of the `todayCards` by itself.
 - The adhkār are read one at a time (`AdhkarReader.tsx`). The place isn't stored: it follows from what was counted
   (`src/lib/orbit/adhkarPlace.ts`, pure, tested). Taps just after the last count don't count for the next one. The time of
   day changes morning to evening only on a new visit, never under someone who is reading.

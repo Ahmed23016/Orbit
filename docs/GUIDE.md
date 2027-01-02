@@ -29,7 +29,9 @@ be switched on at the end or later in Settings.
 
 ## Where to find settings
 
-- Simple mode, cards and the live wallpaper: Settings → Appearance & language → Today screen.
+- Simple mode and the live wallpaper: Settings → Appearance & language → Today screen.
+- What shows on Today besides the prayer times, and in which order: Settings → Appearance & language →
+  Today screen → Information on Today.
 - Theme, colours and horizon: Settings → Appearance & language → Theme, colours and horizon.
 - How Today shows the times: Settings → Appearance & language → Today layout.
 - Everything that rings, whether something on the phone holds it back, trying an alert, your own sound
@@ -141,6 +143,13 @@ limit. A website can only alert while it is open.
 - The theme, colours and horizon are chosen together, with a sample of Today above them (by day and at
   night, with example times). Nothing changes until Apply, and Undo puts it back. "Use defaults" chooses
   Auto, Sand and Clear sky; that too waits for Apply.
+- Four combinations of colours with a horizon, each drawn as it will look. Choosing one sets those two and
+  nothing else, and both can still be changed separately.
+- Information on Today: the summary of the week's prayers, the daily āyah or ḥadīth and the day insights can
+  each be hidden, and moved up or down. Until the order is changed, each stands in its usual place for the
+  layout and the width of the screen; in an order of your own the three stand together, below the notices.
+  Hiding the week's summary changes nothing about the tracker: marking and the way to Your prayers stay. This
+  is chosen with a sample too, and waits for Apply.
 - Two layouts for Today. Horizon shows the sun's path with the five times side by side; Timetable shows a
   low sky with the times in a list, which stays on the day you are in until Fajr. The coming day can be
   opened below it after Isha. The layout changes nothing about what is recorded or which cards show.
